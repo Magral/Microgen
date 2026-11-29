@@ -1,0 +1,32 @@
+name: Стандарт Defold
+on:
+  pull_request:
+    branches: [preview/defold]
+  push:
+    branches: [preview/defold]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: Magral/Defold-Visual-Core
+          ref: main
+          path: .defold-core
+          persist-credentials: false
+      - name: Сверить AGENTS.md с центральным стандартом
+        shell: bash
+        run: |
+          python3 .defold-core/standards/render.py --check AGENTS.md 2>&1 | tee defold-standard.log
+          git -C .defold-core rev-parse HEAD | tee -a defold-standard.log
+          echo "Управляемый блок актуален" | tee -a defold-standard.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: defold-standard
+          path: defold-standard.log
+          retention-days: 90
