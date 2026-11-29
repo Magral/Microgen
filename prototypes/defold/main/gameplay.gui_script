@@ -1276,7 +1276,8 @@ function App:replacement(id,grade,apply,back)
     local ui = self.modal
     self:overlay("replace")
     local rows = {}
-    local ids=Catalog.ORGANS[id] and Catalog.ORGAN_IDS or Catalog.ADAPTATION_IDS
+    local organ=Catalog.ORGANS[id]
+    local ids=organ and Catalog.ORGAN_IDS or Catalog.ADAPTATION_IDS
     for _,old in ipairs(ids) do
         if self.sim.build:rank(old)>0 and old~=id then
             local current=self.sim.build:rank(id)
@@ -1287,9 +1288,13 @@ function App:replacement(id,grade,apply,back)
             for _,synergy_id in ipairs(replacement_build:active_synergies()) do was_active[synergy_id]=true end
             local target=Catalog.ORGANS[id] and replacement_build.organs or replacement_build.adaptations
             local old_target=Catalog.ORGANS[old] and replacement_build.organs or replacement_build.adaptations
-            if old_target then old_target[old]=nil end
-            if target then target[id]=next_rank end
-            replacement_build.qualities[id]=math.max(replacement_build:quality(id),grade or 0)
+            if organ then
+                old_target[old]=nil
+                target[id]=next_rank
+                replacement_build.qualities[id]=math.max(replacement_build:quality(id),grade or 0)
+            elseif replacement_build:apply(id,old,grade) then
+                next_rank=replacement_build:stored_rank(id)
+            end
             replacement_build._synergy_signature=nil
             local synergy_hint
             for _,synergy_id in ipairs(replacement_build:active_synergies()) do
@@ -1302,7 +1307,7 @@ function App:replacement(id,grade,apply,back)
                 title=name(id),meta="ЗАМЕНА · "..name(old),
                 rank=next_rank,grade=grade or 0,
                 detail=Catalog.effect_text(id,Catalog.effective_rank(next_rank)),
-                extra=synergy_hint or ("Освободит ячейки · "..name(old)),
+                extra=synergy_hint or (organ and "Освободит ячейки · " or "Уберёт адаптацию · ")..name(old),
                 extra_color=synergy_hint and ui.colors.mint or ui.colors.dim,action="Заменить"}
         end
     end
@@ -1310,7 +1315,7 @@ function App:replacement(id,grade,apply,back)
     local pages=math.max(1,math.ceil(#rows/per_page))
     local function page(p)
         ui:clear()
-        ui:panel("Замена органа","Выбери, что освободить · "..name(id),back,2070)
+        ui:panel(organ and "Замена органа" or "Замена адаптации","Выбери замену · "..name(id),back,2070)
         local shown={}
         for index=(p-1)*per_page+1,math.min(#rows,p*per_page) do shown[#shown+1]=rows[index] end
         Panels.offer_cards(ui,shown,554,function(item)
@@ -1325,7 +1330,7 @@ function App:replacement(id,grade,apply,back)
             ui:text(1230,182,("%d / %d"):format(p,pages),.82,ui.colors.dim,nil,true)
             if p<pages then ui:button(1800,182,320,72,"Далее",function() page(p+1) end) end
         elseif #rows==0 then
-            ui:text(1230,554,"Нет подходящего органа для замены",1.0,ui.colors.dim,nil,true)
+            ui:text(1230,554,"Нет подходящего варианта для замены",1.0,ui.colors.dim,nil,true)
         end
     end
     page(1)
@@ -1410,6 +1415,47 @@ local function recommend_choices(sim, choices)
     Recommendations.mark(sim.build,sim.run_loadout.form,choices)
 end
 
+local function mutation_card(sim, item, ui)
+    local build,id=sim.build,item.id
+    local organ=Catalog.ORGANS[id]
+    local grade=item.grade or item.quality or 0
+    local current=build:stored_rank(id)
+    local gain=organ and Catalog.duplicate_rank_gain(grade) or 1
+    local rank=current==0 and 1 or math.min(Catalog.max_rank(id),current+gain)
+    item.rank=rank
+    item.meta=current==0 and "НОВЫЙ · РАНГ 1"
+        or rank==current and "ПОВЫШЕНИЕ КАЧЕСТВА" or ("РАНГ %d → %d"):format(current,rank)
+    item.detail=Inspector.offer_effect(build,id,grade,sim:ability_scale(),sim:cooldown_factor())
+        or Catalog.effect_text(id,Catalog.effective_rank(rank))
+    item.action=current>0 and "Усилить" or "Выбрать"
+
+    if not build:can_fit(id,"") then
+        item.extra=organ and "В теле нет места" or "Нужно выбрать замену"
+        item.extra_color=ui.colors.dim
+        return item
+    end
+
+    local hint,available=nil,false
+    for _,sid in ipairs(Catalog.SYNERGY_IDS) do
+        local synergy=Catalog.SYNERGIES[sid]
+        local first,second=synergy.needs[1],synergy.needs[2]
+        local partner=id==first and second or id==second and first or nil
+        if partner then
+            local missing=build:stored_rank(partner)==0 and ("нужен "..Catalog.item(partner).name)
+                or Recommendations.missing_support(build,sid)
+            local prefix=missing and "НЕ АКТИВНА" or current>0 and "УЖЕ АКТИВНА" or "ВКЛЮЧИТСЯ"
+            if not hint or not missing and not available then
+                hint=prefix.." · "..synergy.name..(missing and (" · "..missing) or "")
+                available=not missing
+            end
+        end
+    end
+    item.extra=hint
+        or organ and ("Ячейки тела · %d"):format(Catalog.cell_cost(id)) or "ПАССИВНЫЙ ЭФФЕКТ"
+    item.extra_color=available and ui.colors.mint or ui.colors.dim
+    return item
+end
+
 function App:level_up()
     local ui,sim=self.modal,self.sim
     self:overlay("level")
@@ -1421,32 +1467,7 @@ function App:level_up()
     for _,entry in ipairs(choices or {}) do
         local id=type(entry)=="string" and entry or entry.id
         if id then
-            local current=sim.build:stored_rank(id)
-            local grade=(sim.offer_quality or {})[id] or 0
-            local gain=Catalog.ORGANS[id] and Catalog.duplicate_rank_gain(grade) or 1
-            local rank=current==0 and 1 or math.min(Catalog.max_rank(id),current+gain)
-            local quality=({ "Обычная", "Редкая", "Эпическая", "Легендарная" })[grade+1]
-            local baseline=Inspector.offer_effect(sim.build,id,grade,sim:ability_scale(),sim:cooldown_factor())
-                or Catalog.effect_text(id,Catalog.effective_rank(rank))
-            local rank_text=current==0 and "НОВЫЙ · РАНГ 1" or ("РАНГ %d · СТАНЕТ %d"):format(current,rank)
-            local hints,synergy_ready={},false
-            for _, synergy_id in ipairs(Catalog.SYNERGY_IDS) do
-                local synergy=Catalog.SYNERGIES[synergy_id]
-                local first,second=synergy.needs[1],synergy.needs[2]
-                if id==first or id==second then
-                    local partner=id==first and second or first
-                    local ready=sim.build:rank(partner)>0
-                    local already_active=sim.build:rank(id)>0 and ready
-                    hints[#hints+1]=already_active and ("УЖЕ АКТИВНА · "..synergy.name)
-                        or ready and ("ВКЛЮЧИТСЯ · "..synergy.name)
-                        or ("НЕ АКТИВНА · нужен "..Catalog.item(partner).name)
-                    synergy_ready=synergy_ready or ready
-                end
-            end
-            local hint=#hints>0 and table.concat(hints,"\n") or nil
-            local hint_color=synergy_ready and ui.colors.mint or ui.colors.dim
-            shaped[#shaped+1]={id=id,rank=rank,grade=grade,meta=rank_text,rarity=quality,detail=baseline,
-                extra=hint,extra_color=hint_color,action=current>0 and "Усилить" or "Выбрать"}
+            shaped[#shaped+1]=mutation_card(sim,{id=id,grade=(sim.offer_quality or {})[id] or 0},ui)
         end
     end
     recommend_choices(sim,shaped)
@@ -1559,19 +1580,19 @@ function App:reward(skip_animation)
     local shaped={}
     for index,raw in ipairs(reward) do
         local item=Copy(raw)
-        local id,grade=item.id,item.quality or 0
         item.reward_index=index
         if item.kind=="mutation" then
-            local current=sim.build:stored_rank(id)
-            local gain=Catalog.ORGANS[id] and Catalog.duplicate_rank_gain(grade) or 1
-            local rank=current==0 and 1 or math.min(Catalog.max_rank(id),current+gain)
-            item.rank=rank
-            item.meta=current==0 and "НОВЫЙ · РАНГ 1" or (rank==current and "ПОВЫШЕНИЕ КАЧЕСТВА" or ("РАНГ %d → %d"):format(current,rank))
-            item.detail=Inspector.offer_effect(sim.build,id,grade,sim:ability_scale(),sim:cooldown_factor()) or Catalog.effect_text(id,rank)
-            item.action=current==0 and "Выбрать" or "Усилить"
-        elseif item.kind=="evolution" then item.meta="ПОСТОЯННАЯ ЭВОЛЮЦИЯ";item.action="Эволюционировать"
-        elseif item.kind=="temporary" then item.meta="ВРЕМЕННЫЙ ЭФФЕКТ";item.action="Активировать"
-        elseif item.kind=="biomass" then item.meta="РЕСУРС";item.action="Получить" end
+            mutation_card(sim,item,ui)
+        elseif item.kind=="evolution" then
+            item.meta,item.action,item.extra="ПОСТОЯННАЯ ЭВОЛЮЦИЯ","Эволюционировать","Сохраняется в этом забеге"
+        elseif item.kind=="temporary" then
+            local rank=sim.build:temporary_mutation_rank(item.id)
+            item.meta,item.action="ВРЕМЕННЫЙ ЭФФЕКТ",rank>0 and "Усилить" or "Активировать"
+            item.extra=rank==0 and "До гибели организма"
+                or rank>=3 and "Повышение качества" or ("Ранг %d → %d"):format(rank,rank+1)
+        elseif item.kind=="biomass" then
+            item.meta,item.action,item.extra="РЕСУРС","Получить","Пополнит запас биомассы"
+        end
         shaped[#shaped+1]=item
     end
     recommend_choices(sim,shaped)
@@ -1581,7 +1602,7 @@ function App:reward(skip_animation)
             return sim:claim_reward(item.data.reward_index,old,function(...) return self:award(...) end)
         end
         if not apply() then
-            if item.data.kind=="mutation" and Catalog.ORGANS[item.id] then
+            if item.data.kind=="mutation" then
                 self:replacement(item.id,item.grade,apply,function() self:reward(true) end)
             else self:notice("Награда недоступна") end
         else self:accepted(before) end
@@ -1922,6 +1943,30 @@ function init(self)
         assert(Recommendations.mark(test_build,"predator",options)==options[2],"Recommend upgrade without replacing organ")
         options={{id="chemoreceptor_ridge"}}
         assert(not Recommendations.mark(test_build,"predator",options),"Do not recommend forced replacement")
+        for _,form in ipairs(Catalog.FORM_IDS) do
+            local candidate=Build.new()
+            candidate.form=form
+            local signature=Catalog.signature_organ(form)
+            options={{id="biomass",kind="biomass"},{id=signature},{id="regen"}}
+            assert(Recommendations.mark(candidate,form,options)==options[2],
+                "Each form must recognize its signature organ")
+            local recipe=Catalog.EVOLUTIONS[signature]
+            options={{id=signature,kind="evolution"}}
+            assert(not Recommendations.mark(candidate,form,options),"Unavailable evolution must not be recommended")
+            candidate.organs[signature]=recipe.organ_rank
+            candidate.adaptations[recipe.passive]=recipe.passive_rank
+            assert(Recommendations.mark(candidate,form,options)==options[1],"Available form evolution must be recommended")
+        end
+        local hybrid=Build.new()
+        hybrid.organs={barrier=1}
+        options={{id="synaptic_node"},{id="acid_vesicles",kind="temporary"}}
+        assert(not Recommendations.mark(hybrid,"predator",options),"Hybrid without copies and temporary without acid are inactive")
+        hybrid.organs.division=1
+        assert(Recommendations.mark(hybrid,"predator",options)==options[1],"Installed copies enable the hybrid synergy")
+        hybrid.organs={acid=1}
+        hybrid.temporary_mutations={{id="acid_vesicles",rank=3,quality=3}}
+        assert(not Recommendations.mark(hybrid,"predator",{{id="acid_vesicles",kind="temporary",quality=3}}),
+            "A temporary mutation already at maximum must not be recommended")
         print("MICROGEN RECOMMENDATIONS READY")
         local sim=app.sim
         local breath_peak=Scene.breathing_scale(math.pi/(2*2.1),1,.014)
@@ -2005,11 +2050,38 @@ function init(self)
                     "Button outside window: "..app.screen.." / "..gui.get_text(button.text))
             end
         end
+        local function has_modal_text(fragment)
+            for _,node in ipairs(app.modal.nodes) do
+                local ok,label=pcall(gui.get_text,node)
+                if ok and type(label)=="string" and label:find(fragment,1,true) then return true end
+            end
+            return false
+        end
         local saved_queue,saved_options=app.sim.reward_queue,app.sim.reward_options
         app.sim.reward_queue={{token="smoke-cyst-geometry",tier=2}}
         app.sim.reward_options={{kind="mutation",id="devour",quality=2},{kind="biomass",id="biomass",quality=2,amount=60},{kind="mutation",id="armor",quality=2}}
         app:reward(true);check_window()
         assert(app.screen=="reward" and #app.modal.buttons>=4,"Cyst choices must render")
+        assert(has_modal_text("РЕСУРС") and has_modal_text("Пополнит запас биомассы"),
+            "Resource cards must identify the reward")
+        local old_build=sim.build
+        local old_offers,old_quality,old_pending=sim.current_offers,sim.offer_quality,sim.pending_levels
+        local cards_build=Build.new()
+        cards_build.organs={barrier=1}
+        cards_build.organ_capacity=8
+        sim.build=cards_build
+        sim.current_offers,sim.offer_quality,sim.pending_levels={"synaptic_node","barrier"},{barrier=0},1
+        sim.reward_options={{kind="mutation",id="synaptic_node",quality=0},{kind="mutation",id="barrier",quality=0},
+            {kind="temporary",id="elastic_cortex",quality=2}}
+        app:level_up();check_window()
+        assert(has_modal_text("РАНГ 1 → 2") and has_modal_text("Общий панцирь · нужно деление"),
+            "Level cards must show the actual upgrade and the hybrid prerequisite")
+        app:reward(true);check_window()
+        assert(has_modal_text("РАНГ 1 → 2") and has_modal_text("Общий панцирь · нужно деление")
+            and has_modal_text("ВРЕМЕННЫЙ ЭФФЕКТ"),
+            "Cyst cards must agree with level cards and identify temporary effects")
+        sim.build=old_build
+        sim.current_offers,sim.offer_quality,sim.pending_levels=old_offers,old_quality,old_pending
         app.sim.reward_queue,app.sim.reward_options=saved_queue,saved_options
         print("MICROGEN CYST CARDS READY")
         app:show_families();check_window()
