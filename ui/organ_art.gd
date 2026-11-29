@@ -3,6 +3,7 @@ extends Control
 const Catalog = preload("res://core/catalog.gd")
 const Painter = preload("res://game/organism_painter.gd")
 var organ_id = ""
+var specimen_recipe: Dictionary = {}
 var quality=0
 var animation_time=0.0
 var sim
@@ -14,11 +15,16 @@ func _process(dt):
 	if is_visible_in_tree():queue_redraw()
 func _draw():
 	var center = size/2
+	if not specimen_recipe.is_empty():
+		if painter == null:painter = Painter.new()
+		var radius = minf(68.0, minf(size.x, size.y) * 0.34)
+		painter.paint(self, center, radius, specimen_recipe, {organ_id: 4}, animation_time, "specimen", true, null, [], Color(-1, -1, -1), 0.0, 1.0, 0.0, {"qualities": {organ_id: quality}})
+		return
 	if sim!=null:
 		if painter==null: painter=Painter.new()
 		var organs=sim.build.organs.duplicate()
 		organs.merge(sim.build.adaptations)
-		painter.paint(self,center,minf(57,minf(size.x,size.y)*0.24),sim.player_genome,organs,animation_time,"player",true,null,[],sim.body_color(),0.0,sim.hp/sim.max_hp,0.15+0.15*sin(animation_time*2),{"body_chambers":maxi(0,sim.build.organ_capacity-preload("res://core/organism_equipment.gd").base_capacity(str(sim.run_loadout.get("form","predator")))),"stock_chambers":maxi(0,sim.stock_capacity-3),"qualities":sim.build.qualities,"evolved":sim.build.stats.evolutions,"spore_charge":sim.spore_charge,"hereditary_traits":sim.inherited_traits})
+		painter.paint(self,center,minf(57,minf(size.x,size.y)*0.24),sim.player_genome,organs,animation_time,"player",true,null,[],sim.body_color(),0.0,sim.hp/sim.max_hp,0.15+0.15*sin(animation_time*2),{"body_chambers":maxi(0,sim.build.organ_capacity-preload("res://core/organism_equipment.gd").base_capacity(str(sim.run_loadout.get("form","predator")))),"stock_chambers":maxi(0,sim.stock_capacity-3),"qualities":sim.build.qualities,"specializations":sim.build.specializations,"temporary_mutations":sim.build.temporary_mutations,"evolved":sim.build.stats.evolutions,"active_synergies":sim.build.active_synergies(),"spore_charge":sim.spore_charge,"hereditary_traits":sim.inherited_traits})
 		return
 	var color=Color(Catalog.item(organ_id).get("color","9ce3cf"))
 	if quality>0:color=color.lerp(preload("res://core/rewards.gd").quality_color(quality),0.55)

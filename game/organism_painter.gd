@@ -8,15 +8,19 @@ const Genome = preload("res://core/genome.gd")
 const TissueDamage = preload("res://game/tissue_damage.gd")
 const MouthShape = preload("res://game/mouth_shape.gd")
 const OrganicVolume = preload("res://game/organic_volume.gd")
+const SYNERGY_COLORS=[Color("f0c878"),Color("d89cff"),Color("73e8dc"),Color("ff9b83"),Color("9cceff")]
 var volume=OrganicVolume.new()
 var _tissue_basis=PackedVector2Array()
 var _tissue_indices=PackedInt32Array()
 var _tendril_indices=PackedInt32Array([0, 1, 18, 0, 18, 19, 1, 2, 17, 1, 17, 18, 2, 3, 16, 2, 16, 17, 3, 4, 15, 3, 15, 16, 4, 5, 14, 4, 14, 15, 5, 6, 13, 5, 13, 14, 6, 7, 12, 6, 12, 13, 7, 8, 11, 7, 11, 12, 8, 10, 11])
 var cache: Dictionary = {}
 var glow: GradientTexture2D
+var mobile_tissue := false
 var _anchor_contour=PackedVector2Array()
 var _anchor_directions=PackedVector2Array()
 var _anchors_active=false
+var _anchor_angles := PackedFloat32Array()
+var _anchor_zero := 0.0
 
 # Distinct authored growth steps keep upgrades legible after appendage counts cap.
 static func visual_stage(rank: int) -> int:
@@ -76,7 +80,7 @@ func anatomy(recipe: Dictionary) -> Dictionary:
 	cache[key] = data
 	return data
 
-func paint(canvas: CanvasItem,p: Vector2,radius: float,recipe: Dictionary,organs: Dictionary,time: float,role: String="player",detail: bool=true,motion=null,feeding: Array=[],tint: Color=Color(-1,-1,-1),reaction: float=0.0,health_ratio: float=1.0,bite_strength: float=0.0,appearance: Dictionary={}):
+func paint(canvas: CanvasItem,p: Vector2,radius: float,recipe: Dictionary,organs: Dictionary,time: float,role: String="player",detail: bool=true,motion=null,feeding: Array=[],tint: Color=Color(-1,-1,-1),reaction: float=0.0,health_ratio: float=1.0,bite_strength: float=0.0,appearance: Dictionary={}, mobile: bool=false):
 	if not Genome.validate(recipe): return
 	var data = anatomy(recipe)
 	var body: Color = data.colors[0]
@@ -99,13 +103,20 @@ func paint(canvas: CanvasItem,p: Vector2,radius: float,recipe: Dictionary,organs
 	var phase = base_phase+turn
 	var facing = float(recipe.rotation)+turn
 	var breathe = 1+sin(time*1.7+phase)*0.025+reaction*0.055
-	var contour = TissueDamage.contour(data.contour if detail else data.contour_lod,recipe,health_ratio)
-	contour=EvolutionAnatomy.shape(contour,appearance.get("evolved",{}),time,base_phase,appearance.get("growth",{}))
-	if motion != null: contour = motion.deform_points(contour,base_phase)
-	for entry in feeding:
-		var pose=entry.pose.duplicate()
-		pose.bulge/=maxf(1.0,float(feeding.size()))
-		contour=Absorption.membrane(contour,pose,radius)
+	var contour: PackedVector2Array = appearance.get("prepared_contour", PackedVector2Array())
+	if contour.is_empty():
+		contour = TissueDamage.contour(data.contour if detail else data.contour_lod,recipe,health_ratio)
+		contour=EvolutionAnatomy.shape(contour,appearance.get("evolved",{}),time,base_phase,appearance.get("growth",{}))
+		if motion != null: contour = motion.deform_points(contour,base_phase)
+		for entry in feeding:
+			var pose=entry.pose.duplicate()
+			pose.bulge/=maxf(1.0,float(feeding.size()))
+			contour=Absorption.membrane(contour,pose,radius)
+	if mobile and role=="clone":
+		volume.paint_mobile(canvas,contour,p,radius*breathe,body)
+		var stem=p+Vector2.from_angle(facing+PI)*radius*0.78
+		canvas.draw_texture_rect(glow,Rect2(stem-Vector2.ONE*radius*0.34,Vector2.ONE*radius*0.68),false,Color(edge,0.62))
+		return
 	_prepare_anchors(contour)
 	if int(organs.get("speed",0))>0:
 		for i in range(3):
@@ -113,18 +124,21 @@ func paint(canvas: CanvasItem,p: Vector2,radius: float,recipe: Dictionary,organs
 	if int(organs.get("regen",0))>0:
 		for i in range(3): _branch(canvas,p,contour,radius,i*TAU/3+phase,time,_organ_color("regen",edge.lerp(Color("a4dfbc"),0.5),appearance))
 	if int(organs.get("magnet",0))>0 or int(recipe.family)==5:
-		var count = 16 if detail else 8
+		var count = 16 if detail and not mobile else 8
 		for i in range(count): _tendril(canvas,p,contour,radius,i*TAU/count+phase,time+phase+i,0.27+sin(time*2+i)*0.05,Color(_organ_color("magnet",edge,appearance),0.75),0.8)
 	var outer = _transform(contour,p,radius*breathe)
-	if detail:canvas.draw_colored_polygon(_transform(contour,p+Vector2(2,4),radius*1.025*breathe),Color(0.0,0.02,0.035,0.35))
-	volume.paint(canvas,contour,p,radius*breathe,body,edge,shadow,detail,base_phase)
+	if mobile:
+		volume.paint_mobile(canvas,contour,p,radius*breathe,body)
+	else:
+		if detail:canvas.draw_colored_polygon(_transform(contour,p+Vector2(2,4),radius*1.025*breathe),Color(0.0,0.02,0.035,0.35))
+		volume.paint(canvas,contour,p,radius*breathe,body,edge,shadow,detail,base_phase)
 	for entry in feeding: _inclusion(canvas,p,radius,entry,body,edge,time)
 	if reaction>0.01:
 		for i in range(5):
 			var a=phase+i*TAU/5
 			var q=p+_anchor(contour,a)*radius*(0.45+reaction*0.2)
 			canvas.draw_circle(q,radius*(0.07+reaction*0.09),Color(accent,0.18*reaction))
-	if detail:
+	if detail and not mobile:
 		for fold_index in range(5):
 			var fold=PackedVector2Array()
 			for j in range(13):
@@ -153,18 +167,19 @@ func paint(canvas: CanvasItem,p: Vector2,radius: float,recipe: Dictionary,organs
 	if distress>(0.001 if detail else 0.55): _wounds(canvas,p,contour,radius*breathe,wounds,turn,time,body,edge,shadow,detail)
 	var loop = outer.duplicate()
 	loop.append(loop[0])
-	canvas.draw_polyline(loop,Color(edge,0.43+stage*0.045),(1.8+stage*0.45) if detail else 1.2,true)
-	# Directional wet membrane catches upper-left light; underside stays thick.
-	var wet_rim=PackedVector2Array()
-	for i in range(contour.size()+1):
-		var index=i%contour.size()
-		if contour[index].normalized().dot(OrganicVolume.LIGHT)>0.30:
-			wet_rim.append(p+contour[index]*radius*breathe*0.958)
-		else:
-			if wet_rim.size()>1: canvas.draw_polyline(wet_rim,Color(edge.lightened(0.22),0.59),maxf(0.7,radius*0.018),true)
-			wet_rim=PackedVector2Array()
-	if wet_rim.size()>1: canvas.draw_polyline(wet_rim,Color(edge.lightened(0.22),0.59),maxf(0.7,radius*0.018),true)
-	if role=="player" and stage>0 and detail:
+	canvas.draw_polyline(loop,Color(edge,0.43+stage*0.045),(1.8+stage*0.45) if detail else 1.2,not mobile)
+	if not mobile:
+		# Directional wet membrane catches upper-left light; underside stays thick.
+		var wet_rim=PackedVector2Array()
+		for i in range(contour.size()+1):
+			var index=i%contour.size()
+			if contour[index].normalized().dot(OrganicVolume.LIGHT)>0.30:
+				wet_rim.append(p+contour[index]*radius*breathe*0.958)
+			else:
+				if wet_rim.size()>1: canvas.draw_polyline(wet_rim,Color(edge.lightened(0.22),0.59),maxf(0.7,radius*0.018),true)
+				wet_rim=PackedVector2Array()
+		if wet_rim.size()>1: canvas.draw_polyline(wet_rim,Color(edge.lightened(0.22),0.59),maxf(0.7,radius*0.018),true)
+	if role=="player" and stage>0 and detail and not mobile:
 		# Broad pigmented membrane folds stay part of the same continuous body.
 		for fold_index in range(3):
 			var fold=PackedVector2Array()
@@ -172,12 +187,13 @@ func paint(canvas: CanvasItem,p: Vector2,radius: float,recipe: Dictionary,organs
 				var a=phase+fold_index*TAU/3+(j/10.0-0.5)*(0.55+stage*0.12)
 				fold.append(p+_anchor(contour,a)*radius*(0.94+sin(j/10.0*PI)*0.018))
 			canvas.draw_polyline(fold,Color(edge.lerp(accent,0.35),0.18+stage*0.07),radius*(0.028+stage*0.012),true)
-	var inner = _transform(contour,p,radius*0.91*breathe)
-	inner.append(inner[0])
-	if detail:canvas.draw_polyline(inner,Color(edge,0.25),0.8,true)
-	if detail and int(recipe.membrane)==1:
+	if detail and not mobile:
+		var inner = _transform(contour,p,radius*0.91*breathe)
+		inner.append(inner[0])
+		canvas.draw_polyline(inner,Color(edge,0.25),0.8,true)
+	if detail and not mobile and int(recipe.membrane)==1:
 		for i in range(0,contour.size(),3): canvas.draw_line(p+contour[i]*radius*0.92,p+contour[i]*radius,Color(edge,0.45),1,true)
-	elif detail and int(recipe.membrane)==2:
+	elif detail and not mobile and int(recipe.membrane)==2:
 		for i in range(0,contour.size(),6): _soft_tissue(canvas,p+contour[i]*radius*0.95,radius*0.045,Color(edge,0.23),float(i))
 	if int(organs.get("armor",0))>0: _plates(canvas,p,contour,radius*(1.0+sin(time*1.8)*0.018),phase,_organ_color("armor",accent,appearance),int(organs.armor))
 	if int(organs.get("spikes",0))>0: _spikes(canvas,p,contour,radius*(1.0+0.045*sin(time*3.4)),phase,_organ_color("spikes",accent,appearance),int(organs.spikes))
@@ -209,14 +225,15 @@ func paint(canvas: CanvasItem,p: Vector2,radius: float,recipe: Dictionary,organs
 		for i in range(3):
 			var center = p+_anchor(contour,phase+i*2.1)*radius*0.87
 			_vesicle(canvas,center,radius*(0.14+sin(time*3.8+i)*0.025),_organ_color("infection",body.lerp(Color("e48abd"),0.65),appearance),detail)
-			if detail:
+			if detail and not mobile:
 				for j in range(3): _soft_tissue(canvas,center+Vector2.from_angle(j*TAU/3)*radius*0.06,radius*0.025,Color("f1bddb",0.28),float(j))
 	if int(organs.get("trail",0))>0: _vesicle(canvas,p+_anchor(contour,facing+PI)*radius*0.88,radius*(0.19+sin(time*2.6)*0.025),_organ_color("trail",body.lerp(Color("8fbd5b"),0.6),appearance),detail)
 	var front_feeding=0.0
 	for entry in feeding:
 		if entry.pose.direction.normalized().dot(Vector2.from_angle(facing))>cos(0.7):
 			front_feeding=maxf(front_feeding,sin(float(entry.pose.progress)*PI))
-	_mouth(canvas,p,contour,radius*breathe,facing,time+phase,body,_organ_color("devour",edge,appearance),shadow,bite_strength,front_feeding,int(organs.get("devour",0)),detail)
+	if not appearance.get("bake_without_mouth", false):
+		_mouth(canvas,p,contour,radius*breathe,facing,time+phase,body,_organ_color("devour",edge,appearance),shadow,bite_strength,front_feeding,int(organs.get("devour",0)),detail)
 	if int(organs.get("pulse",0))>0:
 		var ring = _transform(contour,p,radius*(1.04+sin(time*2+phase)*0.045))
 		ring.append(ring[0])
@@ -284,7 +301,7 @@ func _wounds(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,radius: f
 func _deform(point: Vector2,motion,phase: float) -> Vector2:
 	return point if motion == null else motion.deform_point(point,phase)
 
-func paint_fragment(canvas: CanvasItem,p: Vector2,fragment: Dictionary,active: bool,opacity: float=1.0):
+func paint_fragment(canvas: CanvasItem,p: Vector2,fragment: Dictionary,active: bool,opacity: float=1.0,mobile: bool=false):
 	var data = anatomy(fragment.genome)
 	var fragment_color: Color=Pigment.color(fragment.pigment) if fragment.has("pigment") else data.colors[0]
 	var quality=clampi(int(fragment.get("quality",0)),0,3)
@@ -293,15 +310,15 @@ func paint_fragment(canvas: CanvasItem,p: Vector2,fragment: Dictionary,active: b
 	var radius = float(fragment.r)*(1.0-progress*0.72)
 	var local: PackedVector2Array=data.fragments[posmod(int(fragment.part),3)]
 	var points=_transform(local,p,radius)
-	if quality>0:
+	if quality>0 and not mobile:
 		canvas.draw_circle(p,radius*1.55,Color(accent_color,(0.10+quality*0.035)*opacity))
 	canvas.draw_colored_polygon(points,Color(fragment_color.lerp(accent_color,quality*0.14),(0.72-progress*0.2)*opacity))
-	canvas.draw_polyline(points,Color(data.colors[1].lerp(accent_color,quality*0.24),(0.55+quality*0.14)*opacity),1.0+quality*0.35,true)
-	if quality>=2:
+	canvas.draw_polyline(points,Color(data.colors[1].lerp(accent_color,quality*0.24),(0.55+quality*0.14)*opacity),1.0+quality*0.35,not mobile)
+	if quality>=2 and not mobile:
 		for i in range(quality):
 			var glint=p+Vector2.from_angle(i*TAU/quality+float(fragment.id)*0.7)*radius*0.8
 			canvas.draw_circle(glint,1.1+quality*0.25,Color(accent_color,0.75*opacity))
-	for i in range(3):
+	for i in range(1 if mobile else 3):
 		var q = p+(points[posmod(1+i*5,points.size())]-p)*0.65
 		canvas.draw_circle(q,radius*0.09,Color(data.colors[3],0.75*opacity))
 
@@ -346,6 +363,18 @@ func _prepare_anchors(contour: PackedVector2Array):
 	_anchor_contour=contour
 	_anchor_directions.resize(contour.size())
 	for i in range(contour.size()): _anchor_directions[i]=contour[i].normalized()
+	_anchor_angles.clear()
+	if mobile_tissue and contour.size()>1:
+		_anchor_zero=contour[0].angle()
+		_anchor_angles.append(0.0)
+		# A fold can reverse the contour locally. In that case keep the exact
+		# directional scan used for the desktop painter.
+		for i in range(1,contour.size()):
+			var turn=fposmod(contour[i].angle()-_anchor_zero,TAU)
+			if turn<=_anchor_angles[-1] or contour[i].is_zero_approx():
+				_anchor_angles.clear()
+				break
+			_anchor_angles.append(turn)
 	_anchors_active=true
 
 func _anchor(contour: PackedVector2Array,angle: float) -> Vector2:
@@ -353,6 +382,12 @@ func _anchor(contour: PackedVector2Array,angle: float) -> Vector2:
 	var chosen = contour[0]
 	var direction = Vector2.from_angle(angle)
 	if _anchors_active and contour==_anchor_contour:
+		if not _anchor_angles.is_empty():
+			var insertion=_anchor_angles.bsearch(fposmod(angle-_anchor_zero,TAU))
+			var right=insertion%contour.size()
+			var left=posmod(insertion-1,contour.size())
+			var delta=_anchor_directions[left].dot(direction)-_anchor_directions[right].dot(direction)
+			if absf(delta)>0.000001:return contour[left if delta>0.0 else right]
 		# Armor alone asks for up to45 anchors. Normalize each living contour
 		# once, preserving exactly the original nearest-direction choice.
 		for i in range(contour.size()):
@@ -371,6 +406,10 @@ func _anchor(contour: PackedVector2Array,angle: float) -> Vector2:
 # Irregular translucent layers merge with living tissue instead of looking like
 # separate glass marbles or inventory icons floating inside the cell.
 func _soft_tissue(canvas: CanvasItem,p: Vector2,radius: float,color: Color,phase: float):
+	if mobile_tissue:
+		var extent=Vector2(1.18,0.82)*radius
+		canvas.draw_texture_rect(glow,Rect2(p-extent,extent*2.0),false,color)
+		return
 	# One pre-triangulated soft patch: no polygon triangulation or trigonometry
 	# for every organelle. Dark lower edge gives inclusions optical thickness.
 	var points=PackedVector2Array([p])
@@ -391,7 +430,7 @@ func _nucleus(canvas: CanvasItem,p: Vector2,radius: float,color: Color,edge: Col
 	_soft_tissue(canvas,p-Vector2(radius*0.07,radius*0.09),radius*1.28,Color(color.darkened(0.65),0.76),phase)
 	_soft_tissue(canvas,p,radius,Color(color,0.70),phase)
 	_soft_tissue(canvas,p-Vector2(radius*0.28,radius*0.31),radius*0.52,Color(edge,0.25),phase+1.4)
-	if detail:
+	if detail and not mobile_tissue:
 		for strand_index in range(3):
 			var strand=PackedVector2Array()
 			for i in range(17):
@@ -403,7 +442,7 @@ func _nucleus(canvas: CanvasItem,p: Vector2,radius: float,color: Color,edge: Col
 func _vesicle(canvas: CanvasItem,p: Vector2,radius: float,color: Color,detail: bool):
 	_soft_tissue(canvas,p+Vector2(0,radius*0.12),radius*1.2,Color(color.lightened(0.26),0.29),p.x*0.1)
 	_soft_tissue(canvas,p,radius,Color(color.darkened(0.40),0.48),p.x*0.1)
-	if not detail: return
+	if not detail or mobile_tissue: return
 	_soft_tissue(canvas,p-Vector2(radius*0.12,radius*0.16),radius*0.70,Color(color,0.48),p.x*0.1+0.6)
 	var fold=PackedVector2Array()
 	for i in range(10):
@@ -466,23 +505,28 @@ func _plates(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,radius: f
 			var a=angle+(u-0.5)*0.65
 			pad.append(p+_anchor(contour,a)*radius*(0.97+sin(u*PI)*0.045))
 		canvas.draw_polyline(pad,Color(color.darkened(0.25),0.55),maxf(2.0,radius*(0.105+visual_stage(rank)*0.026)),true)
-		canvas.draw_polyline(pad,Color(color.lightened(0.15),0.54),maxf(1.0,radius*(0.042+visual_stage(rank)*0.010)),true)
+		if not mobile_tissue:canvas.draw_polyline(pad,Color(color.lightened(0.15),0.54),maxf(1.0,radius*(0.042+visual_stage(rank)*0.010)),true)
 
 func _tendril(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,radius: float,angle: float,time: float,length_scale: float,color: Color,width: float,tip=null,extension: float=0.0):
 	var a = _anchor(contour,angle)
 	var normal = a.normalized().orthogonal()
 	var points = PackedVector2Array()
-	for i in range(10):
-		var t = i/9.0
+	var light_stroke = mobile_tissue and length_scale < 0.50 and tip == null
+	var samples = 6 if light_stroke else 10
+	for i in range(samples):
+		var t = float(i)/(samples-1)
 		var resting=p+a*radius*(0.76+t*length_scale)+normal*radius*sin(t*4+time*1.5)*t*0.24
 		if tip!=null:
 			var strike=(p+a*radius*0.76).lerp(p+Vector2(tip),t)+normal*sin(t*PI)*radius*0.25
 			resting=resting.lerp(strike,extension)
 		points.append(resting)
+	if light_stroke:
+		canvas.draw_polyline(points,Color(color,0.70),maxf(1.2,width+radius*0.020))
+		return
 	# A whip can fold onto its anchor axis during a strike. A ribbon mesh
 	# keeps the authored edges without requiring a simple polygon at that pose.
 	RenderingServer.canvas_item_add_triangle_array(canvas.get_canvas_item(),_tendril_indices,_tendril_shape(points,normal,radius,width),PackedColorArray([Color(color.darkened(0.17),0.72)]))
-	canvas.draw_polyline(points,Color(color.lightened(0.08),0.76),maxf(0.7,width*0.65),true)
+	canvas.draw_polyline(points,Color(color.lightened(0.08),0.76),maxf(0.7,width*0.65),not mobile_tissue)
 
 static func _tendril_shape(points: PackedVector2Array,normal: Vector2,radius: float,width: float) -> PackedVector2Array:
 	var flesh=PackedVector2Array()
@@ -537,18 +581,75 @@ func _living_marks(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,rad
 		var id=ids[index]
 		if int(organs.get(id,0))<=0:continue
 		var grade=int(appearance.get("qualities",{}).get(id,0))
+		var specialization=str(appearance.get("specializations",{}).get(id,""))
+		var specialization_data=Catalog.specialization_data(id,specialization) if not specialization.is_empty() else {}
 		var evolved=bool(appearance.get("evolved",{}).get(id,false))
-		if grade<=0 and not evolved:continue
-		var col=Rewards.quality_color(grade) if grade>0 else edge
+		if grade<=0 and not evolved and specialization_data.is_empty():continue
+		var col=Color(str(specialization_data.get("color",""))) if not specialization_data.is_empty() else edge
+		if grade>0:col=col.lerp(Rewards.quality_color(grade),0.38)
 		var a=phase+index*TAU/ids.size()
 		var points=PackedVector2Array()
 		var anchor_index=contour.find(_anchor(contour,a))
 		for j in range(7):points.append(p+contour[posmod(anchor_index+j-3,contour.size())]*radius*(0.89+sin(j*0.5+time*2)*0.012))
-		canvas.draw_polyline(points,Color(col,0.22),radius*0.085,true)
+		if not mobile_tissue:canvas.draw_polyline(points,Color(col,0.22),radius*0.085,true)
 		canvas.draw_polyline(points,Color(col.lightened(0.2),0.65+0.20*sin(time*2+index)),maxf(1.0,radius*0.025),true)
-		if evolved:
+		if evolved and not mobile_tissue:
 			for j in range(points.size()):points[j]=p+(points[j]-p)*0.92
 			canvas.draw_polyline(points,Color(col,0.85),maxf(0.8,radius*0.018),true)
+		if not specialization_data.is_empty():
+			_draw_specialization_mark(canvas,p,contour,radius,a,time,col,str(specialization_data.get("motif","nodes")))
+	var temporary=appearance.get("temporary_mutations",[])
+	for index in range(temporary.size()):
+		var active=temporary[index]
+		var mutation=Catalog.temporary_mutation(str(active.get("id","")))
+		if mutation.is_empty():continue
+		var a=phase+index*TAU/maxi(1,temporary.size())+PI/5
+		var root=p+_anchor(contour,a)*radius*0.58
+		var col=Color(str(mutation.get("color","9ce3cf")))
+		var pulse=0.7+0.22*sin(time*4.0+index*2.2)
+		canvas.draw_arc(root,radius*0.10,0,TAU,20,Color(col,0.35*pulse),maxf(1.2,radius*0.025),true)
+		_soft_tissue(canvas,root,radius*0.10,Color(col,0.34),time+index)
+		_draw_specialization_mark(canvas,p,contour,radius,a,time,col,str(mutation.get("motif","nodes")))
+	# Resonance nodes keep active organ pairings visible on the living membrane.
+	var synergies=appearance.get("active_synergies",[])
+	for index in range(synergies.size()):
+		var a=phase+index*TAU/maxi(1,synergies.size())
+		var direction=_anchor(contour,a)
+		var root=p+direction*radius*0.88
+		var node=root+direction*radius*0.12
+		var pulse=0.78+0.22*sin(time*3.2+index*1.7)
+		var col=SYNERGY_COLORS[posmod(index,SYNERGY_COLORS.size())]
+		canvas.draw_line(root,node,Color(col,0.72*pulse),maxf(1.0,radius*0.025),true)
+		canvas.draw_circle(node,radius*0.052,Color(col,0.24*pulse))
+		canvas.draw_arc(node,radius*0.043,0,TAU,12,Color(col.lightened(0.18),0.92*pulse),maxf(0.8,radius*0.014),true)
+
+func _draw_specialization_mark(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,radius: float,angle: float,time: float,col: Color,motif: String):
+	var root=p+_anchor(contour,angle)*radius*0.82
+	match motif:
+		"spines","plates","jaws":
+			for i in range(3):
+				var direction=Vector2.from_angle(angle+(i-1)*0.16)
+				var origin=root+direction.orthogonal()*radius*(i-1)*0.035
+				var tip=origin+direction*radius*(0.12+0.025*sin(time*3+i))
+				canvas.draw_line(origin,tip,Color(col,0.88),maxf(1.2,radius*0.035),true)
+				canvas.draw_line(tip,origin+direction.orthogonal()*radius*0.025,Color(col,0.70),maxf(0.8,radius*0.021),true)
+		"waves","rings":
+			var pulse=0.75+0.20*sin(time*3.8+angle)
+			for i in range(2):
+				canvas.draw_arc(root,radius*(0.055+i*0.028),-1.1,1.1,14,Color(col,pulse*(1.0-i*0.2)),maxf(1.0,radius*0.018),true)
+		"threads","frills":
+			var line=PackedVector2Array()
+			for i in range(7):
+				var u=float(i)/6.0
+				line.append(root+Vector2.from_angle(angle+u*0.82)*radius*(0.03+u*0.14)+Vector2(0,sin(time*4+u*TAU)*radius*0.018))
+			canvas.draw_polyline(line,Color(col,0.82),maxf(1.0,radius*0.024),true)
+		_:
+			for i in range(3):
+				var node_angle=angle+i*TAU/3+time*0.15
+				var node=root+Vector2.from_angle(node_angle)*radius*(0.045+0.018*sin(time*4+i))
+				var size=maxf(1.5,radius*(0.018+0.006*sin(time*5+i)))
+				canvas.draw_circle(node,size,Color(col,0.84))
+				canvas.draw_circle(node,size*0.35,Color(col.lightened(0.35),0.92))
 
 func _evolved_organs(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,radius: float,organs: Dictionary,time: float,phase: float,body: Color,edge: Color,appearance: Dictionary):
 	var evolved=appearance.get("evolved",{})
@@ -557,8 +658,8 @@ func _evolved_organs(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,r
 		var col=_organ_color("tentacle",edge,appearance)
 		# Thick perfused collar joins every tentacle root to the membrane.
 		var collar=_transform(contour,p,radius*0.92);collar.append(collar[0])
-		canvas.draw_polyline(collar,Color(body.lerp(col,0.30),0.58),maxf(0.1,radius*0.13*growing),true)
-		canvas.draw_polyline(collar,Color(col,0.65),maxf(1,radius*0.023),true)
+		if not mobile_tissue:canvas.draw_polyline(collar,Color(body.lerp(col,0.30),0.58),maxf(0.1,radius*0.13*growing),true)
+		canvas.draw_polyline(collar,Color(col,0.65),maxf(0.1,radius*0.023*growing) if mobile_tissue else maxf(1,radius*0.023),not mobile_tissue)
 		for i in range(Catalog.tentacle_count(int(organs.get("tentacle",0)))):
 			var a=phase+i*TAU/Catalog.tentacle_count(int(organs.tentacle))
 			var root=p+_anchor(contour,a)*radius*0.90
@@ -579,7 +680,7 @@ func _evolved_organs(canvas: CanvasItem,p: Vector2,contour: PackedVector2Array,r
 			for j in range(9):
 				var a=phase+i*TAU/6+(j/8.0-0.5)*0.48
 				fold.append(p+_anchor(contour,a)*radius*(0.83+sin(j/8.0*PI)*(0.08-contraction*0.055)))
-			canvas.draw_polyline(fold,Color(col.darkened(0.4),0.75),maxf(0.1,radius*0.10*growing),true)
+			if not mobile_tissue:canvas.draw_polyline(fold,Color(col.darkened(0.4),0.75),maxf(0.1,radius*0.10*growing),true)
 			canvas.draw_polyline(fold,Color(col.lightened(0.15),0.65),radius*0.028,true)
 	if evolved.get("infection",false):
 		var charge=clampi(int(appearance.get("spore_charge",0)),0,2)

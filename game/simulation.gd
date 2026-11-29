@@ -1,5 +1,7 @@
 extends RefCounted
 const World = preload("res://game/world.gd")
+const BossEncounter = preload("res://game/boss_encounter.gd")
+const BARRIER_RECOVERY = 8.0
 const Build = preload("res://core/build_model.gd")
 const Catalog = preload("res://core/catalog.gd")
 const Genome = preload("res://core/genome.gd")
@@ -23,27 +25,44 @@ var damage_markers: Array=[]
 var cysts: Array=[]
 var reward_queue: Array=[]
 var reward_options: Array=[]
+var pending_inventory: Array=[]
 var offer_quality: Dictionary={}
 var claimed_rewards: Array=[]
 var feedback: Array=[]
 var minibosses_spawned=0
+var minibosses_defeated=0
 var next_miniboss_at=180.0
+var stage_index=1
+var best_stage=0
+var stage_transition=false
+var pending_stage_seed=0
+var boss_reward: Dictionary = {}
+var boss_breakup: Dictionary = {}
 var _danger_at=-10.0
 const SizeRules=preload("res://core/size_rules.gd")
 var facing=0.0
 var bite_flash=0.0
 var _cached_contact_polygon=PackedVector2Array()
+var _cached_contact_bounds := Rect2()
 var _cached_contact_radius=-1.0
 var _cached_contact_health=-1.0
 var _cached_contact_hash=0
+var _cached_contact_from_view := false
+var _contact_contour_revision := 0
 const Growth=preload("res://core/growth.gd")
 var residents: Array=[]
 var previous_player=Vector2.ZERO
-var contact_contour=PackedVector2Array()
+var contact_contour=PackedVector2Array():
+	set(value):
+		contact_contour = value
+		_contact_contour_revision += 1
 const Pigment = preload("res://core/pigment.gd")
 var tissue_pigment: Dictionary = {}
 const ENEMY_CAP = 28
 const REMAINS_CAP = 96
+const STAGE_NAMES=["Соляная полость","Кристаллический желоб","Тихая лагуна","Споровый разлом","Глубинная взвесь","Живой термоклин","Мембранный каньон","Янтарный провал"]
+const BOSS_NAMES=["Архицит","Мембранный левиафан","Поглотитель бездны","Матка спор","Кристаллический колосс"]
+const MINIBOSS_NAMES=["Матриарх","Фагоцит","Споровый страж","Кристаллический хищник"]
 var player_velocity = Vector2.ZERO
 var remains: Array = []
 var digesting_id: int = -1
@@ -73,6 +92,8 @@ var invuln = 0.0
 var boss_spawned = false
 var kills = 0
 var cores_found = 0
+var material_pending: Dictionary = {}
+var material_batch = 0
 var next_id = 0
 var run_id = ""
 var upgrades: Dictionary = {}
@@ -83,12 +104,16 @@ var last_tile = Vector2i(-100,-100)
 
 func new_run(seed_value: int, unlocked: Array = Catalog.base_unlocked(), permanent: Dictionary = {}, selected_branch: String = "predator",loadout: Dictionary={}):
 	family_id="";stock_capacity=3
+	stage_index=1;best_stage=0;stage_transition=false;pending_stage_seed=0;minibosses_spawned=0;minibosses_defeated=0
+	boss_reward = {}
+	boss_breakup = {}
 	pickups.clear()
 	next_id=0
 	run_loadout=Heredity.normalize(loadout)
 	inherited_traits=Heredity.traits(run_loadout)
 	spore_charge=0
-	combat_stats=CombatStats.create();last_damage={};damage_markers=[];cysts=[];reward_queue=[];reward_options=[];offer_quality={};claimed_rewards=[]
+	material_pending={};material_batch=0
+	combat_stats=CombatStats.create();last_damage={};damage_markers=[];cysts=[];reward_queue=[];reward_options=[];pending_inventory=[];offer_quality={};claimed_rewards=[]
 	rng.seed = seed_value
 	world.generate(seed_value)
 	player_genome = Genome.create(seed_value,0,"player",0) if run_loadout.is_empty() else Heredity.recipe(run_loadout)
@@ -114,8 +139,12 @@ func new_run(seed_value: int, unlocked: Array = Catalog.base_unlocked(), permane
 	hp = max_hp
 	player = world.start
 	previous_player=player
-	_create_residents()
 	run_id = "%d-%d" % [seed_value,Time.get_ticks_usec()]
+	_populate_stage()
+	_reveal()
+
+func _populate_stage():
+	pickups.clear()
 	for nutrient in world.nutrients:
 		pickups.append({"pos":nutrient.pos,"type":"dna","amount":8 if nutrient.rich else 3,"id":next_id})
 		next_id += 1
@@ -131,18 +160,43 @@ func new_run(seed_value: int, unlocked: Array = Catalog.base_unlocked(), permane
 			stock.append({"id":id,"price":18+rng.randi_range(0,6),"sold":false})
 		stock.append({"id":"heal","price":12,"sold":false})
 		colony.stock = stock
+	_create_residents()
 	for i in range(12):
 		var p=player+Vector2.from_angle(i*2.399)*float(85+i*27)
 		if world.walkable(p,7): _drop(p,"heal",6)
 	_create_expansions()
 	_create_cysts()
 	_grade_stocks()
-	_reveal()
 	# Enough near-start food for a quick first mutation.
 	for i in range(8):
 		var p = player + Vector2.from_angle(i*TAU/8.0)*rng.randf_range(70,220)
 		pickups.append({"pos":p,"type":"dna","amount":3,"id":next_id})
 		next_id += 1
+
+func enter_next_stage(prepared_world=null):
+	if not stage_transition:return false
+	stage_index+=1
+	pending_stage_seed=maxi(1,pending_stage_seed)
+	if prepared_world!=null and int(prepared_world.seed_value)==pending_stage_seed:
+		world=prepared_world
+	else:
+		world.generate(pending_stage_seed)
+	rng.seed=pending_stage_seed
+	player=world.start
+	previous_player=player
+	player_velocity=Vector2.ZERO
+	last_damage={};_danger_at=-10.0
+	enemies.clear();remains.clear();fields.clear();shots.clear();effects.clear();damage_markers.clear()
+	cooldowns.clear();explored.clear();cysts.clear();events.clear();current_offers.clear();offer_quality.clear()
+	digesting_id=-1;boss_spawned=false;boss_marker=Vector2.ZERO;minibosses_spawned=0;minibosses_defeated=0
+	stage_transition=false
+	boss_reward.clear()
+	boss_breakup.clear()
+	spawn_timer=0.0
+	last_tile=Vector2i(-100,-100)
+	_populate_stage()
+	_reveal()
+	return true
 
 func _create_expansions():
 	# Replace ordinary map nutrients: keeps the pickup budget and exact walkable
@@ -179,11 +233,24 @@ func _feedback(kind: String,position: Vector2,amount: float=0.0,source: String="
 func hit_enemy(enemy: Dictionary,amount: float,source: String="unknown") -> float:
 	if enemy.hp<=0 or enemy.get("captured",false):return 0.0
 	var raw=maxf(0.0,amount)*(1.0+build.passive("catalysis"))*build.power(source)
+	var exposed = float(enemy.get("boss_exposed", 0.0)) > 0.0
+	var ratio = float(enemy.r) / body_radius()
+	var giant = enemy.kind == "boss" or ratio >= 1.6
+	var weak_point = exposed or float(enemy.get("enzyme_time", 0.0)) > 0.0
+	var specialized_spikes = source == "spikes" and build.specializations.get("spikes", "") == "spikes_piercer"
+	var piercing = specialized_spikes or (source == "devour" and build.rank("devour") >= 2 and mouth_contact(enemy))
+	if not giant and source == "spikes" and build.rank("spikes") >= 3:piercing = true
+	if giant and not (weak_point or piercing or enemy.get("fractured", false)):
+		return 0.0
+	if exposed:
+		raw *= BossEncounter.EXPOSED_DAMAGE_MULTIPLIER
 	var budget=float(enemy.get("tissue_budget",enemy.max_hp*0.01))
 	var dealt=minf(enemy.hp,minf(raw,budget))
 	enemy.tissue_budget=maxf(0,budget-dealt)
 	enemy.hp-=dealt
 	if dealt>0:
+		if enemy.hp > 0 and piercing and ratio >= 0.9 and not enemy.get("fractured", false) and (weak_point or enemy.hp <= enemy.max_hp * 0.48):
+			_fracture_membrane(enemy)
 		enemy.last_damage_source=source
 		CombatStats.record_damage(combat_stats,source,dealt)
 		_feedback("hit",enemy.pos,dealt)
@@ -210,10 +277,10 @@ func hurt_player(amount: float,source: Dictionary={}):
 	if hp<=0:return
 	var incoming=maxf(0.0,amount)*(1.08 if source.get("kind","")=="collision" and "elastic" in inherited_traits else 1.0)
 	var damage=incoming*(1.0-build.passive("armor"))
-	if build.rank("barrier")>0 and cooldowns.get("barrier",0)<=0:
-		damage=maxf(0.0,damage-Catalog.scaled_damage(8+build.rank("barrier")*6,build.rank("barrier"))*build.power("barrier"))
-		cooldowns.barrier=8.0
-		_effect({"type":"pulse","pos":player,"r":body_radius()*1.4,"life":0.4,"max":0.4})
+	if damage > 0.0 and build.rank("barrier")>0 and cooldowns.get("barrier",0)<=0:
+		damage=maxf(0.0,damage-barrier_capacity())
+		cooldowns.barrier=BARRIER_RECOVERY
+		_effect({"type":"barrier_block","pos":player,"r":body_radius()*1.2,"life":0.45,"max":0.45})
 		_feedback("synergy",player)
 	var actual=minf(maxf(0.0,hp),damage)
 	var kind=str(source.get("kind","unknown"))
@@ -242,29 +309,76 @@ func hurt_player(amount: float,source: Dictionary={}):
 			effect.amount+=actual;merged=true;break
 	if not merged:_effect({"type":"damage","pos":player,"amount":actual,"player":true,"r":0.0,"life":0.75,"max":0.75})
 
+func barrier_capacity() -> float:
+	var rank = build.rank("barrier")
+	return Catalog.scaled_damage(8 + rank * 6, rank) * build.power("barrier") if rank > 0 else 0.0
+
 func _enemy_label(enemy: Dictionary) -> String:
-	if enemy.kind=="boss":return "Архицит"
+	if enemy.kind=="boss":return str(enemy.get("title","Архицит"))
 	if enemy.kind=="miniboss":return str(enemy.get("title","Минибосс"))
 	if enemy.kind=="spitter":return "Плюющая амёба"
 	return "Крупная амёба" if enemy.r>body_radius()*1.08 else "Враждебная амёба"
 
 func _update_minibosses():
-	if minibosses_spawned>=2 or elapsed<next_miniboss_at or enemies.size()>=ENEMY_CAP:return
-	var p=player+Vector2.from_angle(float(minibosses_spawned)*PI+0.3)*330
-	if not world.walkable(p,25):p=world.nests[minibosses_spawned].pos if world.nests.size()>minibosses_spawned else world.boss_pos
+	if minibosses_spawned>=stage_miniboss_target() or enemies.size()>=ENEMY_CAP:return
+	var discovered=0
+	for nest in world.nests:
+		if bool(nest.get("used",false)):discovered+=1
+	if discovered<(minibosses_spawned+1)*2:return
+	var nest_index=mini(world.nests.size()-1,minibosses_spawned*2+1)
+	var p=world.nests[nest_index].pos if not world.nests.is_empty() else player+Vector2.from_angle(float(minibosses_spawned)*PI+0.3)*330
 	spawn_enemy(p,"miniboss")
+	if enemies.is_empty() or enemies.back().kind!="miniboss":return
 	var enemy=enemies.back()
 	enemy.r=clampf(body_radius()*1.22,48,110)
-	enemy.max_hp=380.0+elapsed*0.2
+	enemy.max_hp=(380.0+elapsed*0.2)*(1.0+0.14*float(stage_index-1))
 	enemy.hp=enemy.max_hp
 	enemy.speed=28.0
-	enemy.title="Матриарх" if minibosses_spawned==0 else "Фагоцит"
-	enemy.elite_token=run_id+":elite:"+str(minibosses_spawned)
+	enemy.title=MINIBOSS_NAMES[posmod(stage_index*3+minibosses_spawned,MINIBOSS_NAMES.size())]
+	enemy.elite_token=run_id+":elite:"+str(stage_index)+":"+str(minibosses_spawned)
 	enemy.traits=["shell","toxic"] if minibosses_spawned==0 else ["shell","spores"]
 	minibosses_spawned+=1
-	next_miniboss_at=maxf(180*(minibosses_spawned+1),elapsed+90)
+	next_miniboss_at=elapsed
 	_feedback("miniboss",p)
 	events.append({"type":"message","text":"Минибосс: "+enemy.title})
+
+func stage_name(index: int=0,seed_value: int=-1)->String:
+	var source=world.seed_value if seed_value<0 else seed_value
+	var target=stage_index if index<=0 else index
+	return STAGE_NAMES[posmod(source+target*13,STAGE_NAMES.size())]
+
+func stage_miniboss_target(index: int=0)->int:
+	var target=stage_index if index<=0 else index
+	return 1 if target<=best_stage else 2
+
+func boss_title(index: int=0,seed_value: int=-1)->String:
+	var source=world.seed_value if seed_value<0 else seed_value
+	var target=stage_index if index<=0 else index
+	return BOSS_NAMES[posmod(source+target*7,BOSS_NAMES.size())]
+
+func boss_attack(index: int=0,seed_value: int=-1)->Dictionary:
+	return BossEncounter.pattern(world.seed_value if seed_value < 0 else seed_value, stage_index if index <= 0 else index)
+
+func _update_boss_attack(enemy: Dictionary, dt: float):
+	var exposed = float(enemy.get("boss_exposed", 0.0))
+	enemy.boss_exposed = maxf(0.0, exposed - dt)
+	var windup = float(enemy.get("boss_windup", 0.0))
+	if windup > 0.0:
+		enemy.boss_windup = maxf(0.0, windup - dt)
+		if enemy.boss_windup == 0.0:
+			var attack = boss_attack()
+			for ray in range(int(attack.count)):
+				var heading = BossEncounter.direction(attack, float(enemy.boss_angle), ray)
+				_shot(enemy.pos, heading * float(attack.speed), 13.0, true, "enemy", _enemy_label(enemy) + " · " + attack.name, int(enemy.id))
+			enemy.boss_exposed = 1.5
+			enemy.shot_cd = 1.8 if enemy.hp < enemy.max_hp * 0.35 else 3.0
+		return
+	enemy.shot_cd = maxf(0.0, enemy.shot_cd - dt)
+	if enemy.shot_cd > 0.0 or enemy.pos.distance_squared_to(player) > 460.0 * 460.0 or _safe_zone(player):
+		return
+	enemy.boss_angle = (player - enemy.pos).angle()
+	enemy.boss_windup = BossEncounter.WINDUP_SECONDS
+	_feedback("danger", enemy.pos)
 
 var _radius_level=-1
 var _radius_xp=-1.0
@@ -317,16 +431,19 @@ func _update_ecology():
 		resident.active=true
 
 func _ensure_contact_shape():
-	var shape_hash=hash(contact_contour)
-	if contact_contour.is_empty():shape_hash=hash([player_genome,build.stats.evolutions,elapsed if not build.stats.evolutions.is_empty() else 0.0])
+	var from_view = not contact_contour.is_empty()
+	var shape_hash = _contact_contour_revision if from_view else hash([player_genome,build.stats.evolutions,elapsed if not build.stats.evolutions.is_empty() else 0.0])
 	var radius=body_radius()
 	var health=hp/max_hp
-	if _cached_contact_polygon.is_empty() or radius!=_cached_contact_radius or health!=_cached_contact_health or shape_hash!=_cached_contact_hash:
-		_cached_contact_unit=contact_contour if not contact_contour.is_empty() else EvolutionAnatomy.shape(TissueDamage.contour(Genome.contour(player_genome),player_genome,health),build.stats.evolutions,elapsed,float(player_genome.phase))
+	if _cached_contact_polygon.is_empty() or radius!=_cached_contact_radius or health!=_cached_contact_health or shape_hash!=_cached_contact_hash or from_view != _cached_contact_from_view:
+		_cached_contact_unit=contact_contour if from_view else EvolutionAnatomy.shape(TissueDamage.contour(Genome.contour(player_genome),player_genome,health),build.stats.evolutions,elapsed,float(player_genome.phase))
 		_cached_contact_polygon=Transform2D(0,Vector2.ONE*radius,0,Vector2.ZERO)*_cached_contact_unit
+		_cached_contact_bounds=Rect2(_cached_contact_polygon[0],Vector2.ZERO)
+		for point in _cached_contact_polygon:_cached_contact_bounds=_cached_contact_bounds.expand(point)
 		_cached_contact_radius=radius
 		_cached_contact_health=health
 		_cached_contact_hash=shape_hash
+		_cached_contact_from_view = from_view
 
 func _membrane_anchor(angle: float) -> Vector2:
 	_ensure_contact_shape()
@@ -338,17 +455,27 @@ func _crown_destination() -> Vector2:
 
 func _touches(position: Vector2,object_radius: float=0.0) -> bool:
 	var start=previous_player
+	var radius = body_radius()
+	var broad = radius * 2.1 + object_radius
+	var offset = position - player
+	var travel = player - start
+	if absf(offset.x) > broad + absf(travel.x) or absf(offset.y) > broad + absf(travel.y):return false
 	var nearest=Geometry2D.get_closest_point_to_segment(position,start,player)
-	var broad=body_radius()*2.1+object_radius
 	if nearest.distance_squared_to(position)>broad*broad: return false
 	_ensure_contact_shape()
 	var polygon=_cached_contact_polygon
-	var steps=maxi(1,ceili(start.distance_to(player)/maxf(4.0,body_radius()*0.3)))
+	var margin = object_radius + 3.0
+	var test_bounds = _cached_contact_bounds.grow(margin)
+	var sweep = Rect2(offset,Vector2.ZERO).expand(position-start)
+	if not test_bounds.intersects(sweep, true):return false
+	var steps=maxi(1,ceili(travel.length()/maxf(4.0,radius*0.3)))
+	var edge_distance_squared = margin * margin
 	for step in range(steps+1):
 		var relative=position-start.lerp(player,float(step)/steps)
+		if not test_bounds.intersects(Rect2(relative,Vector2.ZERO), true):continue
 		if Geometry2D.is_point_in_polygon(relative,polygon): return true
 		for i in range(polygon.size()):
-			if relative.distance_squared_to(Geometry2D.get_closest_point_to_segment(relative,polygon[i],polygon[(i+1)%polygon.size()]))<=pow(object_radius+3.0,2): return true
+			if relative.distance_squared_to(Geometry2D.get_closest_point_to_segment(relative,polygon[i],polygon[(i+1)%polygon.size()]))<=edge_distance_squared: return true
 	return false
 
 func attraction_radius() -> float:
@@ -396,7 +523,7 @@ func gain_xp(amount: float):
 		pending_levels += 1
 
 func step(dt: float,direction: Vector2):
-	if paused or outcome != "": return
+	if paused or stage_transition or outcome != "": return
 	dt = clampf(dt,0,0.5)
 	elapsed += dt
 	invuln = maxf(0,invuln-dt)
@@ -410,7 +537,7 @@ func step(dt: float,direction: Vector2):
 	var travel = desired*dt+(player_velocity-desired)*inertia*(1.0-response)
 	player_velocity = desired+(player_velocity-desired)*response
 	bite_flash=maxf(0.0,bite_flash-dt*4.5)
-	player = world.move_body(player,travel,minf(26.0,body_radius()*0.65))
+	player = _move_player_against_bodies(travel)
 	var resolved_velocity=(player-previous_player)/maxf(0.001,dt)
 	if resolved_velocity.length_squared()>4.0:facing=lerp_angle(facing,resolved_velocity.angle(),1.0-exp(-dt*9.0))
 	if not build.evolved("infection"):spore_charge=0
@@ -423,18 +550,18 @@ func step(dt: float,direction: Vector2):
 	if spawn_timer <= 0:
 		spawn_timer = maxf(2.0,2.6-elapsed/1000.0)
 		_spawn_wave()
-	if elapsed >= 600.0 and not boss_spawned:
-		boss_spawned = true
-		boss_marker = world.boss_pos
-		if enemies.size() >= ENEMY_CAP:
-			_die(0,false)
-		spawn_enemy(world.boss_pos,"boss")
-		events.append({"type":"message","text":"Пробудился Архицит! Найди его на карте."})
 	_check_nests()
 	_update_ecology()
 	_update_minibosses()
 	_update_enemies(dt)
-	if outcome != "": return
+	if outcome != "" or stage_transition:return
+	if _check_run_death():return
+	if not boss_spawned and minibosses_defeated>=stage_miniboss_target() and enemies.size()<ENEMY_CAP:
+		boss_spawned=true
+		boss_marker=world.boss_pos
+		spawn_enemy(world.boss_pos,"boss")
+		if not enemies.is_empty() and enemies.back().kind=="boss":
+			events.append({"type":"message","text":"Открыт путь к главной угрозе: "+boss_title()+". Найди её на карте."})
 	_attack_dt = dt
 	_attack()
 	_update_shots(dt)
@@ -448,9 +575,13 @@ func step(dt: float,direction: Vector2):
 	for i in range(effects.size()-1,-1,-1):
 		effects[i].life -= dt
 		if effects[i].life<=0: effects.remove_at(i)
-	if hp <= 0:
-		outcome = "death"
-		events.append({"type":"end","outcome":"death"})
+	_check_run_death()
+
+func _check_run_death() -> bool:
+	if hp > 0.0:return false
+	outcome = "death"
+	events.append({"type":"end","outcome":"death"})
+	return true
 
 func _reveal():
 	var c = world.tile(player)
@@ -487,9 +618,10 @@ func spawn_enemy(p: Vector2,kind: String):
 	var variant = rng.randi_range(0,3)
 	var traits = Genome.traits(world.seed_value,next_id,elapsed,kind)
 	var health = (8.0 if prey else 40.0+elapsed*0.17)*(1.4 if variant == 1 else 1.0)
-	if boss: health = 1600.0
-	if "shell" in traits: health *= 1.3
+	if boss: health = BossEncounter.health(stage_index)
+	elif "shell" in traits: health *= 1.3
 	enemies.append({"pos":p,"kind":kind,"hp":health,"max_hp":health,"r":12.0 if prey else (140.0 if boss else 23.0+rng.randf()*6),"speed":42.0 if prey else (48.0 if boss else 44.0+minf(25,elapsed*0.035)+(12 if variant==2 else 0)),"vel":Vector2.ZERO,"engulf":0.0,"phase":rng.randf()*TAU,"variant":variant,"infect":0.0,"slow":0.0,"shot_cd":2.5,"id":next_id,"biome":world.biome(p),"genome":Genome.create(world.seed_value,next_id,kind,world.biome(p)),"traits":traits,"emission_cd":rng.randf_range(1.0,3.0)})
+	if boss:enemies.back().title = boss_title()
 	if not prey and not boss and posmod(next_id*31+world.seed_value,7)==0:
 		enemies.back().r=44.0+float(posmod(next_id,5))
 		enemies.back().hp*=1.7
@@ -511,17 +643,66 @@ func interaction(e: Dictionary) -> Dictionary:
 func _is_engulfing(e: Dictionary) -> bool:
 	if e.hp<=0 or e.kind=="boss":return false
 	if e.get("captured",false):return true
+	if e.r >= body_radius() * 1.6:return false
 	if e.kind=="miniboss" and e.hp>e.max_hp*0.15:return false
 	if not interaction(e).eligible:return false
 	return _touches(e.pos,e.r*1.17)
+
+func _contact_radius(enemy: Dictionary, radius: float) -> float:
+	var tissue = float(enemy.r) * (0.68 if enemy.get("fractured", false) else 0.78)
+	return radius * 0.78 + tissue
+
+func _blocks_body(enemy: Dictionary, radius: float) -> bool:
+	if enemy.hp <= 0.0 or enemy.get("captured", false):return false
+	if enemy.kind == "boss" or enemy.r >= radius * 1.6:return true
+	if enemy.kind == "miniboss" and enemy.hp > enemy.max_hp * 0.15:return true
+	if enemy.r <= radius * 0.72:return false
+	return not interaction(enemy).eligible
+
+func _move_player_against_bodies(travel: Vector2) -> Vector2:
+	var radius = body_radius()
+	var terrain_radius = minf(26.0, radius * 0.65)
+	var motion = world.move_body(player, travel, terrain_radius) - player
+	if motion.is_zero_approx():return player
+	var adjusted = _limit_body_motion(motion, radius, true)
+	if adjusted == motion:return player + motion
+	var wall_safe = world.move_body(player, adjusted, terrain_radius) - player
+	# Sliding at a later obstacle or clipping against a wall can redirect the
+	# path. A final straight sweep can only shorten it, so it cannot re-enter
+	# an earlier collider.
+	var end = player + _limit_body_motion(wall_safe, radius, false)
+	return end if world.walkable(end, terrain_radius) else player
+
+func _limit_body_motion(motion: Vector2, radius: float, slide: bool) -> Vector2:
+	var distance = motion.length()
+	var adjusted = motion
+	for enemy in enemies:
+		var contact_radius = _contact_radius(enemy, radius)
+		var reach = contact_radius + distance
+		if player.distance_squared_to(enemy.pos) > reach * reach or not _blocks_body(enemy, radius):continue
+		adjusted = SizeRules.slide_contact(player, adjusted, enemy.pos, contact_radius, slide)
+	for resident in residents:
+		if resident.active or resident.dead:continue
+		var contact_radius = (radius + float(resident.r)) * 0.78
+		var reach = contact_radius + distance
+		if player.distance_squared_to(resident.pos) <= reach * reach:
+			adjusted = SizeRules.slide_contact(player, adjusted, resident.pos, contact_radius, slide)
+	return adjusted
+
+func _attack_reach(enemy: Dictionary, reach: float) -> float:
+	# Short-range organs strike the edge of a giant body, outside its center.
+	return reach + float(enemy.r) * 0.78 if enemy.kind == "boss" or enemy.r >= body_radius() * 1.6 else reach
 
 func _update_enemies(dt: float):
 	for i in range(enemies.size()-1,-1,-1):
 		var e = enemies[i]
 		if e.hp <= 0:
 			_die(i,false)
+			if stage_transition:return
 			continue
 		var rate=CombatTissue.damage_rate(e.r/body_radius(),e.kind in ["boss","miniboss"])
+		if e.kind == "boss" and float(e.get("boss_exposed", 0.0)) > 0.0:
+			rate *= BossEncounter.EXPOSED_DAMAGE_MULTIPLIER
 		e.tissue_budget=minf(e.max_hp*0.06,float(e.get("tissue_budget",0))+e.max_hp*rate*dt)
 		e.slow = maxf(0,e.slow-dt)
 		e.grasp=maxf(0.0,float(e.get("grasp",0))-dt)
@@ -547,6 +728,7 @@ func _update_enemies(dt: float):
 				_field(e.pos,48,6.0,2.8,"enemy_toxin",true,_enemy_label(e)+" · токсин",int(e.id))
 		if e.hp <= 0:
 			_die(i,false)
+			if stage_transition:return
 			continue
 		var offset = player-e.pos
 		var dist = offset.length()
@@ -573,7 +755,7 @@ func _update_enemies(dt: float):
 		if _safe_zone(player) and e.kind != "prey": dir = -dir
 		var rules=interaction(e)
 		var desired = dir*e.speed*rules.speed*(0.35 if e.slow>0 else 1.0)*(1.2 if "swift" in e.get("traits",[]) else 1.0)
-		var pull_range=maxf(attraction_radius(),(165+build.rank("tentacle")*12)*ability_scale() if e.grasp>0 else 0.0)
+		var pull_range=maxf(attraction_radius(),(165+build.rank("tentacle")*12)*build.specialization_value("tentacle","reach_mult")*ability_scale() if e.grasp>0 else 0.0)
 		if e.crown_time>0:
 			var mouth=_crown_destination()
 			desired=desired*0.25+(mouth-e.pos).normalized()*rules.pull*1.35
@@ -582,24 +764,33 @@ func _update_enemies(dt: float):
 		desired+=e.impulse
 		var old_velocity = e.get("vel",Vector2.ZERO)
 		var response = exp(-dt/0.28)
-		e.vel = desired+(old_velocity-desired)*response
-		e.pos = world.move_body(e.pos,desired*dt+(old_velocity-desired)*0.28*(1.0-response),minf(26.0,e.r*0.6))
-		if e.kind=="boss": boss_marker = e.pos
-		if e.kind in ["spitter","boss","miniboss"]:
+		if e.kind == "boss" and float(e.get("boss_windup", 0.0)) > 0.0:
+			e.vel = Vector2.ZERO
+		else:
+			e.vel = desired+(old_velocity-desired)*response
+			var motion = desired * dt + (old_velocity - desired) * 0.28 * (1.0 - response)
+			var contact_radius = _contact_radius(e, body_radius())
+			if dist <= contact_radius + motion.length() and _blocks_body(e, body_radius()):
+				motion = SizeRules.slide_contact(e.pos, motion, player, contact_radius)
+			e.pos = world.move_body(e.pos, motion, minf(26.0,e.r*0.6))
+		if e.kind == "boss":
+			boss_marker = e.pos
+			_update_boss_attack(e, dt)
+		elif e.kind in ["spitter","miniboss"]:
 			e.shot_cd -= dt
 			if e.shot_cd<=0 and dist<850:
 				e.shot_cd = 2.0 if e.kind=="spitter" else 1.5
-				if e.kind == "boss":
-					for n in range(10): _shot(e.pos,Vector2.from_angle(n*TAU/10.0+elapsed*0.2)*135,10,true,"enemy",_enemy_label(e),int(e.id))
-				elif e.kind=="miniboss":
+				if e.kind=="miniboss":
 					for n in range(5):_shot(e.pos,Vector2.from_angle(n*TAU/5+elapsed)*100,7,true,"enemy",_enemy_label(e),int(e.id))
 				else: _shot(e.pos,offset.normalized()*155,8,true,"enemy",_enemy_label(e),int(e.id))
 		if dist<e.r+body_radius()*0.75 and rules.impact>0 and invuln<=0 and not _safe_zone(player):
 			hurt_player(rules.impact*(1.2 if e.kind in ["boss","miniboss"] else 1.0),{"kind":"collision","name":_enemy_label(e),"pos":e.pos,"id":e.id})
+			if hp <= 0.0:return
 			invuln = 0.65
 			e.impulse=-offset.normalized()*24.0
 			_effect({"type":"hurt","pos":player,"life":0.3,"max":0.3,"r":45.0})
 		if e.hp<=0: _die(i,false)
+		if stage_transition:return
 
 func _die(index: int,absorbed: bool):
 	var e = enemies[index]
@@ -617,20 +808,47 @@ func _die(index: int,absorbed: bool):
 		heal_player(build.rank("devour")*0.8)
 		if e.get("meal_infected",e.infect>0):_infected_meal()
 		if e.infect>0 and "spore_feast" in build.active_synergies(): _field(e.pos,100,14,2.5,"spore")
-	else:
+	elif e.kind != "boss":
 		_leave_remains(e)
 		if kills%3==0: _drop(e.pos,"heal",6)
 	if e.kind == "boss":
-		outcome = "victory"
-		events.append({"type":"core","token":run_id+":boss","amount":12})
-		events.append({"type":"end","outcome":"victory"})
+		stage_transition=true
+		pending_stage_seed=rng.randi()
+		var attack = boss_attack()
+		boss_reward = {"name": _enemy_label(e), "organ": str(attack.organ), "genome": e.genome.duplicate(), "claimed": false}
+		boss_breakup = {"pos": e.pos, "radius": e.r, "time": 0.0, "color": attack.color}
+		flush_family_materials()
+		events.append({"type":"core","token":run_id+":boss:"+str(stage_index),"amount":12+mini(20,stage_index)})
+		events.append({"type":"stage_clear","token":run_id+":stage-clear:"+str(stage_index),"stage":stage_index})
+		events.append({"type":"message","text":"Главная угроза разрушена. Путь ведёт на следующую ступень."})
 	elif e.kind=="miniboss":
+		minibosses_defeated+=1
 		_spawn_cyst(e.pos,3,"elite:"+str(e.id))
 		events.append({"type":"core","token":e.get("elite_token",run_id+":elite:"+str(e.id)),"amount":4})
-		events.append({"type":"message","text":"Минибосс повержен: +4 ядра наследия"})
+		events.append({"type":"organium","token":run_id+":organium:elite:"+str(e.id),"amount":2})
+		events.append({"type":"message","text":"Минибосс повержен · +2 органиума · %d/%d"%[minibosses_defeated,stage_miniboss_target()]})
 	elif kills%18 == 0:
 		_drop(e.pos,"core",1)
 	_effect({"type":"burst","pos":e.pos,"life":0.4,"max":0.4,"r":e.r+20})
+
+func boss_reward_materials() -> Dictionary:
+	return {"organelle": 5 + mini(15, stage_index), "membrane": 4 + mini(12, stage_index), "plasma": 3 + mini(10, stage_index)}
+
+func _fracture_membrane(enemy: Dictionary):
+	enemy.fractured = true
+	var normal = (player - enemy.pos).normalized()
+	if normal.is_zero_approx():normal = Vector2.RIGHT
+	var edge = enemy.pos + normal * float(enemy.r) * 0.74
+	var radius = clampf(float(enemy.r) * 0.17, 6.0, 15.0)
+	var fragment = {"id": next_id, "pos": edge, "vel": normal.rotated(0.3) * 19.0,
+		"r": radius, "genome": enemy.genome.duplicate(), "part": 1, "quality": 2,
+		"material": "membrane", "dna": 2, "bio": 1, "progress": 0.0, "duration": 0.65,
+		"internal": false, "infected": false}
+	fragment.pigment = Pigment.create(Genome.colors(enemy.genome)[0])
+	fragment.pigment.mass = maxf(0.5, radius * 0.12)
+	next_id += 1
+	_store_fragment(fragment)
+	_effect({"type": "membrane_break", "pos": edge, "end": edge + normal * radius, "r": radius * 1.8, "life": 0.65, "max": 0.65})
 
 # Body rewards remain embodied until a single fragment is fully digested.
 func _leave_remains(e: Dictionary):
@@ -649,20 +867,22 @@ func _leave_remains(e: Dictionary):
 		fragment.pigment=Pigment.create(Genome.colors(e.genome)[0])
 		fragment.pigment.mass=maxf(0.5,fragment.r*0.12)
 		next_id += 1
-		# At the cap merge materials into an existing body, preserving its progress.
-		# Infected material stays infected, but never produces repeated feast procs.
-		if remains.size() >= REMAINS_CAP:
-			var receiver = remains.back()
-			receiver.dna += fragment.dna
-			receiver.bio += fragment.bio
-			receiver.infected = receiver.infected or fragment.infected
-			receiver.quality=maxi(int(receiver.get("quality",0)),int(fragment.quality))
-			if not receiver.has("pigment"):
-				receiver.pigment=Pigment.create(Genome.colors(receiver.genome)[0])
-				receiver.pigment.mass=maxf(0.5,receiver.r*0.12)
-			Pigment.combine(receiver.pigment,fragment.pigment)
-		else:
-			remains.append(fragment)
+		_store_fragment(fragment)
+
+func _store_fragment(fragment: Dictionary):
+	if remains.size() < REMAINS_CAP:
+		remains.append(fragment)
+		return
+	# Preserve the receiver's digestion progress when the scene reaches its limit.
+	var receiver = remains.back()
+	receiver.dna += fragment.dna
+	receiver.bio += fragment.bio
+	receiver.infected = receiver.infected or fragment.infected
+	receiver.quality = maxi(int(receiver.get("quality",0)),int(fragment.quality))
+	if not receiver.has("pigment"):
+		receiver.pigment = Pigment.create(Genome.colors(receiver.genome)[0])
+		receiver.pigment.mass = maxf(0.5,receiver.r*0.12)
+	Pigment.combine(receiver.pigment,fragment.pigment)
 
 func _update_remains(dt: float):
 	digesting_id=-1
@@ -682,12 +902,24 @@ func _update_remains(dt: float):
 		part.progress=minf(1.0,float(part.progress)+dt/float(part.duration))
 		if part.progress<1.0: continue
 		_assimilate(part.genome,maxf(0.5,part.r*0.12),part.pos,part.get("pigment",{}))
+		var tissue=str(part.get("material","plasma"))
+		if tissue not in ["organelle","membrane","plasma"]: tissue="plasma"
+		material_pending[tissue]=int(material_pending.get(tissue,0))+1+int(int(part.get("quality",0))/2)
+		var pending_total=0
+		for amount in material_pending.values():pending_total+=int(amount)
+		if pending_total>=3:flush_family_materials()
 		if part.infected:_infected_meal()
 		gain_xp(part.dna)
 		build.biomass+=int(part.bio)
 		if part.infected and "spore_feast" in build.active_synergies():_field(part.pos,100,14,2.5,"spore")
 		remains.remove_at(i)
 	if remains.is_empty():digesting_id=-1
+
+func flush_family_materials():
+	if material_pending.is_empty():return
+	events.append({"type":"family_material","token":run_id+":materials:"+str(material_batch),"materials":material_pending.duplicate(true)})
+	material_batch+=1
+	material_pending.clear()
 
 func _drop(p: Vector2,kind: String,amount: int):
 	if pickups.size()>=600:
@@ -730,7 +962,7 @@ func _bite():
 		var distance=player.distance_squared_to(enemy.pos)
 		if distance<nearest:nearest=distance;target=enemy
 	if target.is_empty():return
-	cooldowns.bite=0.45
+	cooldowns.bite=0.45*build.specialization_value("devour","bite_cooldown_mult")
 	bite_flash=1.0
 	hit_enemy(target,Catalog.scaled_damage(7.0+rank*5.0,rank)*(1.25 if "enzyme_bite" in build.active_synergies() else 1.0),"devour")
 	if "enzyme_bite" in build.active_synergies():
@@ -745,7 +977,7 @@ func _attack():
 		var touched=false
 		for enemy in enemies:
 			var offset=enemy.pos-player
-			if enemy.get("captured",false) or offset.length()>(100+build.rank("cilia")*10)*ability_scale():continue
+			if enemy.get("captured",false) or offset.length()>_attack_reach(enemy,(100+build.rank("cilia")*10)*build.specialization_value("cilia","reach_mult")*ability_scale()):continue
 			if offset.normalized().dot(Vector2.from_angle(facing))<0.5:continue
 			hit_enemy(enemy,Catalog.scaled_damage(10+build.rank("cilia")*6,build.rank("cilia")),"cilia")
 			touched=true
@@ -758,7 +990,7 @@ func _attack():
 	if build.rank("enzymes")>0 and cooldowns.get("enzymes",0)<=0:
 		var target=_nearest(230*ability_scale())
 		if not target.is_empty():
-			target.enzyme_time=4.0
+			target.enzyme_time=4.0*build.specialization_value("enzymes","duration_mult")
 			cooldowns.enzymes=2.0
 			_effect({"type":"enzymes","pos":player,"end":target.pos,"r":float(target.r),"life":0.5,"max":0.5})
 	if build.rank("electric")>0 and cooldowns.get("electric",0)<=0:
@@ -766,7 +998,7 @@ func _attack():
 		if not target.is_empty():
 			var previous=player
 			var hit=[]
-			for i in range(Catalog.electric_targets(build.rank("electric"))):
+			for i in range(mini(7,Catalog.electric_targets(build.rank("electric"))+build.specialization_bonus("electric","target_bonus"))):
 				var nearest={}
 				var distance=pow(280*ability_scale(),2)
 				for enemy in enemies:
@@ -789,10 +1021,11 @@ func _attack():
 	var metabolic = cooldown_factor()
 	var synergies = build.active_synergies()
 	if build.rank("tentacle")>0 and cooldowns.get("tentacle",0)<=0:
-		var reach=(165.0+build.rank("tentacle")*12)*ability_scale()
+		var reach=(165.0+build.rank("tentacle")*12)*build.specialization_value("tentacle","reach_mult")*ability_scale()
 		var targets=[]
 		for enemy in enemies:
-			if enemy.hp>0 and not enemy.get("captured",false) and player.distance_squared_to(enemy.pos)<reach*reach:targets.append(enemy)
+			var target_reach = _attack_reach(enemy, reach)
+			if enemy.hp>0 and not enemy.get("captured",false) and player.distance_squared_to(enemy.pos)<target_reach*target_reach:targets.append(enemy)
 		if not targets.is_empty():
 			targets.sort_custom(func(a,b):return player.distance_squared_to(a.pos)<player.distance_squared_to(b.pos))
 			cooldowns.tentacle=0.85*metabolic
@@ -824,25 +1057,30 @@ func _attack():
 				if portions.has(target.id):hit_enemy(target,damage*int(portions[target.id]),"tentacle")
 			if "acid_grasp" in synergies:_effect({"type":"acid_grasp","pos":player,"end":targets[0].pos,"r":30.0,"life":0.65,"max":0.65})
 	if build.rank("acid")>0:
+		var reach = (75 + build.rank("acid") * 9) * build.specialization_value("acid","radius_mult") * ability_scale()
 		for e in enemies:
 			if _is_engulfing(e): continue
-			if player.distance_squared_to(e.pos)<pow((75+build.rank("acid")*9)*ability_scale(),2): hit_enemy(e,Catalog.scaled_damage(4+build.rank("acid")*3,build.rank("acid"))*_attack_dt,"acid")
+			var target_reach = _attack_reach(e, reach)
+			if player.distance_squared_to(e.pos) < target_reach * target_reach:
+				hit_enemy(e,Catalog.scaled_damage(4+build.rank("acid")*3,build.rank("acid"))*_attack_dt,"acid")
 	if build.rank("spikes")>0 and cooldowns.get("spikes",0)<=0:
 		var target = _nearest(650)
 		if not target.is_empty():
 			cooldowns.spikes = 1.3*metabolic
 			var dir = (target.pos-player).normalized()
-			for i in range(Catalog.shot_count(build.rank("spikes"))):
-				_shot(player,dir.rotated((i-(Catalog.shot_count(build.rank("spikes"))-1)/2.0)*0.13)*450,Catalog.scaled_damage(12+build.rank("spikes")*5,build.rank("spikes")),false)
+			var spike_count=mini(7,Catalog.shot_count(build.rank("spikes"))+build.specialization_bonus("spikes","shot_bonus"))
+			for i in range(spike_count):
+				_shot(player,dir.rotated((i-(spike_count-1)/2.0)*0.13)*450,Catalog.scaled_damage(12+build.rank("spikes")*5,build.rank("spikes")),false)
 	if build.rank("pulse")>0 and cooldowns.get("pulse",0)<=0:
 		cooldowns.pulse = 3.2*metabolic
 		if "shield_pulse" in synergies:
 			cooldowns.barrier=maxf(0,float(cooldowns.get("barrier",0))-2.0)
 			_effect({"type":"shield_pulse","pos":player,"r":body_radius()*2.4,"life":1.0,"max":1.0})
-		var radius = (130+build.rank("pulse")*18)*ability_scale()
+		var radius = (130+build.rank("pulse")*18)*build.specialization_value("pulse","radius_mult")*ability_scale()
 		for e in enemies:
 			if _is_engulfing(e): continue
-			if player.distance_squared_to(e.pos)<radius*radius:
+			var target_reach = _attack_reach(e, radius)
+			if player.distance_squared_to(e.pos)<target_reach*target_reach:
 				hit_enemy(e,Catalog.scaled_damage(12+build.rank("pulse")*8,build.rank("pulse")),"pulse")
 				e.impulse=e.get("impulse",Vector2.ZERO)+(e.pos-player).normalized()*100.0
 		_effect({"type":"pulse","pos":player,"r":float(radius),"life":0.55,"max":0.55})
@@ -852,15 +1090,15 @@ func _attack():
 	if build.rank("infection")>0 and cooldowns.get("infection",0)<=0:
 		var target = _nearest(420*ability_scale())
 		if not target.is_empty():
-			target.infect = 4.5
+			target.infect = 4.5*build.specialization_value("infection","duration_mult")
 			_effect({"type":"infection","pos":player,"end":target.pos,"r":float(target.r),"life":0.85,"max":0.85})
 			cooldowns.infection = 1.6*metabolic
 	if build.rank("trail")>0 and cooldowns.get("trail",0)<=0:
 		cooldowns.trail = 0.6
-		_field(player,50+build.rank("trail")*6,Catalog.scaled_damage(5+build.rank("trail")*3,build.rank("trail")),3.0,"poison")
+		_field(player,50+build.rank("trail")*6,Catalog.scaled_damage(5+build.rank("trail")*3,build.rank("trail")),3.0*build.specialization_value("trail","duration_mult"),"poison")
 		if "toxic_colony" in synergies:
 			for p in clone_positions():
-				_field(p,40,Catalog.scaled_damage(3+build.rank("trail")*1.5,build.rank("trail")),2,"poison")
+				_field(p,40,Catalog.scaled_damage(3+build.rank("trail")*1.5,build.rank("trail")),2*build.specialization_value("trail","duration_mult"),"poison")
 			_effect({"type":"toxic_colony","pos":player,"r":105.0,"life":0.65,"max":0.65})
 	if build.rank("division")>0:
 		for p in clone_positions():
@@ -872,8 +1110,9 @@ var _attack_dt = 0.016
 
 func clone_positions() -> Array:
 	var out = []
-	for i in range(Catalog.clone_count(build.rank("division"))):
-		out.append(player+Vector2.from_angle(elapsed*1.6+i*TAU/Catalog.clone_count(build.rank("division")))*105)
+	var count=mini(6,Catalog.clone_count(build.rank("division"))+build.specialization_bonus("division","clone_bonus"))
+	for i in range(count):
+		out.append(player+Vector2.from_angle(elapsed*1.6+i*TAU/count)*105)
 	return out
 
 func _shot(p: Vector2,velocity: Vector2,damage: float,hostile: bool,source: String="spikes",actor_name: String="",actor_id: int=0):
@@ -882,12 +1121,20 @@ func _shot(p: Vector2,velocity: Vector2,damage: float,hostile: bool,source: Stri
 
 func _update_shots(dt: float):
 	_attack_dt = dt
+	if shots.is_empty():return
 	# Bucket enemy positions: projectiles inspect nearby cells instead of every enemy.
 	var buckets = {}
-	for e in enemies:
-		var key = Vector2i(e.pos/100.0)
-		if not key in buckets: buckets[key] = []
-		buckets[key].append(e)
+	var wide_targets = []
+	for shot in shots:
+		if shot.hostile:continue
+		for e in enemies:
+			if e.r + 8.0 > 100.0:
+				wide_targets.append(e)
+				continue
+			var key = Vector2i(e.pos/100.0)
+			if not key in buckets: buckets[key] = []
+			buckets[key].append(e)
+		break
 	for i in range(shots.size()-1,-1,-1):
 		var shot = shots[i]
 		shot.life -= dt
@@ -900,10 +1147,19 @@ func _update_shots(dt: float):
 					hurt_player(shot.damage,{"kind":"projectile","name":str(shot.get("actor_name","")) if str(shot.get("actor_name",""))!="" else "Вражеский снаряд","pos":shot.get("origin",shot.pos),"id":int(shot.get("actor_id",0))})
 					invuln = 0.4
 		else:
+			for e in wide_targets:
+				if e.hp <= 0.0 or e.get("captured", false):continue
+				if shot.pos.distance_squared_to(e.pos) < pow(e.r + 8.0, 2):
+					hit_enemy(e, shot.damage, str(shot.get("source","spikes")))
+					hit = true
+					break
 			var cell = Vector2i(shot.pos/100.0)
 			for y in range(-1,2):
+				if hit:break
 				for x in range(-1,2):
+					if hit:break
 					for e in buckets.get(cell+Vector2i(x,y),[]):
+						if e.hp <= 0.0 or e.get("captured", false):continue
 						if not hit and shot.pos.distance_squared_to(e.pos)<pow(e.r+8,2):
 							hit_enemy(e,shot.damage,str(shot.get("source","spikes")))
 							hit = true
@@ -986,7 +1242,7 @@ func nearby_colony() -> int:
 	return -1
 
 func snapshot() -> Dictionary:
-	return {"version":1,"family_id":family_id,"stock_capacity":stock_capacity,"run_loadout":run_loadout.duplicate(true),"spore_charge":spore_charge,"combat_stats":combat_stats.duplicate(true),"last_damage":last_damage.duplicate(true),"cysts":_pack(cysts),"reward_queue":reward_queue.duplicate(true),"reward_options":reward_options.duplicate(true),"offer_quality":offer_quality.duplicate(),"claimed_rewards":claimed_rewards.duplicate(),"player_genome":player_genome.duplicate(true),"minibosses_spawned":minibosses_spawned,"next_miniboss_at":next_miniboss_at,"facing":facing,"tissue_pigment":tissue_pigment.duplicate(true),"residents":_pack(residents),"outcome":outcome,"events":_pack(events),"seed":world.seed_value,"rng_state":str(rng.state),"run_id":run_id,"player":_vec(player),"player_velocity":_vec(player_velocity),"remains":_pack(remains),"digesting_id":digesting_id,"hp":hp,"max_hp":max_hp,"elapsed":elapsed,"xp":xp,"level":level,"pending_levels":pending_levels,"build":build.to_dict(),"enemies":_pack(enemies),"pickups":_pack(pickups),"colonies":_pack(world.colonies),"nests":_pack(world.nests),"explored":explored.keys(),"boss_spawned":boss_spawned,"kills":kills,"cores_found":cores_found,"next_id":next_id,"upgrades":upgrades,"cooldowns":cooldowns.duplicate(),"offers":current_offers.duplicate(),"rerolls":rerolls,"fields":_pack(fields),"shots":_pack(shots)}
+	return {"version":1,"family_id":family_id,"stock_capacity":stock_capacity,"run_loadout":run_loadout.duplicate(true),"spore_charge":spore_charge,"combat_stats":combat_stats.duplicate(true),"last_damage":last_damage.duplicate(true),"cysts":_pack(cysts),"reward_queue":reward_queue.duplicate(true),"reward_options":reward_options.duplicate(true),"pending_inventory":pending_inventory.duplicate(),"offer_quality":offer_quality.duplicate(),"claimed_rewards":claimed_rewards.duplicate(),"player_genome":player_genome.duplicate(true),"minibosses_spawned":minibosses_spawned,"minibosses_defeated":minibosses_defeated,"stage_index":stage_index,"best_stage":best_stage,"stage_transition":stage_transition,"boss_reward":boss_reward.duplicate(),"pending_stage_seed":pending_stage_seed,"next_miniboss_at":next_miniboss_at,"facing":facing,"tissue_pigment":tissue_pigment.duplicate(true),"residents":_pack(residents),"outcome":outcome,"events":_pack(events),"material_pending":material_pending.duplicate(true),"material_batch":material_batch,"seed":world.seed_value,"rng_state":str(rng.state),"run_id":run_id,"player":_vec(player),"player_velocity":_vec(player_velocity),"remains":_pack(remains),"digesting_id":digesting_id,"hp":hp,"max_hp":max_hp,"elapsed":elapsed,"xp":xp,"level":level,"pending_levels":pending_levels,"build":build.to_dict(),"enemies":_pack(enemies),"pickups":_pack(pickups),"colonies":_pack(world.colonies),"nests":_pack(world.nests),"explored":explored.keys(),"boss_spawned":boss_spawned,"kills":kills,"cores_found":cores_found,"next_id":next_id,"upgrades":upgrades,"cooldowns":cooldowns.duplicate(),"offers":current_offers.duplicate(),"rerolls":rerolls,"fields":_pack(fields),"shots":_pack(shots)}
 
 func restore(data: Dictionary) -> bool:
 	family_id=str(data.get("family_id",""))
@@ -1018,7 +1274,20 @@ func restore(data: Dictionary) -> bool:
 	hp = float(data.get("hp",100))
 	max_hp = float(data.get("max_hp",100))
 	elapsed = float(data.get("elapsed",0))
+	stage_index=maxi(1,int(data.get("stage_index",1)))
+	best_stage=maxi(0,int(data.get("best_stage",0)))
+	stage_transition=bool(data.get("stage_transition",false))
+	boss_reward = {}
+	boss_breakup = {}
+	var saved_boss_reward = data.get("boss_reward", {})
+	if stage_transition and saved_boss_reward is Dictionary and str(saved_boss_reward.get("organ", "")) in Catalog.ORGANS:
+		var sample = saved_boss_reward.get("genome", {})
+		if not sample is Dictionary or not Genome.validate(sample):
+			sample = Genome.create(world.seed_value, stage_index, "boss", 0)
+		boss_reward = {"name": str(saved_boss_reward.get("name", boss_title())), "organ": str(saved_boss_reward.organ), "genome": sample.duplicate(), "claimed": bool(saved_boss_reward.get("claimed", false)), "receipt": str(saved_boss_reward.get("receipt", "")), "rerolled": bool(saved_boss_reward.get("rerolled", false))}
+	pending_stage_seed=int(data.get("pending_stage_seed",0))
 	minibosses_spawned=int(data.get("minibosses_spawned",0))
+	minibosses_defeated=int(data.get("minibosses_defeated",0))
 	next_miniboss_at=float(data.get("next_miniboss_at",maxf(180,elapsed+20)))
 	xp = float(data.get("xp",0))
 	level = int(data.get("level",1))
@@ -1048,6 +1317,8 @@ func restore(data: Dictionary) -> bool:
 		if enemy.kind=="boss": boss_marker = enemy.pos
 	kills = int(data.get("kills",0))
 	cores_found = int(data.get("cores_found",0))
+	material_pending=data.get("material_pending",{}).duplicate(true) if data.get("material_pending",{}) is Dictionary else {}
+	material_batch=int(data.get("material_batch",0))
 	next_id = int(data.get("next_id",0))
 	run_id = str(data.get("run_id","restored"))
 	upgrades = data.get("upgrades",{})
@@ -1063,18 +1334,23 @@ func restore(data: Dictionary) -> bool:
 	if not data.has("cysts"):_create_cysts()
 	reward_queue=data.get("reward_queue",[]).duplicate(true) if data.get("reward_queue") is Array else []
 	reward_options=data.get("reward_options",[]).duplicate(true) if data.get("reward_options") is Array else []
+	pending_inventory=[]
+	var saved_pending_inventory=data.get("pending_inventory",[])
+	if saved_pending_inventory is Array:
+		for pending_id in saved_pending_inventory:
+			if pending_id is String and not pending_id.is_empty() and not pending_id in pending_inventory:pending_inventory.append(pending_id)
 	offer_quality=data.get("offer_quality",{}).duplicate() if data.get("offer_quality") is Dictionary else {}
 	claimed_rewards=data.get("claimed_rewards",[]).duplicate() if data.get("claimed_rewards") is Array else []
 	var clean_queue=[]
 	for entry in reward_queue:
 		if entry is Dictionary and str(entry.get("token",""))!="" and not str(entry.token) in claimed_rewards:
 			clean_queue.append({"token":str(entry.token),"tier":clampi(int(entry.get("tier",1)),1,3)})
-	reward_queue=clean_queue.slice(0,12)
+	reward_queue=clean_queue
 	var clean_options=[]
 	for entry in reward_options:
 		if not entry is Dictionary:continue
 		var kind=str(entry.get("kind",""));var id=str(entry.get("id",""))
-		if (kind=="mutation" and not Catalog.item(id).is_empty()) or (kind=="evolution" and id in Catalog.EVOLUTIONS):
+		if (kind=="mutation" and not Catalog.item(id).is_empty()) or (kind=="temporary" and Catalog.TEMP_MUTATIONS.has(id)) or (kind=="evolution" and id in Catalog.EVOLUTIONS):
 			clean_options.append({"kind":kind,"id":id,"quality":clampi(int(entry.get("quality",0)),0,3)})
 		elif kind=="biomass":clean_options.append({"kind":kind,"id":"biomass","quality":clampi(int(entry.get("quality",0)),0,3),"amount":maxi(0,int(entry.get("amount",0)))})
 	reward_options=clean_options.slice(0,3) if not reward_queue.is_empty() else []
@@ -1110,7 +1386,7 @@ func _grade_stocks():
 
 func _spawn_cyst(p: Vector2,tier: int,identity: String):
 	if cysts.size()>=12:return
-	var token=run_id+":cyst:"+identity
+	var token=run_id+":stage:"+str(stage_index)+":cyst:"+identity
 	if token in claimed_rewards:return
 	for cyst in cysts:
 		if cyst.token==token:return
@@ -1161,10 +1437,16 @@ func prepare_reward() -> Array:
 	if tier>=2:
 		var evolutions=build.evolution_candidates()
 		if not evolutions.is_empty():reward_options.append({"kind":"evolution","id":evolutions[0],"quality":build.quality(evolutions[0])})
+	var temporary_pool=[]
+	for id in Catalog.TEMP_MUTATIONS:
+		if build.can_apply_temporary_mutation(str(id), tier):temporary_pool.append(str(id))
+	if not temporary_pool.is_empty():
+		var temporary_id=temporary_pool[rng.randi_range(0,temporary_pool.size()-1)]
+		reward_options.append({"kind":"temporary","id":temporary_id,"quality":maxi(tier,Rewards.roll_quality(rng,tier+2))})
 	var pool=build.offers(rng)
 	# Even a rank-capped organ can still gain a truly superior material quality.
 	for id in build.organs.keys()+build.adaptations.keys():
-		if build.rank(id)>=Catalog.max_rank(id) and build.quality(id)<tier and not id in pool:pool.append(id)
+		if build.stored_rank(id)>=Catalog.max_rank(id) and build.quality(id)<tier and not id in pool:pool.append(id)
 	for id in pool:
 		if reward_options.size()>=3:break
 		var grade=maxi(tier,Rewards.roll_quality(rng,tier+2))
@@ -1176,7 +1458,8 @@ func _refresh_reward_options():
 	for i in range(reward_options.size()):
 		var option=reward_options[i]
 		var obsolete=false
-		if option.kind=="mutation":obsolete=build.rank(str(option.id))>=Catalog.max_rank(str(option.id)) and build.quality(str(option.id))>=int(option.quality)
+		if option.kind=="mutation":obsolete=build.stored_rank(str(option.id))>=Catalog.max_rank(str(option.id)) and build.quality(str(option.id))>=int(option.quality)
+		elif option.kind=="temporary":obsolete=not build.can_apply_temporary_mutation(str(option.id), int(option.quality))
 		elif option.kind=="evolution":obsolete=not str(option.id) in build.evolution_candidates()
 		if obsolete:
 			var grade=int(option.get("quality",1))
@@ -1191,6 +1474,7 @@ func claim_reward(index: int,replace_id: String="") -> bool:
 	var accepted=false
 	match str(option.kind):
 		"mutation":accepted=build.apply(str(option.id),replace_id,int(option.quality))
+		"temporary":accepted=build.apply_temporary_mutation(str(option.id),int(option.quality))
 		"evolution":accepted=replace_id=="" and build.evolve(str(option.id))
 		"biomass":
 			if replace_id=="":build.biomass+=int(option.amount);accepted=true

@@ -1,0 +1,407 @@
+name: Defold preview
+
+on:
+  push:
+    branches: [main, preview/defold, 'release/defold-*']
+    tags: ['defold-*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  # Не отменять балансные прогоны предыдущих коммитов рабочей ветки.
+  group: defold-preview-${{ github.ref }}${{ github.ref == 'refs/heads/preview/defold' && format('-{0}', github.sha) || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/preview/defold' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      BOB_VERSION: '1.14.1'
+      BOB_SHA256: f47e0d21fee84c3c1f56adfe5feb1c328f83df9e4fe26f2616a5392b9b710b45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Java 25
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Download and verify Defold Bob
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/defold/defold/releases/download/$BOB_VERSION/bob.jar" \
+            --output "$RUNNER_TEMP/bob.jar"
+          printf '%s  %s\n' "$BOB_SHA256" "$RUNNER_TEMP/bob.jar" | sha256sum --check
+          java -jar "$RUNNER_TEMP/bob.jar" --version
+
+      - name: Test Android update retry and verified file contents
+        run: |
+          android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar -type f | sort -V | tail -n 1)
+          test -s "$android_jar"
+          classes="$RUNNER_TEMP/defold-updater-test"
+          javac -cp "$android_jar" -d "$classes" \
+            prototypes/defold/updater/src/Updater.java prototypes/defold/tools/UpdaterDownloadTest.java
+          java -cp "$classes:$android_jar" org.magral.microgen.update.UpdaterDownloadTest
+
+      - name: Build signed Android ARM64 preview
+        working-directory: prototypes/defold
+        run: |
+          mkdir -p "$RUNNER_TEMP/defold-preview"
+          printf 'android\n' > "$RUNNER_TEMP/defold-keystore-password"
+          # Defold defaults to Vulkan on Android. Use the release engine for timing.
+          java -jar "$RUNNER_TEMP/bob.jar" \
+            --platform arm64-android --architectures arm64-android \
+            --variant release --archive --bundle-format apk \
+            --bundle-output "$RUNNER_TEMP/defold-android" \
+            --keystore "$GITHUB_WORKSPACE/tools/development.keystore" \
+            --keystore-alias androiddebugkey --keystore-pass "$RUNNER_TEMP/defold-keystore-password" \
+            build bundle 2>&1 | tee "$RUNNER_TEMP/defold-preview/android-build.log"
+          mapfile -t apks < <(find "$RUNNER_TEMP/defold-android" -name '*.apk' -type f)
+          test "${#apks[@]}" -eq 1
+          cp "${apks[0]}" "$RUNNER_TEMP/defold-preview/Microgen-Defold-Preview.apk"
+
+      - name: Strip native symbols and sign Android APK
+        working-directory: ${{ runner.temp }}/defold-preview
+        run: |
+          sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
+          ndk_tools=$(find "$ANDROID_HOME/ndk" -name llvm-strip -printf '%h\n' | sort -V | tail -n 1)
+          test -x "$sdk_tools/zipalign"
+          test -x "$ndk_tools/llvm-readelf"
+          apk=Microgen-Defold-Preview.apk
+          python3 "$GITHUB_WORKSPACE/prototypes/defold/tools/strip_android_apk.py" \
+            "$apk" "$RUNNER_TEMP/defold-stripped.apk" \
+            --strip "$ndk_tools/llvm-strip" --readelf "$ndk_tools/llvm-readelf" | tee APK_SIZE.txt
+          "$sdk_tools/zipalign" -P 16 -f 4 "$RUNNER_TEMP/defold-stripped.apk" "$RUNNER_TEMP/defold-aligned.apk"
+          "$sdk_tools/apksigner" sign --ks "$GITHUB_WORKSPACE/tools/development.keystore" \
+            --ks-key-alias androiddebugkey --ks-pass "file:$RUNNER_TEMP/defold-keystore-password" \
+            --out "$apk" "$RUNNER_TEMP/defold-aligned.apk"
+
+      - name: Verify APK signature and identity
+        working-directory: ${{ runner.temp }}/defold-preview
+        run: |
+          sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
+          apk=Microgen-Defold-Preview.apk
+          test -n "$sdk_tools"
+          "$sdk_tools/zipalign" -c -P 16 4 "$apk"
+          "$sdk_tools/apksigner" verify --verbose --print-certs "$apk" | tee APK_SIGNATURE.txt
+          expected=$(keytool -exportcert -alias androiddebugkey -keystore "$GITHUB_WORKSPACE/tools/development.keystore" -storepass android | sha256sum | cut -d' ' -f1)
+          grep -Fq "certificate SHA-256 digest: $expected" APK_SIGNATURE.txt
+          "$sdk_tools/aapt" dump xmltree "$apk" AndroidManifest.xml > APK_MANIFEST.txt
+          grep -Fq 'A: package="org.magral.microgen.defold"' APK_MANIFEST.txt
+          grep -Fq android.permission.REQUEST_INSTALL_PACKAGES APK_MANIFEST.txt
+          grep -Fq org.magral.microgen.update.ApkProvider APK_MANIFEST.txt
+          if grep -E 'android:debuggable.*0xffffffff' APK_MANIFEST.txt; then exit 1; fi
+          unzip -Z1 "$apk" > APK_CONTENTS.txt
+          grep -Eq '^lib/arm64-v8a/[^/]+\.so$' APK_CONTENTS.txt
+          if grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/' APK_CONTENTS.txt; then exit 1; fi
+          sha256sum "$apk" > SHA256SUMS.txt
+          printf '%s\n' "$GITHUB_SHA" > SOURCE_COMMIT.txt
+
+      - name: Compare Android upgrade with previous stable APK
+        working-directory: ${{ runner.temp }}/defold-preview
+        env:
+          STABLE_UPDATE_VERSION: '1.5.15'
+          STABLE_UPDATE_CODE: '165'
+          STABLE_UPDATE_SHA256: 0d950960aabf7a9094949190f9f51fbbbf2a8f99e40346d52dbe6e7e158673ab
+        run: |
+          sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
+          stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
+          stable="$RUNNER_TEMP/$stable_name"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/Magral/Microgen/releases/download/defold-${STABLE_UPDATE_VERSION}/$stable_name" \
+            --output "$stable"
+          printf '%s  %s\n' "$STABLE_UPDATE_SHA256" "$stable" | sha256sum --check
+          "$sdk_tools/apksigner" verify --verbose --print-certs "$stable" > "$RUNNER_TEMP/stable-signature.txt"
+          for signature in "$RUNNER_TEMP/stable-signature.txt" APK_SIGNATURE.txt; do
+            grep -Fxq 'Verified using v2 scheme (APK Signature Scheme v2): true' "$signature"
+            grep -Fxq 'Verified using v3 scheme (APK Signature Scheme v3): true' "$signature"
+          done
+          diff -u <(grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/stable-signature.txt") \
+            <(grep 'certificate SHA-256 digest:' APK_SIGNATURE.txt)
+          stable_package=$("$sdk_tools/aapt" dump badging "$stable" | sed -n '/^package:/p')
+          candidate_package=$("$sdk_tools/aapt" dump badging Microgen-Defold-Preview.apk | sed -n '/^package:/p')
+          [[ "$stable_package" == "package: name='org.magral.microgen.defold' versionCode='${STABLE_UPDATE_CODE}' versionName='${STABLE_UPDATE_VERSION}'"* ]]
+          [[ "$candidate_package" == "package: name='org.magral.microgen.defold' "* ]]
+          candidate_code=$(sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" <<< "$candidate_package")
+          candidate_version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$candidate_package")
+          test "$candidate_version" = "$(sed -n 's/^version = //p' "$GITHUB_WORKSPACE/prototypes/defold/game.project")"
+          test "$candidate_code" = "$(sed -n 's/^version_code = //p' "$GITHUB_WORKSPACE/prototypes/defold/game.project")"
+          if [[ ( "$GITHUB_REF" == refs/heads/preview/defold || "$GITHUB_REF" == refs/heads/main || "$GITHUB_EVENT_NAME" == pull_request ) && "$candidate_version" == "$STABLE_UPDATE_VERSION" ]]; then
+            test "$candidate_code" -eq "$STABLE_UPDATE_CODE"
+          else
+            test "$candidate_code" -gt "$STABLE_UPDATE_CODE"
+          fi
+          printf 'Stable %s (%s) -> candidate %s (%s); matching package and signer.\n' \
+            "$STABLE_UPDATE_VERSION" "$STABLE_UPDATE_CODE" "$candidate_version" "$candidate_code"
+
+      - name: Upload verified Android release candidate
+        if: >-
+          startsWith(github.ref, 'refs/tags/defold-') ||
+          (startsWith(github.ref, 'refs/heads/release/defold-') &&
+           github.event_name == 'push' &&
+           contains(github.event.head_commit.message, '[publish-defold-release]'))
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-Defold-Android
+          path: ${{ runner.temp }}/defold-preview/*
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build a Linux binary for runtime verification
+        working-directory: prototypes/defold
+        run: |
+          java -jar "$RUNNER_TEMP/bob.jar" --platform x86_64-linux \
+            --variant debug --archive --output build/linux \
+            --bundle-output "$RUNNER_TEMP/defold-linux" build bundle
+          tar -czf "$RUNNER_TEMP/defold-linux-runtime.tar.gz" -C "$RUNNER_TEMP/defold-linux" .
+
+      - name: Upload Linux runtime fixture
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-Defold-Linux-Runtime
+          path: ${{ runner.temp }}/defold-linux-runtime.tar.gz
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Build and run native Linux smoke test
+        timeout-minutes: 22
+        working-directory: prototypes/defold
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
+            apt_options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=12
+              -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+            if ! sudo apt-get "${apt_options[@]}" install -y --no-install-recommends xvfb xauth libglu1-mesa libopenal1; then
+              sudo apt-get "${apt_options[@]}" update
+              sudo apt-get "${apt_options[@]}" install -y --no-install-recommends xvfb xauth imagemagick libglu1-mesa libopenal1
+            fi
+          fi
+          mkdir -p "$RUNNER_TEMP/defold-smoke"
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
+            cd "$(dirname "$1")"
+            for profile in standard wide taller narrow; do
+              case "$profile" in
+                standard) width=1230; height=540 ;;
+                wide) width=1400; height=540 ;;
+                taller) width=1200; height=600 ;;
+                narrow) width=1000; height=540 ;;
+              esac
+              profile_home="$2/home-$profile"
+              log="$2/linux-smoke-$profile.log"
+              balance_args=()
+              if [[ "$profile" == standard ]]; then balance_args+=(--config=microgen.smoke_balance=1); fi
+              mkdir -p "$profile_home"
+              HOME="$profile_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
+                --config=display.window_width="$width" --config=display.window_height="$height" \
+                --config=microgen.smoke_run=1 --config=microgen.smoke_cards=1 "${balance_args[@]}" > "$log" 2>&1 &
+              pid=$!
+              dump_on_failure() {
+                status=$?
+                if (( status != 0 )); then
+                  echo "Smoke log for $profile:"
+                  cat "$log" 2>/dev/null || true
+                fi
+                kill "$pid" 2>/dev/null || true
+              }
+              trap dump_on_failure EXIT
+              for attempt in {1..60}; do
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+                if grep -Fq "MICROGEN PREVIEW READY" "$log"; then break; fi
+                kill -0 "$pid"
+                sleep 0.2
+              done
+              for attempt in {1..4200}; do
+                # Defold keeps the process alive after some GUI script errors.
+                # Detect them directly instead of waiting for the readiness timeout.
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+                ready=1
+                grep -Fq "MICROGEN MEMBRANE HIT RESPONSE READY" "$log" || ready=0
+                if [[ "$profile" == standard ]] && ! grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"; then ready=0; fi
+                if (( ready )); then break; fi
+                kill -0 "$pid"
+                sleep 0.25
+              done
+              grep -Fq "MICROGEN PREVIEW READY" "$log"
+              grep -Fq "MICROGEN RUN READY" "$log"
+              grep -Fq "MICROGEN FORM ABILITY HUD READY" "$log"
+              grep -Fq "MICROGEN MUTATION CARDS READY" "$log"
+              grep -Fq "MICROGEN CYST CARDS READY" "$log"
+              grep -Fq "MICROGEN RECOMMENDATIONS READY" "$log"
+              grep -Fq "MICROGEN SYNERGY EFFECT CARDS READY" "$log"
+              grep -Fq "MICROGEN SPITTER TELEGRAPH READY" "$log"
+              grep -Fq "MICROGEN UPDATE PATH READY" "$log"
+              grep -Fq "MICROGEN ORGANISM PANEL READY" "$log"
+              grep -Fq "MICROGEN MENU CARDS READY" "$log"
+              grep -Fq "MICROGEN REPLACEMENT CARDS READY" "$log"
+              grep -Fq "MICROGEN BOSS REWARD READY" "$log"
+              grep -Fq "MICROGEN LEGACY SCREEN READY" "$log"
+              grep -Fq "MICROGEN TISSUE FRACTURE READY" "$log"
+              grep -Fq "MICROGEN TISSUE LIFECYCLE READY" "$log"
+              grep -Fq "MICROGEN MEMBRANE HIT RESPONSE READY" "$log"
+              if [[ "$profile" == standard ]]; then
+                grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"
+                test "$(grep -c "MICROGEN BALANCE RUN" "$log")" -eq 18
+                test "$(grep -c "MICROGEN BALANCE SUMMARY" "$log")" -eq 3
+                test "$(grep -c "MICROGEN HYBRID BALANCE RUN" "$log")" -eq 9
+                test "$(grep -c "MICROGEN HYBRID BALANCE SUMMARY" "$log")" -eq 3
+                test "$(grep -c "MICROGEN HYBRID CONTROL RUN" "$log")" -eq 9
+                test "$(grep -c "MICROGEN HYBRID CONTROL SUMMARY" "$log")" -eq 3
+                test "$(grep -c "MICROGEN EVOLUTION BALANCE RUN" "$log")" -eq 36
+                test "$(grep -c "MICROGEN EVOLUTION BALANCE SUMMARY" "$log")" -eq 6
+                test "$(grep -c "MICROGEN SPECIALIZATION RUN" "$log")" -eq 24
+                test "$(grep -c "MICROGEN SPECIALIZATION SUMMARY" "$log")" -eq 12
+                test "$(grep -c "MICROGEN OBJECTIVE RESULT" "$log")" -eq 12
+                grep -Fq "MICROGEN OBJECTIVE RESULT form=colony seed=147" "$log"
+                grep -Fq "boss_healing=" "$log"
+                test "$(grep -c "MICROGEN OBJECTIVE RUN" "$log")" -eq 12
+                test "$(grep -c "MICROGEN OBJECTIVE SUMMARY" "$log")" -eq 6
+                test "$(grep -c "MICROGEN FORM ABILITY COUNTERS form=" "$log")" -eq 3
+                grep -Fq "MICROGEN FORM ABILITY COUNTERS READY" "$log"
+                grep -Fq "MICROGEN COLONY BALANCE READY" "$log"
+                grep -Fq "MICROGEN OBJECTIVE PILOT READY" "$log"
+                grep -Fq "MICROGEN COLONY COMBAT PILOT READY" "$log"
+                grep -Eq "MICROGEN SPECIALIZATION SUMMARY form=colony .*mean_clone_hits=([1-9][0-9]*(\\.[0-9]+)?|0\\.[1-9][0-9]*)" "$log"
+                grep -Fq "MICROGEN OBJECTIVE COMBAT RANGE READY" "$log"
+                grep -Fq "MICROGEN OBJECTIVE MATRIX READY" "$log"
+                test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 45
+                test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 15
+                grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
+                grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
+                grep -Fq "MICROGEN COLONY COVERAGE READY" "$log"
+                grep -Fq "MICROGEN TOXIN OVERLAP READY" "$log"
+                grep -Fq "MICROGEN SAVE RECOVERY READY" "$log"
+                grep -Fq "MICROGEN FORM SPECIALIZATION DATA READY" "$log"
+                grep -Fq "MICROGEN FORM PASSIVES READY" "$log"
+                grep -Fq "MICROGEN FORM ULTIMATE ABILITIES READY" "$log"
+                grep -Fq "MICROGEN SIGNATURE ORGANS READY" "$log"
+                grep -Fq "MICROGEN TISSUE DAMAGE CAP READY" "$log"
+                grep -Fq "MICROGEN FORM EVOLUTIONS SYNERGIES READY" "$log"
+                grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
+                grep -F "MICROGEN FORM EVOLUTIONS SYNERGIES READY" "$log"
+                grep -F "MICROGEN SIGNATURE ORGANS READY" "$log"
+                grep -F "MICROGEN FORM ULTIMATE ABILITIES READY" "$log"
+                grep -Fq "MICROGEN ENEMY MARKERS READY" "$log"
+                grep -E "MICROGEN (BALANCE (RUN|SUMMARY)|HYBRID (BALANCE|CONTROL) (RUN|SUMMARY)|EVOLUTION BALANCE (RUN|SUMMARY)|SPECIALIZATION (RUN|SUMMARY)|OBJECTIVE (RESULT|RUN|SUMMARY)|PAIRED (RESULT|SUMMARY))" "$log"
+              fi
+              if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+              kill -0 "$pid"
+              kill -KILL "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              trap - EXIT
+              printf "Passed %s profile (%sx%s)\\n" "$profile" "$width" "$height"
+            done
+          ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
+
+      # Внутренняя сборка для проверки на устройстве. Не создаёт тег или публичный релиз.
+      - name: Prepare verified Android candidate for Poco X8 Pro acceptance
+        if: >-
+          startsWith(github.ref, 'refs/heads/preview/defold') &&
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[device-acceptance-defold]')
+        run: |
+          version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
+          version_code=$(sed -n 's/^version_code = //p' prototypes/defold/game.project)
+          test "$version" = "1.5.15"
+          test "$version_code" = "165"
+          source="$RUNNER_TEMP/defold-preview/Microgen-Defold-Preview.apk"
+          target="Microgen-Defold-${version}-Poco-X8-Pro-Acceptance.apk"
+          test -s "$source"
+          cp "$source" "$RUNNER_TEMP/defold-preview/$target"
+          (cd "$RUNNER_TEMP/defold-preview" && sha256sum "$target" > DEVICE_ACCEPTANCE_SHA256SUMS.txt)
+
+      - name: Upload signed Android candidate for Poco X8 Pro acceptance
+        if: >-
+          startsWith(github.ref, 'refs/heads/preview/defold') &&
+          github.event_name == 'push' &&
+          contains(github.event.head_commit.message, '[device-acceptance-defold]')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-Defold-1.5.15-Poco-X8-Pro-Acceptance
+          path: |
+            ${{ runner.temp }}/defold-preview/Microgen-Defold-1.5.15-Poco-X8-Pro-Acceptance.apk
+            ${{ runner.temp }}/defold-preview/DEVICE_ACCEPTANCE_SHA256SUMS.txt
+            ${{ runner.temp }}/defold-preview/APK_SIGNATURE.txt
+            ${{ runner.temp }}/defold-preview/APK_SIZE.txt
+            ${{ runner.temp }}/defold-preview/APK_MANIFEST.txt
+            ${{ runner.temp }}/defold-preview/SOURCE_COMMIT.txt
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload native smoke results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-Defold-Native-Smoke
+          path: ${{ runner.temp }}/defold-smoke/*
+          if-no-files-found: ignore
+          retention-days: 90
+
+  publish:
+    if: >-
+      startsWith(github.ref, 'refs/tags/defold-') ||
+      (startsWith(github.ref, 'refs/heads/release/defold-') &&
+       github.event_name == 'push' &&
+       contains(github.event.head_commit.message, '[publish-defold-release]'))
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Read release version
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Retrieve verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --name Microgen-Defold-Android --dir dist
+      - name: Publish stable Defold release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="defold-$version"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            test "$GITHUB_REF_NAME" = "$tag"
+          else
+            test "$GITHUB_EVENT_NAME" = push
+            test "$GITHUB_REF_NAME" = "release/$tag"
+            test -f release-request.json
+            jq -e --arg version "$version" '.publish == true and .version == $version' release-request.json >/dev/null
+          fi
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+          asset="Microgen-Defold-$version.apk"
+          mv Microgen-Defold-Preview.apk "$asset"
+          sha256sum "$asset" > SHA256SUMS.txt
+          if ! gh release view "$tag" --json isDraft > release-state.json; then
+            gh release create "$tag" "$asset" SHA256SUMS.txt --draft --target "$GITHUB_SHA" \
+              --title "Микроген $version · Defold" --notes-file ../prototypes/defold/RELEASE_NOTES.md
+          elif [ "$(jq -r .isDraft release-state.json)" = true ]; then
+            gh release upload "$tag" "$asset" SHA256SUMS.txt --clobber
+          else
+            # A previously published release may exist without assets. Repair it
+            # by uploading the verified APK and checksum instead of silently skipping.
+            gh release upload "$tag" "$asset" SHA256SUMS.txt --clobber
+          fi
+          expected=$(cut -d' ' -f1 SHA256SUMS.txt)
+          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ]; then
+            gh release edit "$tag" --draft=false --prerelease=false --latest
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq \
+            "select(.draft == false and .prerelease == false) | .assets[] | select(.name == \"$asset\") | .digest" |
+            grep -Fx "sha256:$expected"

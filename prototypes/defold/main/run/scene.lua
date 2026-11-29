@@ -1,0 +1,617 @@
+local Art = require "main.arena_art"
+local BodyArt = require "main.body_art"
+local Tissue = require "main.tissue_motion"
+local Anatomy = require "main.anatomy"
+local Fixture = require "main.arena_data"
+local Genome = require "main.run.genome"
+local Ocean = require "main.run.ocean"
+local Effects = require "main.run.effects_view"
+
+local Scene = {}
+Scene.__index = Scene
+local WIDTH, HEIGHT = Fixture.size[1], Fixture.size[2]
+local CX, CY = WIDTH / 2, HEIGHT * .49
+local PINK = vmath.vector4(1,.46,.52,1)
+local WHITE = vmath.vector4(1,1,1,1)
+local NEST_BASE = vmath.vector4(.43,.25,.63,1)
+local NEST_RIM = vmath.vector4(.84,.62,1,.93)
+local NEST_BUD = vmath.vector4(.91,.66,.95,1)
+local NEST_CORE = vmath.vector4(1,.75,.54,1)
+local BIOME_TINT = {vmath.vector4(.72,.88,1,1), vmath.vector4(1,.89,.60,1)}
+local WORLD_GRAIN = 2147483647
+local TAU = 2*math.pi
+
+local FRAMES = {
+    prey = {"actor_00", "actor_03", "actor_10"},
+    hunter = {"actor_01", "actor_07", "actor_14"},
+    spitter = {"actor_02", "actor_06", "actor_12"},
+    miniboss = {"actor_18"},
+    boss = {"actor_18"},
+}
+
+local function grain(x,y,seed,salt)
+    local high=math.floor(seed/65536)
+    local seed_term=(seed%65536*83492791+((high*83492791)%WORLD_GRAIN)*65536)%WORLD_GRAIN
+    local n=(x*73856093+y*19349663+seed_term+salt*15485863)%WORLD_GRAIN
+    return ((n*48271+12820163)%WORLD_GRAIN)/WORLD_GRAIN
+end
+
+local function position(node,x,y)
+    gui.set_position(node,vmath.vector3(x,y,0))
+end
+
+local function size(node,w,h)
+    gui.set_size(node,vmath.vector3(w,h,0))
+end
+
+local function box(layer)
+    local node = gui.new_box_node(vmath.vector3(),vmath.vector3())
+    gui.set_layer(node,layer)
+    return node
+end
+
+local function sprite(slot, texture, frame)
+    if slot.frame == frame and slot.texture == texture then return end
+    gui.set_texture(slot.node,texture)
+    gui.play_flipbook(slot.node,frame)
+    slot.frame, slot.texture = frame,texture
+end
+
+local function pool(layer, label)
+    return {layer=layer, slots={}, count=0, label=label}
+end
+
+local function take(group)
+    local index = group.count + 1
+    group.count = index
+    local slot = group.slots[index]
+    if not slot then
+        local node
+        if group.label then
+            node = gui.new_text_node(vmath.vector3(),"")
+            gui.set_font(node,"interface")
+            gui.set_layer(node,group.layer)
+        else
+            node = box(group.layer)
+        end
+        slot = {node=node}
+        group.slots[index] = slot
+    end
+    if slot.enabled==false then gui.set_enabled(slot.node,true) end
+    slot.enabled=true
+    return slot
+end
+
+local function finish(group)
+    for index=group.count+1,#group.slots do
+        local slot = group.slots[index]
+        if slot.enabled then gui.set_enabled(slot.node,false) end
+        slot.enabled=false
+    end
+    group.count = 0
+end
+
+local function frame_index(frame)
+    return tonumber(frame:match("^actor_(%d+)$"))
+end
+
+local function color_at(alpha, color)
+    return vmath.vector4(color.x,color.y,color.z,alpha)
+end
+
+local function smoothstep(lo,hi,value)
+    local t=math.max(0,math.min(1,(value-lo)/(hi-lo)))
+    return t*t*(3-2*t)
+end
+
+local function breathing_scale(time,seed,amplitude)
+    return 1+math.sin((time or 0)*2.1+(seed or 0)*.73)*(amplitude or .012)
+end
+
+local function breathing_shape(time,seed,amplitude)
+    local phase=(time or 0)*2.1+(seed or 0)*.73
+    local strength=amplitude or .012
+    return 1+math.sin(phase)*strength,
+        1+math.sin(phase+math.pi*.5)*strength*.65
+end
+
+local function damage_shape(reaction)
+    local impact=math.max(0,math.min(1,reaction or 0))
+    return 1-impact*.035,1+impact*.022
+end
+
+local function damage_direction(player, facing, source)
+    local origin = source and source.pos
+    if not origin then return 0, 0 end
+    local x, y = origin.x or origin[1], origin.y or origin[2]
+    if type(x) ~= "number" or type(y) ~= "number" then return 0, 0 end
+    local dx, dy = x - player.x, y - player.y
+    local length = math.sqrt(dx * dx + dy * dy)
+    if length < 0.0001 then return 0, 0 end
+    dx, dy = dx / length, dy / length
+    local cos_facing, sin_facing = math.cos(facing or 0), math.sin(facing or 0)
+    return dx * cos_facing + dy * sin_facing, -dx * sin_facing + dy * cos_facing
+end
+
+local function feeding_turn(progress)
+    local crossing=smoothstep(.12,.72,math.max(0,math.min(1,progress or 0)))
+    return math.sin(crossing*math.pi)*.14
+end
+
+local function feeding_pose(sim,item,progress)
+    progress=math.max(0,math.min(1,progress or 0))
+    local theta=item.entry_angle or 0
+    local entry=item.entry_distance or item.r or 0
+    local crossing=smoothstep(.12,.72,progress)
+    local depth=math.min(sim:body_radius()*.32,entry*.35)
+    local distance=entry+(depth-entry)*crossing
+    -- A restrained inward curl makes absorption feel like membrane suction,
+    -- while both ends of the trajectory remain exactly on the radial axis.
+    local curl=math.sin(crossing*math.pi)*.16
+    local angle=theta+curl
+    local dissolve=smoothstep(.55,1,progress)
+    return {x=sim.player.x+math.cos(angle)*distance,y=sim.player.y+math.sin(angle)*distance},
+        1-dissolve*.96,1-dissolve
+end
+
+local function visibly_inside(x,y,padding)
+    return x >= -padding and y >= -padding and x <= WIDTH+padding and y <= HEIGHT+padding
+end
+
+function Scene.new(tissue_atlas)
+    return setmetatable({
+        atlas=tissue_atlas, anatomy=Anatomy.new("anatomy"), ocean=Ocean.new(WIDTH,HEIGHT,CX,CY),
+        walls=pool("substrate"), bed=pool("bed"), landmarks=pool("substrate"),
+        fields=pool("fields"), organisms=pool("organisms"), fragments=pool("organisms"), objects=pool("objects"),
+        effects=pool("effects"), labels=pool("world_labels",true),
+        motions=setmetatable({},{__mode="k"}), scale=1,
+        impact_x=0,impact_y=0,impact_strength=0,
+    },Scene)
+end
+
+function Scene:project(p)
+    return CX+(p.x-self.x)*self.scale, CY-(p.y-self.y)*self.scale
+end
+
+function Scene:terrain_frame(world,col,row)
+    if self.terrain_source~=world then
+        self.terrain_source,self.frames=world,{}
+    end
+    local id=row*world.w+col+1
+    local entry=self.frames[id]
+    if entry~=nil then return entry end
+    local solid=world.cells[id]==1
+    local kind
+    if solid then kind="wall"
+    else
+        local growth=grain(math.floor(col/3),math.floor(row/3),world.seed_value,1)<.43
+        local fibril=grain(col,row,world.seed_value,2)<.095
+        kind=growth and (fibril and "bed_fibril" or "bed") or (fibril and "fibril" or false)
+    end
+    if kind then
+        local x,y=(col+.5)*world.tile_size,(row+.5)*world.tile_size
+        local biome=world:biome(x,y)
+        local phase=math.floor(grain(col,row,world.seed_value,0)*4+.5)%4
+        entry={frame=kind.."_"..(biome-1).."_"..phase,x=x,y=y,solid=solid,tint=BIOME_TINT[biome]}
+    else entry=false end
+    self.frames[id]=entry
+    return entry
+end
+
+function Scene:render_ground(sim)
+    local world, scale = sim.world, self.scale
+    local tile = world.tile_size
+    local x0 = math.max(0, math.floor((self.x-CX/scale-110)/tile))
+    local x1 = math.min(world.w-1, math.floor((self.x+(WIDTH-CX)/scale+110)/tile))
+    local y0 = math.max(0, math.floor((self.y-(HEIGHT-CY)/scale-110)/tile))
+    local y1 = math.min(world.h-1, math.floor((self.y+CY/scale+110)/tile))
+    for row=y0,y1 do
+        for col=x0,x1 do
+            local entry=self:terrain_frame(world,col,row)
+            if entry then
+                local slot=take(entry.solid and self.walls or self.bed)
+                sprite(slot,"terrain",entry.frame)
+                if slot.tint~=entry.tint then
+                    gui.set_color(slot.node,entry.tint)
+                    slot.tint=entry.tint
+                end
+                local x,y=CX+(entry.x-self.x)*scale,CY-(entry.y-self.y)*scale
+                if slot.x~=x or slot.y~=y then
+                    position(slot.node,x,y)
+                    slot.x,slot.y=x,y
+                end
+                if slot.scale~=scale then
+                    size(slot.node,208*scale,208*scale)
+                    slot.scale=scale
+                end
+            end
+        end
+    end
+    local time=self.visual_time
+    for _,nest in ipairs(world.nests) do
+        local x,y=self:project(nest.pos)
+        if visibly_inside(x,y,108*scale) then
+            if nest.used then
+                self:draw_combat(self.landmarks,"membrane",nest.pos,156,148,vmath.vector4(.48,.37,.57,.43),0)
+            else
+                self:draw_combat(self.landmarks,"skin",nest.pos,184,172,NEST_BASE,0)
+                self:draw_combat(self.landmarks,"membrane",nest.pos,178,166,NEST_RIM,0)
+                for index=0,5 do
+                    local angle=index*TAU/6
+                    local separation=34+4*math.sin(index*2.4)
+                    local bud={x=nest.pos.x+math.cos(angle)*separation,y=nest.pos.y+math.sin(angle)*separation}
+                    self:draw_combat(self.landmarks,"skin",bud,55,39,NEST_BUD,angle)
+                end
+                local pulse=1+.08*math.sin(time*2.1+nest.pos.x*.01)
+                self:draw_combat(self.landmarks,"reward",nest.pos,64*pulse,64*pulse,NEST_CORE,0)
+                self:draw_number({x=nest.pos.x,y=nest.pos.y-67},"ГНЕЗДО",NEST_RIM,.68)
+            end
+        end
+    end
+    for _,colony in ipairs(world.colonies) do
+        local x,y=self:project(colony.pos)
+        if visibly_inside(x,y,152*scale) then
+            self:draw_combat(self.landmarks,"ring",colony.pos,339,339,vmath.vector4(.35,.8,.7,.13),0)
+            for index=0,7 do
+                local a=index*TAU/8+math.sin(time*.4)*.05
+                local p={x=colony.pos.x+math.cos(a)*35,y=colony.pos.y+math.sin(a)*35}
+                self:draw_combat(self.landmarks,"skin",p,64,64,vmath.vector4(.27,.55,.52,.56),a)
+            end
+            self:draw_combat(self.landmarks,"skin",colony.pos,72,72,vmath.vector4(.51,.86,.71,.58),time*.24)
+            self:draw_number({x=colony.pos.x,y=colony.pos.y+80},"КОЛОНИЯ",vmath.vector4(.51,.80,.74,.80),.62)
+        end
+    end
+end
+
+function Scene:draw_effect(group, frame, p, radius, color, angle)
+    local x,y = self:project(p)
+    local extent = radius*self.scale
+    if not visibly_inside(x,y,extent) then return end
+    local slot = take(group)
+    sprite(slot,"cells",frame)
+    position(slot.node,x,y)
+    size(slot.node,extent*2,extent*2)
+    gui.set_color(slot.node,color)
+    gui.set_rotation(slot.node,vmath.vector3(0,0,angle or 0))
+end
+
+function Scene:set_labels_visible(visible)
+    self.hide_labels = not visible
+    if self.hide_labels then
+        self.labels.count = 0
+        finish(self.labels)
+    end
+end
+
+function Scene:draw_number(p, message, color, scale)
+    if self.hide_labels then return end
+    local x,y = self:project(p)
+    if not visibly_inside(x,y,50) then return end
+    local slot = take(self.labels)
+    gui.set_text(slot.node,message)
+    gui.set_color(slot.node,color)
+    gui.set_scale(slot.node,vmath.vector3(scale,scale,1))
+    position(slot.node,x,y)
+end
+
+function Scene:draw_atlas(group,texture,frame,p,width,height,color,angle)
+    local x,y=self:project(p)
+    width,height=width*self.scale,height*self.scale
+    if not visibly_inside(x,y,(width+height)*.5) then return end
+    local slot=take(group)
+    sprite(slot,texture,frame)
+    position(slot.node,x,y)
+    size(slot.node,width,height)
+    gui.set_color(slot.node,color)
+    gui.set_rotation(slot.node,vmath.vector3(0,0,-math.deg(angle or 0)))
+end
+
+function Scene:draw_combat(group,frame,p,width,height,color,angle)
+    self:draw_atlas(group,"combat",frame,p,width,height,color,angle)
+end
+
+local function feeding_contact(sim)
+    local x,y,total=0,0,0
+    for _,group in ipairs({sim.remains,sim.pickups,sim.enemies}) do
+        for _,item in ipairs(group) do
+            if item.captured and item.entry_angle then
+                local progress=item.engulf or item.progress or 0
+                local weight=math.sin(math.pi*math.min(1,progress/.76))
+                local angle=item.entry_angle-sim.facing
+                x,y=x+math.cos(angle)*weight,y-math.sin(angle)*weight
+                total=total+1
+            end
+        end
+    end
+    local bite=sim.bite_flash or 0
+    if bite>0 then x=x+bite;total=total+1 end
+    if total==0 then return 0,0,0 end
+    local length=math.sqrt(x*x+y*y)
+    if length<.0001 then return 0,0,0 end
+    return x/length,y/length,math.min(1,length/total)
+end
+
+local function body_art(kind, id, genome, is_player)
+    if is_player or (genome and kind~="boss" and kind~="miniboss") then
+        local family=genome and genome.family or 0
+        return "body_"..family,BodyArt[family+1],108
+    end
+    local options=FRAMES[kind] or FRAMES.hunter
+    local frame=options[id % #options + 1]
+    return frame,Art[frame],Fixture.actors[frame_index(frame)+1].radius/1.18
+end
+
+function Scene:draw_body(sim, actor, is_player, serial)
+    local radius=is_player and sim:body_radius() or actor.r
+    local genome=is_player and sim.player_genome or actor.genome
+    local frame,dimensions,source_radius=body_art(actor.kind,actor.id or serial or 1,genome,is_player)
+    local body_position, shrink, opacity=actor.pos,1,1
+    if actor.captured then
+        body_position,shrink,opacity=feeding_pose(sim,actor,actor.engulf or 0)
+    end
+    local x,y = self:project(body_position)
+    if not visibly_inside(x,y,radius*2*self.scale) then return end
+    local slot = take(self.organisms)
+    if slot.frame ~= frame then
+        sprite(slot,"cells",frame)
+        slot.pose = Tissue.attach(self.atlas,slot.node,frame)
+    end
+    local phase = self.visual_time
+    local breath_x,breath_y=breathing_shape(phase,actor.id or serial or 1,is_player and .014 or .009)
+    local impact_x,impact_y=damage_shape(is_player and self.reaction or 0)
+    local stretch = self.scale*radius/source_radius*shrink
+    local motion=Tissue.motion(self.motions[actor],self.dt,actor.pos.x,actor.pos.y,genome,is_player and sim.facing or nil)
+    self.motions[actor]=motion
+    self.ocean:track(actor,actor.pos,radius)
+    local angle = is_player and sim.facing or ((genome and genome.rotation or 0)+Tissue.turn(motion))
+    local overscan = slot.pose and Tissue.OVERSCAN or 1
+    position(slot.node,x,y)
+    size(slot.node,dimensions[1]*stretch*breath_x*impact_x*overscan,
+        dimensions[2]*stretch*breath_y*impact_y*overscan)
+    gui.set_rotation(slot.node,vmath.vector3(0,0,-math.deg(angle)))
+    local cx,cy,bite=0,0,0
+    if is_player then cx,cy,bite=feeding_contact(sim) end
+    local infected = (actor.infection_time or actor.infect or 0)>0
+    if is_player then
+        local state=sim.tissue_pigment
+        local stamp=state.mass
+        if self.pigment_state~=state or self.pigment_stamp~=stamp then
+            self.pigment_state,self.pigment_stamp=state,stamp
+            self.player_pigment="#"..sim:body_color()
+        end
+    elseif slot.pigment_genome~=genome then
+        slot.pigment_genome=genome
+        slot.pigment_hex=genome and ("#"..Genome.colors(genome)[1])
+    end
+    local hp=is_player and sim.hp or actor.hp
+    local maxhp=is_player and sim.max_hp or actor.max_hp
+    local health=hp and hp/math.max(1,maxhp) or 1
+    local pigment=infected and "#bfdb6b" or (is_player and self.player_pigment or slot.pigment_hex)
+    local relative=math.sqrt((actor.pos.x-self.x)^2+(actor.pos.y-self.y)^2)
+    local tint=opacity==1 and WHITE or color_at(opacity,WHITE)
+    if not is_player and not actor.captured and radius>sim:body_radius()*2
+            and (actor.boss_windup or 0)<=0 and (actor.boss_exposed or 0)<=0 then
+        local threshold=sim:body_radius()*6+radius
+        local haze=smoothstep(threshold*.9,threshold*1.45,relative)
+        tint=vmath.vector4(1-haze*.72,1-haze*.62,1-haze*.53,opacity*(1-haze*.30))
+    end
+    gui.set_color(slot.node,tint)
+    Tissue.update(slot.pose,motion,phase,angle,dimensions[1]/(2*source_radius),dimensions[2]/(2*source_radius),
+        cx,cy,bite,infected and .55 or (is_player and .67 or .4),pigment,health,is_player and self.reaction or 0,
+        is_player and self.impact_x or 0,is_player and self.impact_y or 0,
+        is_player and self.impact_strength or 0,not is_player and radius*self.scale<32)
+    if not is_player and actor.id and slot.pose then
+        local look=slot.body_look or {}
+        slot.body_look=look
+        look.frame,look.dimensions,look.source_radius=frame,dimensions,source_radius
+        look.angle,look.tint,look.pose,look.frozen=angle,tint,slot.pose,nil
+        self.next_body_looks[actor.id]=look
+    end
+    if not is_player and not actor.captured and actor.max_hp and actor.hp < actor.max_hp then
+        local bar = take(self.effects)
+        sprite(bar,"cells","speck")
+        local bx, by = x, y+radius*self.scale+20
+        position(bar.node,bx,by)
+        size(bar.node,math.max(2, actor.hp/actor.max_hp * radius*self.scale),5)
+        gui.set_color(bar.node,PINK)
+        gui.set_rotation(bar.node,vmath.vector3())
+    end
+    if not is_player and not actor.captured then
+        if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,phase)
+        else Effects.draw_enemy_marker(self,sim,actor,phase) end
+        if actor.kind=="spitter" then Effects.draw_spitter(self,sim,actor,phase) end
+        if infected then Effects.draw_infection(self,actor,phase) end
+        if (actor.enzyme_time or 0)>0 then Effects.draw_infection(self,actor,phase,true) end
+    end
+    return slot.pose
+end
+
+local function fragment_slice(part)
+    if part.cut_start then return part.cut_start,part.cut_end end
+    if part.piece_count then
+        local index=part.piece_index or 0
+        return TAU*index/part.piece_count,TAU*(index+1)/part.piece_count
+    end
+    return 0,math.pi*.25
+end
+
+function Scene:fragment_look(part)
+    local look=self.fragment_looks[part]
+    if look then return look end
+    local genome=part.genome
+    local body=self.body_looks[part.body_id]
+    if body then
+        if not body.frozen then
+            local pose={}
+            for key,value in pairs(body.pose) do pose[key]=value end
+            body.frozen={frame=body.frame,dimensions=body.dimensions,source_radius=body.source_radius,
+                angle=body.angle,tint=body.tint,pose=pose}
+        end
+        look=body.frozen
+    else
+        local frame,dimensions,source_radius=body_art(part.body_kind,part.body_id or part.id or 1,genome)
+        local color=tonumber(part.body_infected and "bfdb6b" or Genome.colors(genome)[1],16)
+        local r,g,b=math.floor(color/65536)/255,(math.floor(color/256)%256)/255,(color%256)/255
+        look={frame=frame,dimensions=dimensions,source_radius=source_radius,angle=genome.rotation or 0,
+            tint=WHITE,stain=vmath.vector4(r,g,b,part.body_infected and .55 or .40)}
+    end
+    self.fragment_looks[part]=look
+    return look
+end
+
+function Scene:draw_fragment(part,p,shrink,opacity,turn)
+    if not part.genome then return end
+    local look=self:fragment_look(part)
+    if not self.atlas[look.frame] then return end
+    local dimensions=look.dimensions
+    local radius=part.body_radius or (part.r or 9)*1.8
+    local stretch=self.scale*radius/look.source_radius*Tissue.OVERSCAN*shrink
+    local angle=look.angle+(part.rotation or part.genome.rotation or 0)-(part.genome.rotation or 0)
+    local origin=p
+    if part.anchor then
+        local spin=(part.turn or 0)+(turn or 0)
+        local c,s=math.cos(spin),math.sin(spin)
+        origin={x=p.x-(part.anchor.x*c-part.anchor.y*s)*shrink,
+            y=p.y-(part.anchor.x*s+part.anchor.y*c)*shrink}
+    end
+    local x,y=self:project(origin)
+    if not visibly_inside(x,y,math.max(dimensions[1],dimensions[2])*stretch*.7) then return end
+    local slot=take(self.fragments)
+    if slot.fragment~=part then
+        local first,last=fragment_slice(part)
+        sprite(slot,"cells",look.frame)
+        slot.pose=Tissue.attach_fragment(self.atlas,slot.node,look,first,last,part.genome.phase or 0)
+        slot.fragment=part
+    end
+    position(slot.node,x,y)
+    size(slot.node,dimensions[1]*stretch,dimensions[2]*stretch)
+    gui.set_rotation(slot.node,vmath.vector3(0,0,-math.deg(angle+(turn or 0))))
+    gui.set_color(slot.node,color_at(opacity*look.tint.w,look.tint))
+end
+
+function Scene:render(sim, breakup_time)
+    self.x,self.y=sim.player.x,sim.player.y
+    local target=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
+    if self.sim~=sim or self.world~=sim.world then
+        self.sim,self.world=sim,sim.world
+        self.scale,self.visual_time,self.elapsed,self.reaction=target,0,sim.elapsed,0
+        self.impact_x,self.impact_y,self.impact_strength=0,0,0
+        self.last_hp=sim.hp
+        self.motions=setmetatable({},{__mode="k"})
+        self.clones={}
+        self.body_looks,self.next_body_looks={},{}
+        self.fragment_looks=setmetatable({},{__mode="k"})
+    end
+    for id in pairs(self.next_body_looks) do self.next_body_looks[id]=nil end
+    local dt=math.min(.1,math.max(0,sim.elapsed-self.elapsed))
+    self.elapsed,self.dt=sim.elapsed,dt
+    self.visual_time=self.visual_time+dt
+    if math.abs(target-self.scale)>0.0001 then
+        self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
+    end
+    self.ocean:begin(sim,self.x,self.y,self.scale)
+    self:render_ground(sim)
+    local time=self.visual_time
+    self.reaction=math.max(0,self.reaction-dt*1.4)
+    self.impact_strength=math.max(0,self.impact_strength-dt*2.5)
+    -- Health loss curls the membrane away from the direction the hit arrived.
+    if sim.hp < (self.last_hp or sim.hp) then
+        local lost=(self.last_hp or sim.hp)-sim.hp
+        self.reaction=math.max(self.reaction,math.min(1,.28+lost/math.max(1,sim.max_hp)*2.4))
+        local hit_x,hit_y=damage_direction(sim.player,sim.facing,sim.last_damage)
+        if hit_x*hit_x+hit_y*hit_y>0 then
+            self.impact_x,self.impact_y,self.impact_strength=hit_x,hit_y,1
+        end
+    end
+    self.last_hp=sim.hp
+    local rich=0
+    for _,field in ipairs(sim.fields) do
+        local x,y=self:project(field.pos)
+        if visibly_inside(x,y,field.r*self.scale*1.2) then
+            local detailed=rich<8 and (field.pos.x-self.x)^2+(field.pos.y-self.y)^2<440^2
+            if detailed then rich=rich+1 end
+            Effects.draw_field(self,field,time,not detailed)
+        end
+    end
+    for _,pickup in ipairs(sim.pickups) do
+        local p,shrink,opacity=pickup.pos,1,1
+        if pickup.captured then p,shrink,opacity=feeding_pose(sim,pickup,pickup.progress)
+        else p={x=p.x,y=p.y+math.sin(time*2+pickup.id)*2} end
+        local value=pickup.type
+        local diameter=(value=="core" and 25 or value=="heal" and 20 or value:find("extension") and 29 or 17)*shrink
+        self:draw_atlas(pickup.captured and self.effects or self.objects,"collectibles",value,p,
+            diameter,diameter,opacity==1 and WHITE or color_at(opacity,WHITE),0)
+    end
+    for _,fragment in ipairs(sim.remains) do
+        local p,shrink,opacity=fragment.pos,1,1
+        if fragment.captured then p,shrink,opacity=feeding_pose(sim,fragment,fragment.progress) end
+        self:draw_fragment(fragment,p,shrink,opacity,
+            fragment.captured and feeding_turn(fragment.progress) or 0)
+    end
+    if breakup_time and sim.boss_breakup.pieces then
+        local t=math.min(1,breakup_time/1.35)
+        local drift=(1-(1-t)^3)*1.6
+        for _,part in ipairs(sim.boss_breakup.pieces) do
+            local p={x=part.pos.x+part.anchor.x*drift,y=part.pos.y+part.anchor.y*drift}
+            self:draw_fragment(part,p,1,1-t*t,part.spin*t)
+        end
+    end
+    for _,cyst in ipairs(sim.cysts) do
+        if not cyst.used then
+            local tier=math.max(1,math.min(3,cyst.tier or 1))
+            local p,shrink,opacity=cyst.pos,1,1
+            if cyst.captured then p,shrink,opacity=feeding_pose(sim,cyst,cyst.progress or 0) end
+            local radius=(12+tier*3)*(1+math.sin(time*2.3+cyst.id)*.045)
+            self:draw_atlas(cyst.captured and self.effects or self.objects,"collectibles","cyst_"..tier,p,
+                radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48+cyst.id)*.20)
+        end
+    end
+    for index,resident in ipairs(sim.residents) do
+        if not resident.dead and not resident.active then
+            self:draw_body(sim,resident,false,index)
+        end
+    end
+    for index,actor in ipairs(sim.enemies) do self:draw_body(sim,actor,false,index) end
+    if sim.build:rank("division")>0 then
+        for index,p in ipairs(sim:clone_positions()) do
+            local clone=self.clones[index] or {kind="clone",id=-10000-index,r=17}
+            self.clones[index]=clone
+            clone.pos,clone.genome=p,sim.player_genome
+            self:draw_body(sim,clone,false,index)
+        end
+    end
+    local player = self.player or {}
+    self.player = player
+    player.pos, player.vel, player.facing = sim.player,sim.player_velocity,sim.facing
+    player.kind = "prey"
+    for _,fx in ipairs(sim.effects) do
+        if fx.type=="mutation" and fx.life>fx.max-.12 then self.reaction=1 end
+    end
+    local pose=self:draw_body(sim,player,true)
+    Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
+    for _,shot in ipairs(sim.shots) do Effects.draw_shot(self,shot) end
+    for _,fx in ipairs(sim.effects) do Effects.draw(self,sim,fx) end
+    Effects.draw_player(self,sim,sim.elapsed)
+    Effects.draw_damage_sources(self,sim,sim.elapsed)
+    if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
+    self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
+    self.ocean:draw(self.x,self.y,self.scale)
+    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end
+end
+
+function Scene:hide()
+    Anatomy.hide(self.anatomy)
+    self.ocean:hide()
+    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end
+end
+
+-- Exposed for deterministic visual regression tests; gameplay uses the same helper.
+Scene.feeding_pose=feeding_pose
+Scene.feeding_turn=feeding_turn
+Scene.breathing_scale=breathing_scale
+Scene.breathing_shape=breathing_shape
+Scene.damage_shape=damage_shape
+Scene.damage_direction=damage_direction
+Scene.damage_impact=Effects.damage_impact
+
+return Scene

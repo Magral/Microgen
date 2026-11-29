@@ -1,11 +1,6 @@
 name: Android APK
 
 on:
-  push:
-    branches: [main, release/1.1.0]
-    tags: ['v*']
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -83,6 +78,7 @@ jobs:
         run: python3 ci/run_tests.py
 
       - name: Build signed release APK
+        id: opengl
         if: steps.source.outputs.ready == 'true'
         run: |
           godot --headless --path . --export-release Android build/Microgen.apk 2>&1 | tee build/logs/export.log
@@ -98,8 +94,8 @@ jobs:
             exit 1
           fi
           grep -q 'android.permission.INTERNET' build/APK_PERMISSIONS.txt
-          grep -q "versionCode='110'" build/APK_METADATA.txt
-          grep -q "versionName='1.1.0'" build/APK_METADATA.txt
+          grep -q "versionCode='141'" build/APK_METADATA.txt
+          grep -q "versionName='1.4.1'" build/APK_METADATA.txt
           if "$ANDROID_HOME/build-tools/35.0.1/aapt" dump xmltree build/Microgen.apk AndroidManifest.xml | grep -q 'android:debuggable.*0xffffffff'; then
             echo 'Release must not be debuggable'
             exit 1
@@ -111,17 +107,46 @@ jobs:
           python3 - <<'PYMANIFEST'
           import hashlib,json,pathlib
           apk=pathlib.Path('Microgen.apk')
-          data={'version':'1.1.0','version_code':110,'apk_url':'https://github.com/Magral/Microgen/releases/download/v1.1.0/Microgen.apk','size_bytes':apk.stat().st_size,'sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}
+          data={'version':'1.4.1','version_code':141,'apk_url':'https://github.com/Magral/Microgen/releases/download/v1.4.1/Microgen.apk','size_bytes':apk.stat().st_size,'sha256':hashlib.sha256(apk.read_bytes()).hexdigest()}
           pathlib.Path('microgen-update.json').write_text(json.dumps(data,indent=2))
           PYMANIFEST
 
+      - name: Build signed Vulkan comparison APK
+        if: steps.source.outputs.ready == 'true' && github.ref == 'refs/heads/preview/fps60'
+        run: |
+          cp project.godot "$RUNNER_TEMP/microgen-opengl.godot"
+          trap 'cp "$RUNNER_TEMP/microgen-opengl.godot" "$GITHUB_WORKSPACE/project.godot"' EXIT
+          sed -i -e 's|^renderer/rendering_method="gl_compatibility"$|renderer/rendering_method="mobile"|' \
+            -e 's|^renderer/rendering_method[.]mobile="gl_compatibility"$|renderer/rendering_method.mobile="mobile"|' \
+            -e 's|"GL Compatibility"|"Mobile"|' project.godot
+          grep -Fx 'renderer/rendering_method.mobile="mobile"' project.godot
+          godot --headless --path . --export-release Android build/Microgen-Vulkan.apk 2>&1 | tee build/logs/export-vulkan.log
+          test -s build/Microgen-Vulkan.apk
+          if grep -Eq 'SCRIPT ERROR:|ERROR:' build/logs/export-vulkan.log; then exit 1; fi
+          "$ANDROID_HOME/build-tools/35.0.1/apksigner" verify --verbose --print-certs build/Microgen-Vulkan.apk > build/APK_VULKAN_SIGNATURE.txt
+          diff -u build/APK_SIGNATURE.txt build/APK_VULKAN_SIGNATURE.txt
+          aapt="$ANDROID_HOME/build-tools/35.0.1/aapt"
+          "$aapt" dump xmltree build/Microgen.apk AndroidManifest.xml > "$RUNNER_TEMP/microgen-opengl-manifest.txt"
+          "$aapt" dump xmltree build/Microgen-Vulkan.apk AndroidManifest.xml > build/APK_VULKAN_METADATA.txt
+          manifest_id='A: (package=|android:version(Code|Name)\()'
+          grep -E "$manifest_id" "$RUNNER_TEMP/microgen-opengl-manifest.txt" > "$RUNNER_TEMP/microgen-opengl-identity.txt"
+          grep -E "$manifest_id" build/APK_VULKAN_METADATA.txt > "$RUNNER_TEMP/microgen-vulkan-identity.txt"
+          test "$(wc -l < "$RUNNER_TEMP/microgen-vulkan-identity.txt")" -eq 3
+          diff -u "$RUNNER_TEMP/microgen-opengl-identity.txt" "$RUNNER_TEMP/microgen-vulkan-identity.txt"
+          if grep -q 'android:debuggable.*0xffffffff' build/APK_VULKAN_METADATA.txt; then exit 1; fi
+          cd build
+          sha256sum Microgen-Vulkan.apk >> SHA256SUMS.txt
+
       - name: Upload APK and sources
-        if: steps.source.outputs.ready == 'true'
+        if: always() && steps.opengl.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Microgen-android-${{ github.run_number }}
           path: |
             build/Microgen.apk
+            build/Microgen-Vulkan.apk
+            build/APK_VULKAN_SIGNATURE.txt
+            build/APK_VULKAN_METADATA.txt
             build/microgen-update.json
             build/Microgen-source.zip
             build/SHA256SUMS.txt
@@ -132,6 +157,8 @@ jobs:
             build/Microgen-home.png
             build/family-*.png
             build/Microgen-game.png
+            build/Microgen-boss-fight.png
+            build/Microgen-boss-reward.png
             build/Microgen-habitat.png
             build/Microgen-rewards.png
             build/Microgen-feedback.png
@@ -145,18 +172,19 @@ jobs:
             build/Microgen-inheritance.png
             build/Microgen-gallery.png
             build/Microgen-development.png
+            build/Microgen-codex.png
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish stable release
-        if: steps.source.outputs.ready == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: steps.source.outputs.ready == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/release/1.4.1'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          tag="v1.1.0"
-          gh release create "$tag" build/Microgen-home.png build/microgen-update.json build/Microgen-evolutions.png build/Microgen-foundation-start.png build/Microgen-foundation-genome.png build/Microgen-inheritance.png build/Microgen.apk build/Microgen-source.zip build/SHA256SUMS.txt build/Microgen-game.png build/Microgen-habitat.png build/Microgen-rewards.png build/Microgen-feedback.png build/Microgen-journal.png build/Microgen-mutations.png build/Microgen-cyst.png build/Microgen-anatomy.png build/Microgen-gallery.png build/Microgen-development.png \
+          tag="v1.4.1"
+          gh release create "$tag" build/Microgen-home.png build/microgen-update.json build/Microgen-evolutions.png build/Microgen-foundation-start.png build/Microgen-foundation-genome.png build/Microgen-inheritance.png build/Microgen.apk build/Microgen-source.zip build/SHA256SUMS.txt build/Microgen-game.png build/Microgen-boss-fight.png build/Microgen-boss-reward.png build/Microgen-habitat.png build/Microgen-rewards.png build/Microgen-feedback.png build/Microgen-journal.png build/Microgen-mutations.png build/Microgen-cyst.png build/Microgen-anatomy.png build/Microgen-gallery.png build/Microgen-development.png build/Microgen-codex.png \
             --target "$(git rev-parse HEAD)" \
-            --title "Микроген 1.1.0 · Семейства и организм" --latest \
+            --title "Микроген 1.4.1 · Полноэкранный микромир" --latest \
             --notes-file RELEASE_NOTES.md
           echo '## APK собран' >> "$GITHUB_STEP_SUMMARY"
           echo 'Скачайте APK в разделе Releases или артефактах этого запуска.' >> "$GITHUB_STEP_SUMMARY"
