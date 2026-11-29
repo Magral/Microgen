@@ -1,7 +1,7 @@
 name: "liquid"
 tags: "gui"
-vertex_program: "/main/liquid.vp"
-fragment_program: "/main/liquid.fp"
+vertex_program: "/visual_core/liquid.vp"
+fragment_program: "/visual_core/liquid.fp"
 vertex_space: VERTEX_SPACE_WORLD
 vertex_constants {
   name: "view_proj"

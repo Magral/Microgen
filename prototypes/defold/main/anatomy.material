@@ -1,6 +1,6 @@
 name: "anatomy"
 tags: "gui"
-vertex_program: "/main/tissue.vp"
+vertex_program: "/visual_core/tissue.vp"
 fragment_program: "/main/anatomy.fp"
 vertex_space: VERTEX_SPACE_WORLD
 vertex_constants {

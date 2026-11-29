@@ -48,9 +48,9 @@ def pack(source):
         + "margin: 2\nextrude_borders: 2\ninner_padding: 0\n"
     )
     # Exactly one 256x256 image with no padding so the GPU can repeat it.
-    flow_path = ART / "liquid_flow.png"
+    flow_path = MAIN.parent / "visual_core" / "art" / "liquid_flow.png"
     texture_water(Image.open(source / flow_path.name)).save(flow_path, optimize=True)
-    (MAIN / "liquid.atlas").write_text('images { image: "/main/art/liquid_flow.png" }\n')
+    (MAIN.parent / "visual_core" / "liquid.atlas").write_text('images { image: "/visual_core/art/liquid_flow.png" }\n')
 
 
 if __name__ == "__main__":

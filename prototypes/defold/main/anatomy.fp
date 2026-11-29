@@ -28,7 +28,7 @@ uniform fs_uniforms
     mediump vec4 anatomy_shape_rest;
 };
 
-#include "/main/tissue_deform.glsl"
+#include "/visual_core/tissue_deform.glsl"
 
 const float TAU = 6.283185307;
 

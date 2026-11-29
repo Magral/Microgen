@@ -1,3 +1,4 @@
+local Water = require "visual_core.water_motion"
 local Random = require "main.run.rng"
 local Ocean = {}
 Ocean.__index = Ocean
@@ -26,14 +27,7 @@ local function place(n,x,y,w,h)
     gui.set_size(n,vmath.vector3(w,h,0))
 end
 
-local function flow(x,y,time)
-    return (math.sin(y*.0019+time*.23)+math.cos(x*.0011-y*.0008-time*.12))*12,
-        (math.cos(x*.0018-time*.18)-math.sin(y*.001+time*.11))*12
-end
-
-local function wrap(p,c,v)
-    return c+(p-c+v)%(v*2)-v
-end
+local flow, wrap = Water.flow, Water.wrap
 
 function Ocean.new(width,height,cx,cy)
     local background=node("water","liquid","liquid_flow")

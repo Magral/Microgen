@@ -1,3 +1,4 @@
+local Geometry = require "visual_core.effect_geometry"
 local V = require "main.run.combat_math"
 local Effects = {}
 
@@ -36,11 +37,10 @@ end
 
 local function filament(scene, frame, a, b, width, color, alpha)
     if alpha <= 0 then return end
-    local dx, dy = b.x - a.x, b.y - a.y
-    local length = math.sqrt(dx * dx + dy * dy)
-    if length < 0.8 then return end
-    scene:draw_combat(scene.effects, frame, mix(a, b, 0.5), length / 0.85, width,
-        rgb(color, alpha), heading(dx, dy))
+    local x, y, length, angle = Geometry.segment(a.x, a.y, b.x, b.y, 0.8)
+    if not length then return end
+    scene:draw_combat(scene.effects, frame, point(x, y), length / 0.85, width,
+        rgb(color, alpha), angle)
 end
 
 local function thread(scene, a, b, width, color, alpha, phase)
@@ -284,7 +284,7 @@ end
 function Effects.draw_spitter(scene, sim, enemy, time)
     local windup = enemy.spit_windup or 0
     if windup <= 0 then return end
-    local charge = 1 - clamp(windup / 0.65)
+    local charge = Geometry.charge(windup, 0.65)
     local angle = enemy.spit_angle or 0
     local aim = sim.player
     local dx, dy = aim.x - enemy.pos.x, aim.y - enemy.pos.y
@@ -341,7 +341,7 @@ end
 function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_attack()
-        local charge = 1 - clamp(boss.boss_windup / 1.1)
+        local charge = Geometry.charge(boss.boss_windup, 1.1)
         for ray = 0, attack.count - 1 do
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)

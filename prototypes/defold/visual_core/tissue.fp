@@ -19,7 +19,7 @@ uniform fs_uniforms
     highp vec4 tissue_fragment;  // Enabled, start, end, and shared tear phase.
 };
 
-#include "/main/tissue_deform.glsl"
+#include "/visual_core/tissue_deform.glsl"
 
 void main()
 {

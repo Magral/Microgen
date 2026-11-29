@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-MAIN = Path(__file__).resolve().parents[1] / "main"
+CORE = Path(__file__).resolve().parents[1] / "visual_core"
 
 
 def build():
@@ -23,9 +23,9 @@ def build():
     for key, opacity in alpha.items():
         rgba = np.full((128, 128, 4), 255, dtype=np.uint8)
         rgba[:, :, 3] = (np.clip(opacity, 0, 1) * 255).astype(np.uint8)
-        Image.fromarray(rgba).save(MAIN / "art" / f"water_{key}.png", optimize=True)
-    (MAIN / "water_details.atlas").write_text(
-        "".join(f'images {{ image: "/main/art/water_{name}.png" }}\n' for name in alpha)
+        Image.fromarray(rgba).save(CORE / "art" / f"water_{key}.png", optimize=True)
+    (CORE / "water_details.atlas").write_text(
+        "".join(f'images {{ image: "/visual_core/art/water_{name}.png" }}\n' for name in alpha)
         + "margin: 2\nextrude_borders: 2\ninner_padding: 0\n"
     )
 

@@ -1,7 +1,7 @@
 name: "tissue"
 tags: "gui"
-vertex_program: "/main/tissue.vp"
-fragment_program: "/main/tissue.fp"
+vertex_program: "/visual_core/tissue.vp"
+fragment_program: "/visual_core/tissue.fp"
 vertex_space: VERTEX_SPACE_WORLD
 vertex_constants {
   name: "view_proj"

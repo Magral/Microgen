@@ -5,13 +5,13 @@ textures { name: "world" texture: "/main/world.atlas" }
 textures { name: "terrain" texture: "/main/terrain.atlas" }
 textures { name: "icons" texture: "/main/icons.atlas" }
 textures { name: "skin" texture: "/main/skin.atlas" }
-textures { name: "liquid" texture: "/main/liquid.atlas" }
-textures { name: "water_details" texture: "/main/water_details.atlas" }
+textures { name: "liquid" texture: "/visual_core/liquid.atlas" }
+textures { name: "water_details" texture: "/visual_core/water_details.atlas" }
 textures { name: "combat" texture: "/main/combat.atlas" }
 textures { name: "collectibles" texture: "/main/collectibles.atlas" }
-materials { name: "tissue" material: "/main/tissue.material" }
+materials { name: "tissue" material: "/visual_core/tissue.material" }
 materials { name: "anatomy" material: "/main/anatomy.material" }
-materials { name: "liquid" material: "/main/liquid.material" }
+materials { name: "liquid" material: "/visual_core/liquid.material" }
 layers { name: "water" }
 layers { name: "deepwater" }
 layers { name: "bed" }

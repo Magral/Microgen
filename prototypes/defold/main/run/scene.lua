@@ -1,3 +1,5 @@
+local Motion = require "visual_core.organic_motion"
+local Pool = require "visual_core.gui_pool"
 local Art = require "main.arena_art"
 local BodyArt = require "main.body_art"
 local Tissue = require "main.tissue_motion"
@@ -57,39 +59,19 @@ local function sprite(slot, texture, frame)
     slot.frame, slot.texture = frame,texture
 end
 
+local function create_node(group)
+    if not group.label then return box(group.layer) end
+    local node = gui.new_text_node(vmath.vector3(), "")
+    gui.set_font(node, "interface")
+    gui.set_layer(node, group.layer)
+    return node
+end
+
 local function pool(layer, label)
-    return {layer=layer, slots={}, count=0, label=label}
+    return Pool.new(create_node, layer, label)
 end
 
-local function take(group)
-    local index = group.count + 1
-    group.count = index
-    local slot = group.slots[index]
-    if not slot then
-        local node
-        if group.label then
-            node = gui.new_text_node(vmath.vector3(),"")
-            gui.set_font(node,"interface")
-            gui.set_layer(node,group.layer)
-        else
-            node = box(group.layer)
-        end
-        slot = {node=node}
-        group.slots[index] = slot
-    end
-    if slot.enabled==false then gui.set_enabled(slot.node,true) end
-    slot.enabled=true
-    return slot
-end
-
-local function finish(group)
-    for index=group.count+1,#group.slots do
-        local slot = group.slots[index]
-        if slot.enabled then gui.set_enabled(slot.node,false) end
-        slot.enabled=false
-    end
-    group.count = 0
-end
+local take, finish = Pool.take, Pool.finish
 
 local function frame_index(frame)
     return tonumber(frame:match("^actor_(%d+)$"))
@@ -104,21 +86,9 @@ local function smoothstep(lo,hi,value)
     return t*t*(3-2*t)
 end
 
-local function breathing_scale(time,seed,amplitude)
-    return 1+math.sin((time or 0)*2.1+(seed or 0)*.73)*(amplitude or .012)
-end
-
-local function breathing_shape(time,seed,amplitude)
-    local phase=(time or 0)*2.1+(seed or 0)*.73
-    local strength=amplitude or .012
-    return 1+math.sin(phase)*strength,
-        1+math.sin(phase+math.pi*.5)*strength*.65
-end
-
-local function damage_shape(reaction)
-    local impact=math.max(0,math.min(1,reaction or 0))
-    return 1-impact*.035,1+impact*.022
-end
+local breathing_scale = Motion.breathing_scale
+local breathing_shape = Motion.breathing_shape
+local damage_shape = Motion.damage_shape
 
 local function damage_direction(player, facing, source)
     local origin = source and source.pos
@@ -133,25 +103,13 @@ local function damage_direction(player, facing, source)
     return dx * cos_facing + dy * sin_facing, -dx * sin_facing + dy * cos_facing
 end
 
-local function feeding_turn(progress)
-    local crossing=smoothstep(.12,.72,math.max(0,math.min(1,progress or 0)))
-    return math.sin(crossing*math.pi)*.14
-end
+local feeding_turn = Motion.absorption_turn
 
-local function feeding_pose(sim,item,progress)
-    progress=math.max(0,math.min(1,progress or 0))
-    local theta=item.entry_angle or 0
-    local entry=item.entry_distance or item.r or 0
-    local crossing=smoothstep(.12,.72,progress)
-    local depth=math.min(sim:body_radius()*.32,entry*.35)
-    local distance=entry+(depth-entry)*crossing
-    -- A restrained inward curl makes absorption feel like membrane suction,
-    -- while both ends of the trajectory remain exactly on the radial axis.
-    local curl=math.sin(crossing*math.pi)*.16
-    local angle=theta+curl
-    local dissolve=smoothstep(.55,1,progress)
-    return {x=sim.player.x+math.cos(angle)*distance,y=sim.player.y+math.sin(angle)*distance},
-        1-dissolve*.96,1-dissolve
+local function feeding_pose(sim, item, progress)
+    local entry = item.entry_distance or item.r or 0
+    local depth = math.min(sim:body_radius() * .32, entry * .35)
+    local x, y, scale, opacity = Motion.absorption_pose(progress or 0, item.entry_angle or 0, entry, depth)
+    return {x = sim.player.x + x, y = sim.player.y + y}, scale, opacity
 end
 
 local function visibly_inside(x,y,padding)

@@ -13,6 +13,10 @@ SIDE = SIZE * SUPERSAMPLE
 sprites = []
 
 
+SHARED = {'arc', 'beam', 'bolt_0', 'bolt_1', 'bolt_2', 'corona', 'membrane', 'plume', 'projectile', 'ring', 'shard_0', 'shard_1', 'shard_2', 'thread_0', 'thread_1', 'thread_2'}
+SHARED_OUT = ROOT.parent / "visual_core" / "art" / "effects"
+
+
 def pixel(point):
     return tuple(round((v + 0.5) * SIDE) for v in point)
 
@@ -163,12 +167,14 @@ def bake(name, draw, *args, aspect=1):
     image = Image.new("RGBA", (SIDE, SIDE))
     draw(image, *args)
     image = image.resize((SIZE, round(SIZE * aspect)), Image.Resampling.LANCZOS)
-    image.save(OUT / f"{name}.png", optimize=True)
+    output = SHARED_OUT if name in SHARED else OUT
+    image.save(output / f"{name}.png", optimize=True)
     sprites.append(name)
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
+    SHARED_OUT.mkdir(parents=True, exist_ok=True)
     bake("ring", ring)
     bake("membrane", ring, 5, 0.075, 1.8)
     bake("skin", field)
@@ -187,7 +193,11 @@ def main():
     bake("reward", reward)
     bake("beam", beam, aspect=0.125)
     bake("projectile", projectile, aspect=0.33)
-    atlas = ['images { image: "/main/art/combat/%s.png" }' % name for name in sprites]
+    atlas = [
+        'images { image: "%s/%s.png" }' % (
+            "/visual_core/art/effects" if name in SHARED else "/main/art/combat", name)
+        for name in sprites
+    ]
     (ROOT / "combat.atlas").write_text("\n".join([*atlas, "margin: 2", "extrude_borders: 2", "inner_padding: 2", ""]))
 
 
