@@ -51,7 +51,23 @@ function M.score(build, form, item)
         score,reason=60,"Подходит твоей форме"
         if id==signature then
             local partner = ({predator="devour",toxic="acid",colony="division"})[form]
-            if partner and build:stored_rank(partner)>0 and not M.missing_support(build,sid) then
+            if partner and build:stored_rank(partner)>0 then score,reason=90,"Орган твоей формы"
+            else score,reason=45,"Орган твоей формы" end
+        end
+    elseif id=="armor" or id=="regen" or id=="speed" then score,reason=30,"Повышает выживаемость" end
+    if rank>0 then
+        score=math.max(score,40)+10
+        if not reason then reason="Усиливает установленный орган" end
+        if organ and build.specializations and Catalog.has_specialization(id,build.specializations[id]) then
+            score=score+8
+            if score<90 then reason="Усиливает специализированный орган" end
+        end
+    end
+    for _, sid in ipairs(Catalog.SYNERGY_IDS) do
+        local synergy=Catalog.SYNERGIES[sid]
+        local a,b=synergy.needs[1],synergy.needs[2]
+        local partner=id==a and b or id==b and a or nil
+        if partner and build:stored_rank(partner)>0 and not M.missing_support(build,sid) then
             if rank==0 then score=math.max(score,64)+22;reason="Откроет синергию: "..synergy.name
             else score=score+6 end
         end
