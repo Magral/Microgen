@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-app="$(realpath "$1")"
-report="$(realpath -m "$2")"
-mkdir -p "$report"
-cd "$(dirname "$app")"
-
 smoke_profile() {
     local app="$1" report="$2" dimensions="$3"
     local log="$report/${dimensions/:/-}.log"
@@ -33,7 +28,17 @@ smoke_profile() {
     done
 }
 
-export -f smoke_profile
+if [[ "$1" == --profile ]]; then
+    smoke_profile "${@:2}"
+    exit
+fi
+
+script="$(realpath "$0")"
+app="$(realpath "$1")"
+report="$(realpath -m "$2")"
+mkdir -p "$report"
+cd "$(dirname "$app")"
+
 for dimensions in 1230:540 1400:540 1200:600 1000:540; do
-    xvfb-run -a bash -euo pipefail -c 'smoke_profile "$@"' _ "$app" "$report" "$dimensions"
+    xvfb-run -a -s '-screen 0 1600x900x24' bash "$script" --profile "$app" "$report" "$dimensions"
 done
