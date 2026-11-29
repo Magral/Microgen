@@ -2,8 +2,10 @@ name: Defold preview
 
 on:
   push:
-    branches: [preview/defold, 'release/defold-*']
+    branches: [main, preview/defold, 'release/defold-*']
     tags: ['defold-*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -135,7 +137,7 @@ jobs:
           candidate_version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$candidate_package")
           test "$candidate_version" = "$(sed -n 's/^version = //p' "$GITHUB_WORKSPACE/prototypes/defold/game.project")"
           test "$candidate_code" = "$(sed -n 's/^version_code = //p' "$GITHUB_WORKSPACE/prototypes/defold/game.project")"
-          if [[ "$GITHUB_REF" == refs/heads/preview/defold && "$candidate_version" == "$STABLE_UPDATE_VERSION" ]]; then
+          if [[ ( "$GITHUB_REF" == refs/heads/preview/defold || "$GITHUB_REF" == refs/heads/main || "$GITHUB_EVENT_NAME" == pull_request ) && "$candidate_version" == "$STABLE_UPDATE_VERSION" ]]; then
             test "$candidate_code" -eq "$STABLE_UPDATE_CODE"
           else
             test "$candidate_code" -gt "$STABLE_UPDATE_CODE"
