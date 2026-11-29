@@ -9,8 +9,9 @@
 - **Следующая доступная задача:** MG-00-03 — аудит совместимых компонентов Defold-Visual-Core.
 - **Открытые блокировки:** нет для работ Codex. Проверки на Poco X8 Pro исключены из плана и выполняются пользователем по собственному решению.
 - **Последний проверенный commit игровой основы:** ed609cd010556495c2c1b5e49c7d49070ecf09c8.
-- **Последний проверенный commit:** d293e7bb8dba53ca84486f42d4842fc810326f0d.
-- **Последний успешный CI:** Defold preview #457, run [46295083501](https://github.com/Magral/Microgen/actions/runs/46295083501), и Стандарт Defold #8, run [46295083483](https://github.com/Magral/Microgen/actions/runs/46295083483). Оба успешно завершились 29 ноября 2026 года.
+- **Последний проверенный commit:** 268228bc9436ac550f5c1ba525a6c7f0b83d12a0.
+- **Последний успешный CI:** Defold preview #462 [46302132668](https://github.com/Magral/Microgen/actions/runs/46302132668), Android ARM64 #13 [46302132657](https://github.com/Magral/Microgen/actions/runs/46302132657), Стандарт Defold #13 [46302132707](https://github.com/Magral/Microgen/actions/runs/46302132707). Все три успешны на объединяющем коммите main.
+- **Миграция веток:** завершена. [PR #14](https://github.com/Magral/Microgen/pull/14) объединил preview/defold в main с сохранением истории. Основная рабочая ветка — main; прежняя ветка сохранена. APK и релизы в рамках миграции не публиковались. Следующая задача остаётся MG-00-03.
 
 ### Итоги первоначального аудита
 
