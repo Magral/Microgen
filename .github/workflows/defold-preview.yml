@@ -170,7 +170,7 @@ jobs:
           name: Microgen-Defold-Linux-Runtime
           path: ${{ runner.temp }}/defold-linux-runtime.tar.gz
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 90
 
       - name: Build and run native Linux smoke test
         timeout-minutes: 22
@@ -344,7 +344,7 @@ jobs:
           name: Microgen-Defold-Native-Smoke
           path: ${{ runner.temp }}/defold-smoke/*
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 90
 
   publish:
     if: >-
