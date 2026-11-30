@@ -1902,15 +1902,13 @@ local function prepare_visual_capture(app)
     sim.build.organs.barrier=3
     sim.build.adaptations.magnet=2
     sim.hp,sim.max_hp,sim.facing=74,100,.18
-    sim.pickups={
-        {pos={x=boundary-180,y=y+270},type="dna",id=901},
-        {pos={x=boundary+170,y=y-300},type="heal",id=902},
-        {pos={x=boundary+40,y=y+420},type="core",id=903},
-    }
-    sim.cysts={
-        {pos={x=boundary-250,y=y-360},tier=1,id=911,used=false},
-        {pos={x=boundary+260,y=y+350},tier=3,id=912,used=false},
-    }
+    sim.pickups={}
+    sim:_drop({x=boundary-180,y=y+270},"dna",5)
+    sim:_drop({x=boundary+170,y=y-300},"heal",10)
+    sim:_drop({x=boundary+40,y=y+420},"core",1)
+    sim.cysts={}
+    sim:_spawn_cyst({x=boundary-250,y=y-360},1,"visual-low")
+    sim:_spawn_cyst({x=boundary+260,y=y+350},3,"visual-high")
     sim.remains,sim.fields,sim.residents,sim.shots,sim.effects={}, {}, {}, {}, {}
     sim.enemies={}
     local function enemy(kind,dx,dy,radius)
@@ -1929,12 +1927,13 @@ local function prepare_visual_capture(app)
     end
     local boss=enemy("boss",-690,170,145)
     enemy("miniboss",120,-420,108)
-    enemy("hunter",420,160,112)
+    enemy("hunter",420,160,86)
     enemy("hunter",-350,-180,28)
     enemy("spitter",700,-210,48)
     sim.boss_spawned=true
     sim.spawn_timer=5
     app.sim=sim
+    app.visual_capture=true
     app.show_metrics=false
     app.audio_enabled=false
     app:show_run()
@@ -1945,7 +1944,9 @@ local function prepare_visual_capture(app)
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
     assert(#sim.enemies==5 and boss.kind=="boss","Визуальная фикстура должна содержать крупного врага, мини-босса и босса")
     assert(#sim.world.nests==4 and #sim.world.colonies==4,"Визуальная фикстура должна показывать гнёзда и колонии")
-    print("MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4")
+    assert(#sim.cysts==2 and sim.cysts[1].r>0 and sim.cysts[2].r>0,
+        "Визуальная сцена должна содержать корректные цисты")
+    -- Маркер готовности выдаётся только после успешной отрисовки в update.
 end
 
 function init(self)
@@ -2835,6 +2836,21 @@ end
 
 function update(self,dt)
     local app=self.app
+    if app.visual_capture then
+        -- Фиксированный игровой снимок: обычная симуляция, награды и сохранения не меняются.
+        -- Обновляем HUD после фактического изменения окна; рисуем только один и тот же кадр.
+        local width,height=window.get_size()
+        if app.capture_width~=width or app.capture_height~=height then
+            app.capture_width,app.capture_height=width,height
+            app:show_run()
+        end
+        app.scene:render(app.sim)
+        if not app.capture_ready then
+            app.capture_ready=true
+            print("MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4")
+        end
+        return
+    end
     app.updater:step(dt, app.focused and (app.screen=="home" or app.screen=="updates"))
     local fps,p95=app.diag:step()
     if fps then
