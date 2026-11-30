@@ -275,7 +275,7 @@ jobs:
                 test "$(grep -c "MICROGEN ENCOUNTER REPRODUCIBLE" "$log")" -eq 6
                 grep -Fq "MICROGEN ENCOUNTER MATRIX READY forms=3 seeds_per_form=2 samples=6 reproducible=6" "$log"
                 test "$(grep -c "MICROGEN COLONY NATURAL DIAGNOSTIC" "$log")" -eq 2
-                test "$(grep -c "MICROGEN COLONY DEATH DIAGNOSTIC" "$log")" -eq 6
+                test "$(grep -c "MICROGEN COLONY DEATH DIAGNOSTIC" "$log")" -eq 4
                 test "$(grep -c "MICROGEN COLONY EVOLUTION DELTA" "$log")" -eq 2
                 grep -Fq "MICROGEN COLONY EVOLUTION PAIR READY seeds=2 pairs=2 same_initial_build=1" "$log"
                 grep -Eq "MICROGEN COLONY NATURAL DIAGNOSTIC seed=347 condition=natural .*outcome=death .*death_source=.*damage_sources=.*blocked=.*clone_damage=" "$log"

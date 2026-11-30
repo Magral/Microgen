@@ -1285,8 +1285,10 @@ local function run_batch(marker,scenario,seeds)
 end
 
 local function print_colony_death_diagnostic(seed,condition,result)
-    print(string.format("MICROGEN COLONY DEATH DIAGNOSTIC seed=%d condition=%s evolution=%d outcome=%s stop_reason=%s death_source=%s death_damage=%.1f first_hit=%s damage_sources=%s toxin_sources=%s damage_taken=%.1f contact_damage=%.1f blocked=%.1f healed=%.1f hp=%.1f max_hp=%.1f seconds=%.1f stage=%d level=%d kills=%d absorbed=%d biomass=%.1f clones=%d clone_damage=%.1f clone_hits=%d swarm_damage=%.1f swarm_hits=%d attack_uses=%d defense_uses=%d synergies=%s start_division=%d start_synaptic=%d start_barrier=%d start_armor=%d start_regen=%d",
-        seed,condition,result.start_evolved and 1 or 0,result.outcome,result.stop_reason,
+    local marker=condition=="natural" and "MICROGEN COLONY NATURAL DIAGNOSTIC"
+        or "MICROGEN COLONY DEATH DIAGNOSTIC"
+    print(string.format("%s seed=%d condition=%s evolution=%d outcome=%s stop_reason=%s death_source=%s death_damage=%.1f first_hit=%s damage_sources=%s toxin_sources=%s damage_taken=%.1f contact_damage=%.1f blocked=%.1f healed=%.1f hp=%.1f max_hp=%.1f seconds=%.1f stage=%d level=%d kills=%d absorbed=%d biomass=%.1f clones=%d clone_damage=%.1f clone_hits=%d swarm_damage=%.1f swarm_hits=%d attack_uses=%d defense_uses=%d synergies=%s start_division=%d start_synaptic=%d start_barrier=%d start_armor=%d start_regen=%d",
+        marker,seed,condition,result.start_evolved and 1 or 0,result.outcome,result.stop_reason,
         result.death_source,result.death_damage,result.first_hit,result.damage_sources,result.toxin_sources,
         result.damage_taken,result.contact_damage,result.blocked,result.healed,result.hp,result.max_hp,
         result.seconds,result.stage,result.level,result.kills,result.absorbed,result.biomass,
