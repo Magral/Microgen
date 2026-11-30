@@ -2853,6 +2853,8 @@ function update(self,dt)
         end
         app.scene:render(app.sim)
         if not app.capture_ready then
+            assert(#app.scene.landmarks.slots>0 and #app.scene.landmarks.slots<=8,
+                "Visual fixture must use at most one landmark node per nest/colony")
             app.capture_ready=true
             print("MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4")
         end

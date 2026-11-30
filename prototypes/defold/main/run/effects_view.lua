@@ -366,10 +366,17 @@ function Effects.draw_boss(scene, sim, boss, time)
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)
             local tip = offset(boss.pos, angle, attack.speed * 2)
-            filament(scene, "beam", root, tip, 22 + 6 * charge, attack.color, 0.62 + charge * 0.32)
+            -- Тонкий опасный луч оставляет читаемыми промежутки между направлениями.
+            filament(scene, "beam", root, tip, 13 + 7 * charge, attack.color, 0.56 + charge * 0.40)
         end
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), attack.name, rgb(attack.color, 1), .83)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 49), attack.hint, rgb("f8efe3", .97), .72)
+        -- Отступы в логических пикселях не схлопываются при изменении zoom.
+        local unit = 1 / max(.01, scene.scale)
+        local title = point(boss.pos.x,boss.pos.y-boss.r-65*unit)
+        local hint = point(boss.pos.x,boss.pos.y-boss.r-29*unit)
+        scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
+        scene:draw_number(point(hint.x+2*unit,hint.y+2*unit),attack.hint,rgb("101421",1),.72)
+        scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
+        scene:draw_number(hint,attack.hint,rgb("f8efe3",.97),.72)
     end
     if (boss.boss_exposed or 0) > 0 then
         local pulse = 0.5 + 0.5 * sin(time * 12)

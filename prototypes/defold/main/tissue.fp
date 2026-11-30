@@ -81,7 +81,11 @@ void main()
             * (1.0 - smoothstep(0.94, 1.10, radius2));
         mediump float rim_flow = 0.78 + 0.22 * clamp(circulation * 2.0 + 0.5, 0.0, 1.0);
         mediump vec3 rim_color = mix(vec3(0.10, 0.18, 0.22), tissue_pigment.rgb, 0.32);
-        rgba.rgb = min(rgba.rgb + rim_color * brightness * rim * rim_flow * 0.22, vec3(rgba.a));
+        // Directional volume on large bodies, preserving the original contour and alpha.
+        mediump float dome = sqrt(max(0.0, 1.0 - min(1.0, radius2)));
+        mediump float lit = clamp(0.58 + 0.40 * dome + dot(source, vec2(-0.15, 0.22)), 0.48, 1.18);
+        rgba.rgb = min(rgba.rgb * (0.77 + 0.40 * lit)
+            + rim_color * brightness * rim * rim_flow * 0.32, vec3(rgba.a));
     }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already

@@ -92,10 +92,10 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
         * smoothstep(0.18, 0.42, edge) * (1.0 - smoothstep(0.66, 0.88, edge));
     float halo = 1.0 - smoothstep(1.0, 1.35, edge);
     base = layer(base, pigment * 0.28, halo * 0.18);
-    base = layer(base, pigment * 0.38, volume * 0.58);
+    base = layer(base, pigment * 0.48, volume * 0.72);
     base = layer(base, pigment * 0.16, shadow * 0.20);
-    base = layer(base, pigment * 0.82, nucleus * 0.34);
-    base = layer(base, pigment * 1.08, rim * 0.44);
+    base = layer(base, pigment * 0.92, nucleus * 0.48);
+    base = layer(base, pigment * 1.08, rim * 0.53);
     base = layer(base, pigment * 1.24, vessel * 0.22);
     return layer(base, vec3(1.0), glint * 0.27);
 }
