@@ -47,13 +47,13 @@
 - **Блокировка:** нет.
 
 ### MG-00-03 — Проверить Defold-Visual-Core
-- **Статус:** DONE
+- **Статус:** IN_PROGRESS
 - **Зависимости:** MG-00-01.
 - **Описание:** сопоставить API и назначение модулей Visual-Core с действующими материалами, шейдерами, картой, биомами и художественным конвейером Microgen.
 - **Критерии приёмки:** для подходящих модулей записаны API, совместимость, ограничения и способ интеграции; дублирование обосновано; библиотека не менялась.
-- **Проверки:** просмотрены каталог, README, API, четыре модуля и демонстрационная интеграция. Стандарт Defold #17 [46306157097](https://github.com/Magral/Microgen/actions/runs/46306157097) и Defold preview #465 [46306157085](https://github.com/Magral/Microgen/actions/runs/46306157085) успешно завершились на PR commit `226aae8112b0d144260a35bbd0107ac12ebe9515`; preview включал Android ARM64 build/signature/upgrade checks и Linux runtime smoke.
-- **Подтверждение:** отчёт [аудита совместимости](docs/development/visual-core-compatibility.md); CI Visual-Core #14 [46264696561](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696561), стандарт библиотеки #14 [46264696571](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696571) успешны на библиотечном commit `9b511d4b4faaefc529e934558c131989d27f8518`. Игровой preview и ARM64 сборка базового коммита `268228bc9436ac550f5c1ba525a6c7f0b83d12a0` также успешны.
-- **Блокировка:** нет. Игровой код и библиотека не менялись; физические проверки не требовались.
+- **Проверки:** каталог, README, API четырёх модулей и демонстрационная интеграция изучены; выводы оформлены в отчёте. Стандарт Defold #17 [46306157097](https://github.com/Magral/Microgen/actions/runs/46306157097) и Defold preview #465 [46306157085](https://github.com/Magral/Microgen/actions/runs/46306157085) успешно прошли на предыдущем PR SHA `226aae8112b0d144260a35bbd0107ac12ebe9515`. На текущем SHA `b5c9eac85bc65a6f77b2580cf5cdcce9d22547f2` требуются новые проверки.
+- **Подтверждение:** отчёт [аудита совместимости](docs/development/visual-core-compatibility.md); CI Visual-Core #14 [46264696561](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696561), стандарт библиотеки #14 [46264696571](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696571) успешны на библиотечном commit `9b511d4b4faaefc529e934558c131989d27f8518`. Игровой preview и ARM64 CI базового commit `268228bc9436ac550f5c1ba525a6c7f0b83d12a0` также успешны.
+- **Блокировка:** новые проверки PR на текущем SHA `b5c9eac85bc65a6f77b2580cf5cdcce9d22547f2`. Игровой код и библиотека не менялись; физические проверки не требуются.
 
 
 ## Этап 1. Надёжность автообновления и сохранений
