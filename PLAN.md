@@ -47,13 +47,13 @@
 - **Блокировка:** нет.
 
 ### MG-00-03 — Проверить Defold-Visual-Core
-- **Статус:** IN_PROGRESS
+- **Статус:** DONE
 - **Зависимости:** MG-00-01.
 - **Описание:** сопоставить API и назначение модулей Visual-Core с действующими материалами, шейдерами, картой, биомами и художественным конвейером Microgen.
 - **Критерии приёмки:** для подходящих модулей записаны API, совместимость, ограничения и способ интеграции; дублирование обосновано; библиотека не менялась.
-- **Проверки:** просмотрены каталог, README, API, четыре модуля и демонстрационная интеграция. Стандарт Defold #15 [46305898585](https://github.com/Magral/Microgen/actions/runs/46305898585) успешно прошёл на PR commit `f38628e9842382d2d71b8501be41df5449e22742`. Defold preview #464 [46305898611](https://github.com/Magral/Microgen/actions/runs/46305898611) на том же commit выполняет Linux smoke; Android ARM64 preview, подпись, проверка идентичности и обновление со стабильной версией уже прошли.
-- **Подтверждение:** отчёт [аудита совместимости](docs/development/visual-core-compatibility.md); текущие CI Visual-Core #14 [46264696561](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696561) и стандарт #14 [46264696571](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696571) успешны на библиотечном commit `9b511d4b4faaefc529e934558c131989d27f8518`. Базовые preview #462 [46302132668](https://github.com/Magral/Microgen/actions/runs/46302132668), ARM64 #13 [46302132657](https://github.com/Magral/Microgen/actions/runs/46302132657), стандарт #13 [46302132707](https://github.com/Magral/Microgen/actions/runs/46302132707) успешны на игровом commit `268228bc9436ac550f5c1ba525a6c7f0b83d12a0`.
-- **Блокировка:** дождаться завершения Linux smoke в preview #464. Изменений библиотеки и игрового кода нет; физические проверки не входят в критерии.
+- **Проверки:** просмотрены каталог, README, API, четыре модуля и демонстрационная интеграция. Стандарт Defold #17 [46306157097](https://github.com/Magral/Microgen/actions/runs/46306157097) и Defold preview #465 [46306157085](https://github.com/Magral/Microgen/actions/runs/46306157085) успешно завершились на PR commit `226aae8112b0d144260a35bbd0107ac12ebe9515`; preview включал Android ARM64 build/signature/upgrade checks и Linux runtime smoke.
+- **Подтверждение:** отчёт [аудита совместимости](docs/development/visual-core-compatibility.md); CI Visual-Core #14 [46264696561](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696561), стандарт библиотеки #14 [46264696571](https://github.com/Magral/Defold-Visual-Core/actions/runs/46264696571) успешны на библиотечном commit `9b511d4b4faaefc529e934558c131989d27f8518`. Игровой preview и ARM64 сборка базового коммита `268228bc9436ac550f5c1ba525a6c7f0b83d12a0` также успешны.
+- **Блокировка:** нет. Игровой код и библиотека не менялись; физические проверки не требовались.
 
 
 ## Этап 1. Надёжность автообновления и сохранений
