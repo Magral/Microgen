@@ -2628,6 +2628,12 @@ function init(self)
         app.scene.last_hp=sim.hp
         app.scene:render(sim)
     end
+    if smoke and sys.get_config_string("microgen.smoke_capture","0")=="1" then
+        assert(app.sim,"Visual capture requires the smoke run")
+        app:show_run()
+        app:level_up()
+        print("MICROGEN VISUAL CAPTURE SCENE READY")
+    end
 end
 
 function update(self,dt)
