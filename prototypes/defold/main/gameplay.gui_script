@@ -417,17 +417,56 @@ function App:help()
     local ui=self.modal
     local left=ui:panel("Как выжить в капле","Движение — единственное действие во время боя.",function() self:show_home() end,1275)
     local tips={
-        "Коснись любого свободного места экрана и веди палец: появится джойстик.",
-        "На ПК: WASD или стрелки. M — карта, E — колония, B — развитие, Esc — пауза.",
-        "Зелёные фрагменты ДНК повышают уровень. Биомасса нужна для покупок и переброса мутаций. Органиум дают за боссов, минибоссов и завершение забега.",
+        "Коснись свободного места и веди палец: появится джойстик. На ПК используй WASD или стрелки; M — карта, E — колония, B — развитие, Esc — пауза.",
+        "Зелёные фрагменты ДНК повышают уровень. Биомасса нужна для покупок и переброса мутаций. Органиум дают за боссов, мини-боссов и завершение забега.",
         "Касание захватывает пищу: можно плыть дальше, пока она переваривается. Рецепторы открывают притягивание. Бирюзовые кусочки лечат.",
-        "Рост меняет соотношение сил: бывшие хищники становятся пищей. У босса после залпа открывается ядро.",
-        "Собирай пары органов: щупальца + кислота, шипы + импульс, деление + след, заражение + пасть.",
-        "Посети гнёзда и победи местных минибоссов, чтобы открыть маршрут к боссу ступени.",
-        "Игра сохраняет забег при паузе и уходе в фон. В меню можно продолжить сохранённую жизнь.",
+        "Рост меняет соотношение сил: бывшие хищники становятся пищей. После залпа у босса открывается ядро.",
+        "Игра сохраняет забег при паузе и уходе в фон. Из меню можно продолжить сохранённую жизнь.",
     }
-    for i,tip in ipairs(tips) do ui:text(left+33,820-(i-1)*84,"• "..tip,.83,Interface.color("b8d0cd"),1209) end
-    ui:button(1230,135,1209,84,"Понятно",function() self:show_home() end,true)
+    for i,tip in ipairs(tips) do ui:text(left+33,790-(i-1)*101,"• "..tip,.83,Interface.color("b8d0cd"),1209) end
+    ui:button(1230,250,1209,74,"Цель и формы",function()
+        self:run_guide(function() self:help() end)
+    end,false,.83)
+    ui:button(1230,155,1209,74,"Понятно",function() self:show_home() end,true,.83)
+end
+
+function App:run_guide(return_to)
+    local back=return_to or function() self:help() end
+    self:overlay("run_guide")
+    local ui=self.modal
+    local left=ui:panel("Цель забега и формы",
+        "Справка необязательна: закрой её или нажми «Пропустить», чтобы вернуться.",back,2140)
+    ui:fit_text(left+33,850,
+        "На каждой ступени посети гнёзда, победи местных мини-боссов, затем уничтожь главную угрозу. После залпа уязвимое ядро босса открыто для атаки.",
+        .85,ui.colors.pale,ui.panel_width-66,64)
+    for index,form in ipairs(Catalog.FORM_IDS) do
+        local x=1230+(index-2)*590
+        local form_data=Legacy.FORMS[form]
+        local specialization=Catalog.form_specialization(form)
+        local sources={}
+        for _,id in ipairs(Catalog.ORGAN_IDS) do
+            if specialization.attack.sources[id] then sources[#sources+1]=Catalog.item(id).name end
+        end
+        local bonus=math.floor((specialization.attack.damage_multiplier-1)*100+.5)
+        local evolution=specialization.evolution
+        ui:surface(x,493,565,530,"panel")
+        ui:surface(x,493,553,518,"card")
+        ui:box(x,727,495,4,Interface.color(form=="predator" and "f5b47c"
+            or form=="toxic" and "a6e274" or "8ad8ef"))
+        ui:text(x,690,string.upper(form_data.name),.80,ui.colors.pale,nil,true)
+        ui:fit_text(x,628,("Основные атаки · %s +%d%%"):format(table.concat(sources,", "),bonus),
+            .70,ui.colors.mint,500,64)
+        ui:fit_text(x,527,("Пассивный эффект · %s: %s"):format(
+            specialization.passive.name,specialization.passive.desc),.68,ui.colors.pale,500,100)
+        ui:fit_text(x,424,"Высшая эволюция · "..evolution.name,.76,ui.colors.gold,500,48)
+        ui:fit_text(x,351,("Условие · %s: ранг %d; %s: ранг %d."):format(
+            Catalog.item(evolution.organ).name,evolution.organ_rank,
+            Catalog.item(evolution.passive).name,evolution.passive_rank),
+            .68,ui.colors.dim,500,72)
+        ui:fit_text(x,267,"Откроет · "..specialization.ability.name.." / "..specialization.defense.name,
+            .68,ui.colors.mint,500,56)
+    end
+    ui:button(1230,137,1200,74,"Пропустить",back,true,.86)
 end
 
 function App:updates()
@@ -1887,8 +1926,14 @@ function init(self)
             assert(app.home_slot==3 and app.screen=="home")
         end
         app:start(47)
+        assert(app.screen=="run","A new run must start directly without the optional guide")
         assert(not app.ability_button and not app.defense_button,
             "Ultimate buttons must remain locked before the form evolution")
+        local started_run_id,started_seed=app.sim.run_id,app.sim.world.seed_value
+        app:start(48)
+        assert(app.screen=="run" and app.sim.run_id==started_run_id
+            and app.sim.world.seed_value==started_seed,
+            "Restarting the app must resume the same run without an intervening guide")
         local original_sim=app.sim
         local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
         sim.build.organs.chemoreceptor_ridge=6
@@ -2057,6 +2102,15 @@ function init(self)
             end
             return false
         end
+        local function press_modal_button(label)
+            for _,button in ipairs(app.modal.buttons) do
+                if gui.get_text(button.text)==label and button.callback then
+                    button.callback()
+                    return true
+                end
+            end
+            return false
+        end
         local saved_queue,saved_options=app.sim.reward_queue,app.sim.reward_options
         app.sim.reward_queue={{token="smoke-cyst-geometry",tier=2}}
         app.sim.reward_options={{kind="mutation",id="devour",quality=2},{kind="biomass",id="biomass",quality=2,amount=60},{kind="mutation",id="armor",quality=2}}
@@ -2088,9 +2142,34 @@ function init(self)
         app:show_home();check_window()
         app.sim=sim
         app:help();check_window()
+        assert(press_modal_button("Цель и формы"),"Main-menu help must offer the optional run guide")
+        check_window()
+        assert(app.screen=="run_guide" and has_modal_text("ступени") and has_modal_text("Высшая эволюция"),
+            "The optional run guide must explain stage progression and advanced evolution")
+        for _,form in ipairs(Catalog.FORM_IDS) do
+            local specification=Catalog.form_specialization(form)
+            local recipe=specification.evolution
+            assert(has_modal_text(string.upper(Legacy.FORMS[form].name))
+                and has_modal_text(Catalog.item(recipe.organ).name)
+                and has_modal_text(Catalog.item(recipe.passive).name),
+                "The optional guide must show each form and its exact evolution requirements")
+        end
+        assert(press_modal_button("Пропустить"),"The run guide must be skippable from the main menu")
+        check_window()
+        assert(app.screen=="help","Skipping the run guide must return to its parent screen")
         app:updates();check_window()
+        local families_before_guide=#app.store.profile.families.items
         app:new_family(2);check_window()
+        assert(app.screen=="new_family" and has_modal_text("Выбрать форму"),
+            "A new family must remain available without entering optional guidance")
+        assert(press_modal_button("Назад"),"New-family setup must remain directly skippable")
+        check_window()
+        assert(app.screen=="home" and #app.store.profile.families.items==families_before_guide,
+            "Leaving new-family setup must not change family data")
+        print("MICROGEN OPTIONAL RUN GUIDE READY")
         app:delete_family(app.store:family_summaries()[1]);check_window()
+        app.sim=sim
+        app:show_run()
         Panels.catalog(app);check_window()
         for _,section in ipairs({"organs","adaptations","temporary","synergies","specializations","evolutions"}) do
             Panels.catalog(app,section,1);check_window()

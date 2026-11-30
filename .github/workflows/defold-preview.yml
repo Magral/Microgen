@@ -235,6 +235,7 @@ jobs:
               done
               grep -Fq "MICROGEN PREVIEW READY" "$log"
               grep -Fq "MICROGEN RUN READY" "$log"
+              grep -Fq "MICROGEN OPTIONAL RUN GUIDE READY" "$log"
               grep -Fq "MICROGEN FORM ABILITY HUD READY" "$log"
               grep -Fq "MICROGEN MUTATION CARDS READY" "$log"
               grep -Fq "MICROGEN CYST CARDS READY" "$log"
