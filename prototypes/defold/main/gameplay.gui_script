@@ -2168,6 +2168,8 @@ function init(self)
             "Leaving new-family setup must not change family data")
         print("MICROGEN OPTIONAL RUN GUIDE READY")
         app:delete_family(app.store:family_summaries()[1]);check_window()
+        app.sim=sim
+        app:show_run()
         Panels.catalog(app);check_window()
         for _,section in ipairs({"organs","adaptations","temporary","synergies","specializations","evolutions"}) do
             Panels.catalog(app,section,1);check_window()
