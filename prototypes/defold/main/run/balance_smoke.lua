@@ -1148,12 +1148,13 @@ local function run(seed, scenario, horizon_seconds)
         assert(synergy_triggers[scenario.disabled_synergy]==0,
             "Disabled synergy unexpectedly affected combat: "..scenario.disabled_synergy)
     end
-    if scenario.progression then
-        print(string.format("MICROGEN OBJECTIVE RESULT form=%s seed=%d build=%s nests=%d minibosses=%d boss_damage=%.1f boss_hp=%.1f boss_healing=%.1f boss_regen=%d exposed_damage=%.1f boss_contact=%.1f miniboss_contact=%.1f clone_damage=%.1f clone_hits=%d swarm_damage=%.1f swarm_hits=%d reached_two=%d seconds=%.1f contact_damage=%.1f contact_hits=%d attack_uses=%d defense_uses=%d dna_pickups=%d dna_xp=%.1f early_dna=%d heal_pickups=%d pickup_heal_hp=%.1f outcome=%s",
+    if scenario.progression and not scenario.repeat_run then
+        print(string.format("MICROGEN OBJECTIVE RESULT form=%s seed=%d build=%s nests=%d minibosses=%d boss_damage=%.1f boss_hp=%.1f boss_healing=%.1f boss_regen=%d exposed_damage=%.1f boss_contact=%.1f miniboss_contact=%.1f clone_damage=%.1f clone_hits=%d swarm_damage=%.1f swarm_hits=%d reached_two=%d seconds=%.1f contact_damage=%.1f contact_hits=%d attack_uses=%d defense_uses=%d dna_pickups=%d dna_xp=%.1f early_dna=%d heal_pickups=%d pickup_heal_hp=%.1f biomass=%.1f losses=%d stage=%d level=%d kills=%d absorbed=%d damage_taken=%.1f outcome=%s",
             branch,seed,scenario.evolve and "evolved" or "base",nests_seen,minibosses,boss_damage,boss_hp_remaining,boss_healing,boss_regen and 1 or 0,
             exposed_damage,boss_contact_damage,miniboss_contact_damage,clone_damage,clone_hits,clone_swarm_damage,clone_swarm_hits,
             sim.stage_index>=2 and 1 or 0,sim.elapsed,contact_damage,contact_hits,attack_uses,defense_uses,
-            pickups.dna,pickups.dna_xp,pickups.early_dna,pickups.heal,pickups.heal_hp,
+            pickups.dna,pickups.dna_xp,pickups.early_dna,pickups.heal,pickups.heal_hp,sim.build.biomass,
+            sim.outcome=="death" and 1 or 0,sim.stage_index,sim.level,sim.kills,sim.absorbed or 0,sim.combat_stats.damage_taken,
             sim.stage_index>=2 and "stage2" or (sim.outcome=="" and "timeout" or sim.outcome)))
     end
     local marker=scenario.run_marker or "MICROGEN BALANCE RUN"
@@ -1166,8 +1167,10 @@ local function run(seed, scenario, horizon_seconds)
         sim.outcome=="" and "alive" or sim.outcome,steps,max_enemies,max_fields,max_remains,
         synergy_triggers.acid_bite,synergy_triggers.enzyme_target,synergy_triggers.shared_shell,
         pickups.dna,pickups.dna_xp,pickups.early_dna,pickups.heal,pickups.heal_hp))
-    return {alive=sim.outcome=="",seconds=sim.elapsed,hp=sim.hp,level=sim.level,kills=sim.kills,
-        absorbed=sim.absorbed or 0,stage=sim.stage_index,damage_dealt=sim.combat_stats.damage_dealt,
+    return {alive=sim.outcome=="",losses=sim.outcome=="death" and 1 or 0,seconds=sim.elapsed,hp=sim.hp,
+        level=sim.level,kills=sim.kills,absorbed=sim.absorbed or 0,stage=sim.stage_index,biomass=sim.build.biomass,
+        dna_pickups=pickups.dna,dna_xp=pickups.dna_xp,early_dna=pickups.early_dna,
+        heal_pickups=pickups.heal,pickup_heal_hp=pickups.heal_hp,damage_dealt=sim.combat_stats.damage_dealt,
         damage_taken=sim.combat_stats.damage_taken,contact_damage=contact_damage,contact_hits=contact_hits,
         clone_damage=clone_damage,clone_hits=clone_hits,clone_swarm_damage=clone_swarm_damage,clone_swarm_hits=clone_swarm_hits,
         blocked=sim.combat_stats.blocked,healed=sim.combat_stats.healed,
@@ -2359,12 +2362,37 @@ function M.run()
     end
     -- Не заменяем контрольную матрицу: ещё 12 честных прогонов на тех же seed.
     -- Обычный старт и подготовленная высшая форма измеряются отдельно.
+    local natural_progression_runs={}
     for _,scenario in ipairs(BRANCHES) do
         local objective=Util.copy(scenario)
         objective.progression=true
         objective.name="прохождение со старта"
-        run_batch("MICROGEN OBJECTIVE RUN",objective,SPECIALIZATION_SEEDS)
+        natural_progression_runs[scenario.form]={
+            scenario=objective,
+            results=run_batch("MICROGEN OBJECTIVE RUN",objective,SPECIALIZATION_SEEDS),
+        }
     end
+    local deterministic_fields={"alive","losses","seconds","hp","level","kills","absorbed","stage","biomass",
+        "dna_pickups","dna_xp","early_dna","heal_pickups","pickup_heal_hp","damage_dealt","damage_taken"}
+    local repeated_runs=0
+    for _,scenario in ipairs(BRANCHES) do
+        local original=assert(natural_progression_runs[scenario.form],"Missing natural progression results")
+        local repeat_scenario=Util.copy(original.scenario)
+        repeat_scenario.repeat_run=true
+        repeat_scenario.name="повтор с теми же seed"
+        local repeated=run_batch("MICROGEN OBJECTIVE REPEAT RUN",repeat_scenario,SPECIALIZATION_SEEDS)
+        for _,seed in ipairs(SPECIALIZATION_SEEDS) do
+            local first,again=assert(original.results[seed]),assert(repeated[seed])
+            for _,field in ipairs(deterministic_fields) do
+                assert(first[field]==again[field],string.format(
+                    "Natural progression must repeat exactly for %s seed=%d metric=%s (%s ~= %s)",
+                    scenario.form,seed,field,tostring(first[field]),tostring(again[field])))
+            end
+            repeated_runs=repeated_runs+1
+        end
+    end
+    assert(repeated_runs==6,"Natural progression must compare both seeds for all three forms")
+    print("MICROGEN OBJECTIVE REPEAT READY forms=3 seeds_per_form=2 comparisons="..repeated_runs)
     for _,scenario in ipairs(EVOLUTION_SCENARIOS) do
         local objective=Util.copy(scenario)
         objective.progression=true
