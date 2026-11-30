@@ -192,7 +192,14 @@ public final class Updater {
                     boolean retryable = code == 408 || code == 425 || code == 429 || code == 500
                             || code == 502 || code == 503 || code == 504 || code == 520
                             || code == 522 || code == 524;
-                    throw new UpdateFailure(-6, "HTTP " + code, retryable);
+                    String detail = "HTTP " + code + " from " + url.getHost();
+                    String remaining = connection.getHeaderField("X-RateLimit-Remaining");
+                    String reset = connection.getHeaderField("X-RateLimit-Reset");
+                    String retryAfter = connection.getHeaderField("Retry-After");
+                    if (remaining != null) detail += " (rate-limit remaining " + remaining + ")";
+                    if (reset != null) detail += " (rate-limit reset " + reset + ")";
+                    if (retryAfter != null) detail += " (retry after " + retryAfter + "s)";
+                    throw new UpdateFailure(-6, detail, retryable);
                 }
                 try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(source)) {
                     byte[] buffer = new byte[65536];
