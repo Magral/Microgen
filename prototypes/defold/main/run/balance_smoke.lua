@@ -1753,8 +1753,14 @@ local function validate_enemy_markers()
     assert(inspect("prey", 0.5, 100), "Small prey must be clearly marked")
     assert(inspect("hunter", 1.0, 10), "Weakened edible hunter must be marked")
     assert(not inspect("hunter", 1.0, 100), "Healthy non-edible hunter must not be marked")
-    assert(not inspect("hunter", 2.0, 1) and #frames == 1 and frames[1].frame == "ring",
-        "Oversized hunter must show threat ring, not an absorption marker")
+    local oversized_marked = inspect("hunter", 2.0, 1)
+    local threat_ring, threat_spines = false, 0
+    for _, item in ipairs(frames) do
+        if item.frame == "ring" and item.color.x > 0.8 and item.color.y < 0.7 then threat_ring = true end
+        if item.frame == "thorn" then threat_spines = threat_spines + 1 end
+    end
+    assert(not oversized_marked and threat_ring and threat_spines == 4,
+        "Oversized hunter must show a red threat ring and four directional spines, not an absorption marker")
     assert(not inspect("miniboss", 0.5, 20), "Miniboss above 15 percent health must not be marked")
     assert(inspect("miniboss", 0.5, 15), "Eligible weakened miniboss must be marked")
     assert(not inspect("boss", 0.5, 1), "Boss must never have an absorption marker")
