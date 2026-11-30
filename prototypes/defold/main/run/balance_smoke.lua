@@ -2350,6 +2350,25 @@ local function validate_form_evolutions_and_synergies()
     unprotected:hurt_player(100,{kind="projectile"})
     assert(protected.hp>unprotected.hp,"Shared shell must reduce actual damage through the barrier, not only the preview value")
     assert(#Catalog.EVOLUTION_IDS==9 and #Catalog.SYNERGY_IDS==13,"Preserve old recipes and add three each")
+    local function barrier_damage(rank)
+        local probe=fresh("colony")
+        probe.build.organs.division=nil
+        probe.build.organs.synaptic_node=nil
+        probe.build.organs.barrier=rank
+        probe.build.adaptations.armor=nil
+        probe.hp=probe.max_hp
+        local source={kind="projectile",name="synthetic capacity probe",pos=probe.player,id=9903}
+        local capacity=probe:barrier_capacity()
+        near(probe:damage_reduction(source),0,"Isolated barrier probe has no passive armor")
+        probe:hurt_player(80,source)
+        local damage=probe.max_hp-probe.hp
+        near(damage,math.max(0,80-capacity),"Barrier rank absorbs only its actual per-hit capacity")
+        return capacity,damage
+    end
+    local capacity_two,damage_two=barrier_damage(2)
+    local capacity_four,damage_four=barrier_damage(4)
+    assert(capacity_four>capacity_two and damage_four<damage_two,
+        "Higher barrier rank must block more when one hit exceeds the lower capacity")
     print("MICROGEN FORM EVOLUTIONS SYNERGIES READY")
 end
 -- Изолированная проверка цепочки стадий; не измеряет боевую сложность.
