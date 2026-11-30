@@ -2358,6 +2358,10 @@ function init(self)
             and update.sha==string.rep("a",64)
             and update.url=="https://github.com/Magral/Microgen/releases/download/defold-1.5.16/Microgen-Defold-1.5.16.apk",
             "Auto-update must select the verified stable APK newer than 1.5.15")
+        local missing_asset_id=update_fixture("1.5.18",false)
+        missing_asset_id.assets[1].id=nil
+        assert(Updater.select({missing_asset_id},"1.5.16")==nil,
+            "An update asset without its GitHub API id must not be accepted")
         local current=update_fixture("1.5.15",false)
         local next_release=update_fixture("1.5.16",false)
         local checked=Updater.new("1.5.15",nil,false,function() end)
