@@ -558,9 +558,12 @@ local function objective_attack_range(sim,enemy)
     return damage_contact+35
 end
 
-local function progression_direction(sim,tick,cache)
+local function progression_direction(sim,tick,cache,diagnostics)
     local goal,enemy=progression_target(sim)
-    if not goal then return direction(sim,tick) end
+    if not goal then
+        if diagnostics then diagnostics.no_goal_ticks=diagnostics.no_goal_ticks+1 end
+        return direction(sim,tick)
+    end
     local p,r=sim.player,sim:body_radius()
     local clearance=math.min(26,r*.65)
     local d=distance(p,goal)
@@ -601,7 +604,10 @@ local function progression_direction(sim,tick,cache)
         dx,dy=ux*radial-uy*tangent,uy*radial+ux*tangent
     else
         local route=direct and waypoint or route_waypoint(sim.world,p,waypoint,clearance,cache)
-        if not route then return direction(sim,tick) end
+        if not route then
+            if diagnostics then diagnostics.route_fallbacks=diagnostics.route_fallbacks+1 end
+            return direction(sim,tick)
+        end
         dx,dy=route.x-p.x,route.y-p.y
     end
     local len=math.sqrt(dx*dx+dy*dy)
@@ -996,7 +1002,9 @@ local function run(seed, scenario, horizon_seconds)
     end
 
     local pilot_cache={}
+    local route_diagnostics={no_goal_ticks=0,route_fallbacks=0}
     local nests_seen,minibosses,boss_damage,exposed_damage,boss_hp_remaining=0,0,0,0,0
+    local minibosses_spawned,boss_spawned=0,false
     local boss_healing,boss_regen=0,false
     if scenario.progression then
         local original_status=sim._update_enemy_status
@@ -1027,7 +1035,7 @@ local function run(seed, scenario, horizon_seconds)
         settle_rewards(sim)
 
         local move_x, move_y
-        if scenario.progression then move_x,move_y=progression_direction(sim,tick,pilot_cache)
+        if scenario.progression then move_x,move_y=progression_direction(sim,tick,pilot_cache,route_diagnostics)
         else move_x,move_y=direction(sim,tick) end
         local health_before = sim.hp
         if scenario.use_ability ~= false and sim:form_ability_ready() and tick % 30 == 0 then
@@ -1077,6 +1085,8 @@ local function run(seed, scenario, horizon_seconds)
             for _,nest in ipairs(sim.world.nests) do if nest.used then visited=visited+1 end end
             nests_seen=math.max(nests_seen,visited)
             minibosses=math.max(minibosses,sim.minibosses_defeated)
+            minibosses_spawned=math.max(minibosses_spawned,sim.minibosses_spawned or 0)
+            boss_spawned=boss_spawned or sim.boss_spawned
             for _,enemy in ipairs(sim.enemies) do
                 if enemy.kind=="boss" then
                     boss_hp_remaining=enemy.hp
@@ -1139,6 +1149,17 @@ local function run(seed, scenario, horizon_seconds)
             entry.damage, entry.hits, entry.first, entry.last or entry.first)
     end
     local toxin_source_summary = #toxin_summary > 0 and table.concat(toxin_summary, ";") or "none"
+    local boss_active_at_stop=sim.boss_spawned and boss_hp_remaining>0
+    local stop_reason
+    if sim.stage_index>=2 then
+        stop_reason="stage2_reached"
+    elseif sim.outcome=="death" then
+        stop_reason=boss_active_at_stop and "death_at_boss" or "death_before_boss"
+    elseif sim.outcome=="" then
+        stop_reason=boss_active_at_stop and "timeout_at_boss" or "timeout_before_boss"
+    else
+        stop_reason="outcome_"..sim.outcome
+    end
     assert(scenario.use_ability~=false or attack_uses==0,"Attack-disabled control activated an attack")
     assert(scenario.use_defense~=false or defense_uses==0,"Defense-disabled control activated a defense")
     for _,id in ipairs(scenario.expected_synergies or {}) do
@@ -1156,6 +1177,11 @@ local function run(seed, scenario, horizon_seconds)
             pickups.dna,pickups.dna_xp,pickups.early_dna,pickups.heal,pickups.heal_hp,sim.build.biomass,
             sim.outcome=="death" and 1 or 0,sim.stage_index,sim.level,sim.kills,sim.absorbed or 0,sim.combat_stats.damage_taken,
             sim.stage_index>=2 and "stage2" or (sim.outcome=="" and "timeout" or sim.outcome)))
+    end
+    if scenario.progression and not scenario.repeat_run and not scenario.evolve then
+        print(string.format("MICROGEN ENCOUNTER RESULT form=%s seed=%d nests=%d minibosses_defeated=%d minibosses_spawned=%d boss_spawned=%d boss_hp_remaining=%.1f stop_reason=%s no_goal_ticks=%d route_fallbacks=%d",
+            branch,seed,nests_seen,minibosses,minibosses_spawned,boss_spawned and 1 or 0,
+            boss_hp_remaining,stop_reason,route_diagnostics.no_goal_ticks,route_diagnostics.route_fallbacks))
     end
     local marker=scenario.run_marker or "MICROGEN BALANCE RUN"
     print(string.format(
@@ -1176,7 +1202,11 @@ local function run(seed, scenario, horizon_seconds)
         blocked=sim.combat_stats.blocked,healed=sim.combat_stats.healed,
         attack_uses=attack_uses,defense_uses=defense_uses,synergy_triggers=synergy_triggers,
         boss_damage=boss_damage,boss_healing=boss_healing,boss_regen=boss_regen,
-        boss_contact_damage=boss_contact_damage,miniboss_contact_damage=miniboss_contact_damage}
+        boss_contact_damage=boss_contact_damage,miniboss_contact_damage=miniboss_contact_damage,
+        nests_seen=nests_seen,minibosses=minibosses,minibosses_spawned=minibosses_spawned,
+        boss_spawned=boss_spawned,boss_hp_remaining=boss_hp_remaining,
+        stop_reason=stop_reason,no_goal_ticks=route_diagnostics.no_goal_ticks,
+        route_fallbacks=route_diagnostics.route_fallbacks}
 end
 
 local function run_batch(marker,scenario,seeds)
@@ -2373,7 +2403,9 @@ function M.run()
         }
     end
     local deterministic_fields={"alive","losses","seconds","hp","level","kills","absorbed","stage","biomass",
-        "dna_pickups","dna_xp","early_dna","heal_pickups","pickup_heal_hp","damage_dealt","damage_taken"}
+        "dna_pickups","dna_xp","early_dna","heal_pickups","pickup_heal_hp","damage_dealt","damage_taken",
+        "nests_seen","minibosses","minibosses_spawned","boss_spawned","boss_hp_remaining","boss_damage",
+        "boss_healing","boss_regen","stop_reason","no_goal_ticks","route_fallbacks"}
     local repeated_runs=0
     for _,scenario in ipairs(BRANCHES) do
         local original=assert(natural_progression_runs[scenario.form],"Missing natural progression results")
@@ -2388,11 +2420,16 @@ function M.run()
                     "Natural progression must repeat exactly for %s seed=%d metric=%s (%s ~= %s)",
                     scenario.form,seed,field,tostring(first[field]),tostring(again[field])))
             end
+            print(string.format("MICROGEN ENCOUNTER REPRODUCIBLE form=%s seed=%d stop_reason=%s nests=%d minibosses=%d/%d boss_spawned=%d boss_hp_remaining=%.1f no_goal_ticks=%d route_fallbacks=%d",
+                scenario.form,seed,first.stop_reason,first.nests_seen,first.minibosses,
+                first.minibosses_spawned,first.boss_spawned and 1 or 0,first.boss_hp_remaining,
+                first.no_goal_ticks,first.route_fallbacks))
             repeated_runs=repeated_runs+1
         end
     end
     assert(repeated_runs==6,"Natural progression must compare both seeds for all three forms")
     print("MICROGEN OBJECTIVE REPEAT READY forms=3 seeds_per_form=2 comparisons="..repeated_runs)
+    print("MICROGEN ENCOUNTER MATRIX READY forms=3 seeds_per_form=2 samples=6 reproducible=6")
     for _,scenario in ipairs(EVOLUTION_SCENARIOS) do
         local objective=Util.copy(scenario)
         objective.progression=true

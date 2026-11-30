@@ -271,6 +271,11 @@ jobs:
                 test "$(grep -c "MICROGEN OBJECTIVE REPEAT RUN" "$log")" -eq 6
                 test "$(grep -c "MICROGEN OBJECTIVE REPEAT SUMMARY" "$log")" -eq 3
                 grep -Fq "MICROGEN OBJECTIVE REPEAT READY forms=3 seeds_per_form=2 comparisons=6" "$log"
+                test "$(grep -c "MICROGEN ENCOUNTER RESULT" "$log")" -eq 6
+                test "$(grep -c "MICROGEN ENCOUNTER REPRODUCIBLE" "$log")" -eq 6
+                grep -Fq "MICROGEN ENCOUNTER MATRIX READY forms=3 seeds_per_form=2 samples=6 reproducible=6" "$log"
+                grep -Eq "MICROGEN ENCOUNTER RESULT form=predator seed=147 .*minibosses_defeated=.*boss_spawned=.*stop_reason=.*no_goal_ticks=.*route_fallbacks=" "$log"
+                grep -Eq "MICROGEN ENCOUNTER REPRODUCIBLE form=colony seed=347 stop_reason=.*minibosses=.*boss_spawned=.*boss_hp_remaining=" "$log"
                 grep -Eq "MICROGEN OBJECTIVE RESULT form=predator seed=147 .*biomass=.*losses=.*stage=.*level=.*kills=.*absorbed=.*damage_taken=" "$log"
                 test "$(grep -c "MICROGEN FORM ABILITY COUNTERS form=" "$log")" -eq 3
                 grep -Fq "MICROGEN FORM ABILITY COUNTERS READY" "$log"
