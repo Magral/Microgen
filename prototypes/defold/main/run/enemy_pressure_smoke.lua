@@ -91,6 +91,7 @@ local function validate_early_stage_profile()
     sim.stage_index, sim.elapsed = 3, 600
     local found_large = false
     for _ = 1, 70 do
+        sim.enemies = {}
         local enemy = assert(sim:spawn_enemy(sim.player, "hunter"))
         local expected_large = (enemy.id * 31 + sim.world.seed_value) % 7 == 0
         if expected_large then
