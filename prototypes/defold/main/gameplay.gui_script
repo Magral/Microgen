@@ -1866,13 +1866,94 @@ function App:drive()
     return bounded_direction(dx,dy,1)
 end
 
+
+-- Создаёт детерминированную игровую сцену для парных визуальных кадров до/после.
+-- Фикстура существует только за флагом microgen.visual_capture и не меняет обычный забег.
+local function prepare_visual_capture(app)
+    local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
+    sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
+    local y=sim.world.start.y
+    local boundary=sim.world.w*sim.world.tile_size*.5
+        +math.sin(y/650+sim.world.boundary_phase)*350+math.sin(y/210)*100
+    sim.player={x=boundary,y=y}
+    sim.previous_player=sim.player
+    sim.world.start=sim.player
+    sim.world.boss_pos={x=boundary-690,y=y+170}
+    local nest_offsets={{-560,-300},{560,-300},{-540,300},{540,300}}
+    for index,nest in ipairs(sim.world.nests) do
+        local offset=nest_offsets[index]
+        nest.pos={x=boundary+offset[1],y=y+offset[2]}
+        nest.kind=(index-1)%3
+        nest.used=index==4
+    end
+    for index,colony in ipairs(sim.world.colonies) do
+        local side=index%2==0 and 1 or -1
+        colony.pos={x=boundary+side*330,y=y+(index<=2 and -420 or 420)}
+    end
+
+    sim.build.organs.armor=3
+    sim.build.organs.spikes=2
+    sim.build.organs.devour=3
+    sim.build.organs.pulse=2
+    sim.build.organs.tentacle=3
+    sim.build.organs.acid=3
+    sim.build.organs.enzymes=2
+    sim.build.organs.infection=2
+    sim.build.organs.barrier=3
+    sim.build.adaptations.magnet=2
+    sim.hp,sim.max_hp,sim.facing=74,100,.18
+    sim.pickups={
+        {pos={x=boundary-180,y=y+270},type="dna",id=901},
+        {pos={x=boundary+170,y=y-300},type="heal",id=902},
+        {pos={x=boundary+40,y=y+420},type="core",id=903},
+    }
+    sim.cysts={
+        {pos={x=boundary-250,y=y-360},tier=1,id=911,used=false},
+        {pos={x=boundary+260,y=y+350},tier=3,id=912,used=false},
+    }
+    sim.remains,sim.fields,sim.residents,sim.shots,sim.effects={}, {}, {}, {}, {}
+    sim.enemies={}
+    local function enemy(kind,dx,dy,radius)
+        local actor=assert(sim:spawn_enemy({x=boundary+dx,y=y+dy},kind))
+        actor.r=radius
+        actor.hp=actor.max_hp*.72
+        if kind=="boss" then
+            actor.boss_windup=.92
+            actor.boss_angle=-.24
+            actor.boss_exposed=0
+        elseif kind=="spitter" then
+            actor.spit_windup=.48
+            actor.spit_angle=.32
+        end
+        return actor
+    end
+    local boss=enemy("boss",-690,170,145)
+    enemy("hunter",420,160,86)
+    enemy("hunter",-350,-180,28)
+    enemy("spitter",700,-210,48)
+    sim.boss_spawned=true
+    sim.spawn_timer=5
+    app.sim=sim
+    app.show_metrics=false
+    app.audio_enabled=false
+    app:show_run()
+    app.toast_time=0
+    gui.set_text(app.toast,"")
+    assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
+    assert(#sim.enemies==4 and boss.kind=="boss","Визуальная фикстура должна содержать четыре архетипа врагов и босса")
+    assert(#sim.world.nests==4 and #sim.world.colonies==4,"Визуальная фикстура должна показывать гнёзда и колонии")
+    print("MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41 enemies=4 nests=4")
+end
+
 function init(self)
     msg.post(".","acquire_input_focus")
     local app=setmetatable({},App)
     self.app=app
     local smoke=sys.get_config_string("microgen.smoke_run","0")=="1"
-    if smoke then assert(ScreenLayout.test()) end
-    app.store=Save.new(smoke and "native_smoke" or nil)
+    local visual_capture=sys.get_config_string("microgen.visual_capture","0")=="1"
+    if smoke or visual_capture then assert(ScreenLayout.test()) end
+    local save_namespace=smoke and "native_smoke" or visual_capture and "native_visual" or nil
+    app.store=Save.new(save_namespace)
     app.store:load_profile()
     app.audio=Audio.new()
     app.audio_enabled=app.store.profile.audio_enabled~=false
@@ -1900,7 +1981,7 @@ function init(self)
     gui.play_flipbook(app.cover,"terrain")
     app.focused=true
     app.updater=Updater.new(sys.get_config_string("project.version","0.4.0"), microgen_updater,
-        not smoke and microgen_updater~=nil, function()
+        not (smoke or visual_capture) and microgen_updater~=nil, function()
             if app.screen=="updates" then app:updates()
             elseif app.screen=="home" and app.updater.state=="ready" then app:show_home() end
         end)
@@ -1914,6 +1995,7 @@ function init(self)
             if app.sim and app.screen=="run" then app:pause() end
         end
     end)
+    if visual_capture then prepare_visual_capture(app) end
     if smoke then
         local window_width,window_height=window.get_size()
         local scene_width,scene_height=gui.get_width(),gui.get_height()

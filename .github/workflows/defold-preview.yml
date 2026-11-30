@@ -182,12 +182,16 @@ jobs:
         timeout-minutes: 22
         working-directory: prototypes/defold
         run: |
-          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
+          if ! command -v xvfb-run >/dev/null || ! command -v scrot >/dev/null \
+              || ! command -v xwininfo >/dev/null || ! command -v convert >/dev/null \
+              || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
             apt_options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=12
               -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-            if ! sudo apt-get "${apt_options[@]}" install -y --no-install-recommends xvfb xauth libglu1-mesa libopenal1; then
+            if ! sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
+                xvfb xauth x11-utils scrot imagemagick libglu1-mesa libopenal1; then
               sudo apt-get "${apt_options[@]}" update
-              sudo apt-get "${apt_options[@]}" install -y --no-install-recommends xvfb xauth imagemagick libglu1-mesa libopenal1
+              sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
+                xvfb xauth x11-utils scrot imagemagick libglu1-mesa libopenal1
             fi
           fi
           mkdir -p "$RUNNER_TEMP/defold-smoke"
@@ -330,6 +334,64 @@ jobs:
               wait "$pid" 2>/dev/null || true
               trap - EXIT
               printf "Passed %s profile (%sx%s)\\n" "$profile" "$width" "$height"
+            done
+            # Отдельная игровая сцена для настоящих парных кадров до/после.
+            # Во всех четырёх профилях используется один seed и один набор объектов.
+            for profile in standard wide taller narrow; do
+              case "$profile" in
+                standard) width=1230; height=540 ;;
+                wide) width=1400; height=540 ;;
+                taller) width=1200; height=600 ;;
+                narrow) width=1000; height=540 ;;
+              esac
+              visual_home="$2/visual-home-$profile"
+              visual_log="$2/visual-$profile.log"
+              visual_root="$2/visual-root-$profile.png"
+              visual_image="$2/visual-$profile.png"
+              mkdir -p "$visual_home"
+              HOME="$visual_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
+                --config=display.window_width="$width" --config=display.window_height="$height" \
+                --config=microgen.visual_capture=1 > "$visual_log" 2>&1 &
+              pid=$!
+              dump_visual_failure() {
+                status=$?
+                if (( status != 0 )); then
+                  echo "Visual capture log for $profile:"
+                  cat "$visual_log" 2>/dev/null || true
+                fi
+                kill "$pid" 2>/dev/null || true
+              }
+              trap dump_visual_failure EXIT
+              ready=0
+              for attempt in {1..100}; do
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
+                if grep -Fq "MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41" "$visual_log"; then
+                  ready=1
+                  break
+                fi
+                kill -0 "$pid"
+                sleep 0.2
+              done
+              test "$ready" -eq 1
+              # Дать сцене отрисовать несколько кадров и проявить анимацию ткани.
+              sleep 2
+              window_line=$(xwininfo -root -tree | grep '"Microgen Defold"' | head -n 1)
+              geometry=$(sed -nE 's/.* ([0-9]+)x([0-9]+)\\+(-?[0-9]+)\\+(-?[0-9]+).*/\\1 \\2 \\3 \\4/p' <<< "$window_line")
+              read -r game_width game_height offset_x offset_y <<< "$geometry"
+              test -n "$game_width" && test -n "$game_height"
+              scrot "$visual_root"
+              convert "$visual_root" -crop "${game_width}x${game_height}+${offset_x}+${offset_y}" +repage "$visual_image"
+              dimensions=$(identify -format '%wx%h' "$visual_image")
+              test "$dimensions" = "${game_width}x${game_height}"
+              deviation=$(identify -format '%[standard-deviation]' "$visual_image")
+              awk -v value="$deviation" 'BEGIN { exit !(value > 0.01) }'
+              printf "MICROGEN VISUAL IMAGE READY profile=%s size=%s sha=%s\\n" \
+                "$profile" "$dimensions" "$(sha256sum "$visual_image" | cut -d" " -f1)" >> "$visual_log"
+              rm -f "$visual_root"
+              kill "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              trap - EXIT
+              printf "Captured visual %s (%s)\\n" "$profile" "$dimensions"
             done
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
 
