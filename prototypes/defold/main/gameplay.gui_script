@@ -1996,6 +1996,23 @@ function init(self)
         app:clear_pointer()
         app:draw_hud()
         print("MICROGEN FORM ABILITY HUD READY")
+        local tap_count=0
+        local tap_button=app.hud:button(1230,535,360,76,"Проверка касания",function()
+            tap_count=tap_count+1
+        end)
+        local tap_position=gui.get_position(tap_button.node)
+        local tap_size=gui.get_size(tap_button.node)
+        local touch_id=hash("touch")
+        app.pointer(app,touch_id,tap_position.x,tap_position.y,true,false)
+        assert(tap_count==0,"A touch must not activate a button before release")
+        app.pointer(app,touch_id,tap_position.x,tap_position.y,false,true)
+        assert(tap_count==1,"A complete button tap must activate exactly once")
+        app.pointer(app,touch_id,tap_position.x,tap_position.y,false,true)
+        assert(tap_count==1,"A duplicate release must not activate the button again")
+        app.pointer(app,touch_id,tap_position.x,tap_position.y,true,false)
+        app.pointer(app,touch_id,tap_position.x+tap_size.x,tap_position.y,false,true)
+        assert(tap_count==1,"Releasing outside the pressed button must cancel its action")
+        print("MICROGEN POINTER TAP READY")
     end
     if smoke and sys.get_config_string("microgen.smoke_balance","0")=="1" then
         require("main.run.balance_smoke").run()
@@ -2811,6 +2828,8 @@ local function pointer(app,id,x,y,pressed,released)
         gui.set_enabled(app.stick_tip,true)
     end
 end
+
+App.pointer=pointer
 
 function on_input(self,id,action)
     local app=self.app
