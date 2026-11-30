@@ -952,6 +952,8 @@ function App:show_run()
     local ui=self.hud
     ui:clear()
     local left,right,top,bottom,safe_left=safe_edges()
+    self.hud_biome_signature=nil
+    self.biome_notice_bg,self.biome_notice_text,self.biome_notice_until=nil,nil,nil
     local control_x=right-144
     local color=Interface.color
     local width=720
@@ -1084,7 +1086,28 @@ function App:draw_hud()
         gui.set_text(self.ability_status,cd>0 and ("%.0f с"):format(cd) or ready and "Готово" or "Недоступно")
     end
     local biome=sim.world:biome(sim.player.x,sim.player.y)
-    gui.set_text(self.biome_caption,sim.world:biome_name(biome).." · "..sim.world:condition_name(biome))
+    local condition=sim.world:condition_name(biome)
+    gui.set_text(self.biome_caption,sim.world:biome_name(biome).." · "..condition)
+    local confirmed_biome=sim.sound_biome or biome
+    local confirmed_condition=sim.world:condition_name(confirmed_biome)
+    local signature=confirmed_biome..":"..confirmed_condition
+    if self.hud_biome_signature and signature~=self.hud_biome_signature then
+        if not self.biome_notice_bg then
+            self.biome_notice_bg=self.hud:surface(1230,884,780,82,"panel")
+            gui.set_color(self.biome_notice_bg,vmath.vector4(.10,.30,.34,.96))
+            self.biome_notice_text=self.hud:fit_text(1230,884,"",.77,self.hud.colors.mint,730,56,true)
+        end
+        gui.set_text(self.biome_notice_text,"НОВАЯ СРЕДА · "..sim.world:biome_name(confirmed_biome).." · "..confirmed_condition)
+        gui.set_enabled(self.biome_notice_bg,true)
+        gui.set_enabled(self.biome_notice_text,true)
+        self.biome_notice_until=sim.elapsed+3
+    end
+    self.hud_biome_signature=signature
+    if self.biome_notice_until and sim.elapsed>=self.biome_notice_until then
+        gui.set_enabled(self.biome_notice_bg,false)
+        gui.set_enabled(self.biome_notice_text,false)
+        self.biome_notice_until=nil
+    end
     self.minimap:update(sim)
     Interface.button_enabled(self.colony_label,sim:nearby_colony()>0)
     local damage=sim.last_damage or {}
@@ -1978,6 +2001,7 @@ function init(self)
         require("main.run.balance_smoke").run()
     end
     if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
+        require("main.run.world_smoke").run()
         local test_build=Build.new()
         test_build.organs={devour=1}
         test_build.organ_capacity=20
@@ -2441,6 +2465,29 @@ function init(self)
         assert(not app.hud_has_barrier and gui.get_size(app.vitals).y==340)
         sim.build.organs.barrier,sim.cooldowns.barrier=prior_barrier,prior_cooldown
         app:draw_hud()
+        local previous_sound_biome,previous_elapsed=sim.sound_biome,sim.elapsed
+        local current_biome=sim.world:biome(sim.player.x,sim.player.y)
+        sim.sound_biome=current_biome==1 and 2 or 1
+        app:draw_hud()
+        assert(app.biome_notice_text and app.biome_notice_until
+            and gui.get_text(app.biome_notice_text):find("НОВАЯ СРЕДА",1,true)
+            and gui.get_text(app.biome_notice_text):find(sim.world:biome_name(sim.sound_biome),1,true),
+            "A confirmed biome crossing must announce its name in the HUD")
+        local biome_hud_nodes=#app.hud.nodes
+        sim.sound_biome=current_biome
+        app:draw_hud()
+        assert(#app.hud.nodes==biome_hud_nodes,
+            "Repeated biome crossings must reuse the existing HUD announcement nodes")
+        sim.sound_biome=current_biome==1 and 2 or 1
+        app:draw_hud()
+        assert(#app.hud.nodes==biome_hud_nodes,
+            "Repeated biome crossings must not grow the HUD node pool")
+        sim.elapsed=previous_elapsed+3.1
+        app:draw_hud()
+        assert(not app.biome_notice_until,"Biome transition announcement must expire after three seconds")
+        sim.elapsed,sim.sound_biome=previous_elapsed,previous_sound_biome
+        app:draw_hud()
+        print("MICROGEN BIOME TRANSITION HUD READY")
         app.scene:render(sim)
         app:map()
         assert(app.screen=="map")
