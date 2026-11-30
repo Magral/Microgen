@@ -14,7 +14,7 @@ local function probe(seed)
     return sim
 end
 
--- Exact stage-3 spawn policy from before MG-10, retained as the paired A profile.
+-- Парный профиль A: прежняя политика появления врагов на стадии 3 до MG-10.
 local function spawn_baseline_wave(sim)
     local wave_size = math.min(3, 2 + math.floor(sim.elapsed / 180))
     local wave_slots = math.min(wave_size, Simulation.ENEMY_CAP - 2 - #sim.enemies)
@@ -38,7 +38,7 @@ local function spawn_baseline_wave(sim)
                 else
                     kind = "hunter"
                 end
-                -- The previous release had no stage-specific size profile.
+                -- До MG-10 размер противника не зависел от номера стадии.
                 local stage = sim.stage_index
                 sim.stage_index = 3
                 sim:spawn_enemy(pos, kind)
@@ -79,7 +79,7 @@ local function radial_motion(seed, enemy_radius)
     enemy.pos = {x = sim.player.x + 800, y = sim.player.y}
     enemy.r, enemy.hp, enemy.max_hp = enemy_radius, 10000, 10000
     enemy.phase, enemy.vel = math.pi, {x = 0, y = 0}
-    -- Isolate steering from procedural cave walls; this is an AI regression probe.
+    -- Изолируем управление от стен процедурной пещеры: это регрессионная проверка ИИ.
     sim.world.move_body = function(_, x, y, dx, dy) return x + dx, y + dy end
     for _ = 1, 120 do sim:_update_enemy(1, STEP, sim:body_radius(), false) end
     local dx, dy = enemy.pos.x - sim.player.x, enemy.pos.y - sim.player.y

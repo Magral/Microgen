@@ -386,6 +386,7 @@ function Simulation:spawn_enemy(pos, kind)
     }
     if boss then enemy.title = self:boss_title()
     elseif not prey then
+        -- Поздний крупный класс должен превышать порог уклонения при максимальном радиусе игрока 96.
         local late_stage = self.stage_index >= 4
         local large = late_stage and (id * 31 + seed) % 5 < 2
             or not late_stage and (id * 31 + seed) % 7 == 0
