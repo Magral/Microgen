@@ -23,14 +23,14 @@ public final class Updater {
     private static volatile int state;
     private static volatile File verified;
     static final String APK = "microgen-verified-update.apk";
+    private static final String ASSET_API =
+            "https://api.github.com/repos/Magral/Microgen/releases/assets/";
 
     private static final class UpdateFailure extends IOException {
         final int code;
         final boolean retryable;
 
-        UpdateFailure(int code, String message) {
-            this(code, message, false);
-        }
+        UpdateFailure(int code, String message) { this(code, message, false); }
 
         UpdateFailure(int code, String message, boolean retryable) {
             super(message);
@@ -39,22 +39,17 @@ public final class Updater {
         }
     }
 
-    public static synchronized void download(Activity activity, String url, String sha, int size) {
+    public static synchronized void download(Activity activity, long assetId, String url, String sha, int size) {
         if (state == 1) return;
         state = 1;
         verified = null;
         new Thread(() -> {
             File source = new File(activity.getCacheDir(), "microgen-update-pending.apk");
             try {
-                if (!sha.matches("[0-9a-f]{64}") || size <= 0 || size > 150 * 1024 * 1024) throw new IOException();
+                if (!sha.matches("[0-9a-f]{64}") || size <= 0 || size > 150 * 1024 * 1024)
+                    throw new IOException("Invalid update metadata");
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
-                fetch(url, source, size, digest);
-                StringBuilder hex = new StringBuilder(64);
-                for (byte b : digest.digest()) {
-                    hex.append(Character.forDigit((b >>> 4) & 15, 16));
-                    hex.append(Character.forDigit(b & 15, 16));
-                }
-                if (!sha.contentEquals(hex)) throw new UpdateFailure(-3, "SHA-256 mismatch");
+                fetchAsset(assetId, url, source, size, sha, digest);
                 PackageManager manager = activity.getPackageManager();
                 String name = activity.getPackageName();
                 PackageInfo old = manager.getPackageInfo(name, PackageManager.GET_SIGNATURES);
@@ -77,16 +72,58 @@ public final class Updater {
                 Log.w("MicrogenUpdater", "Update failed, code " + state + ": "
                     + failure.getClass().getSimpleName()
                     + (failure instanceof UpdateFailure ? ": " + failure.getMessage() : ""));
+                for (Throwable alternate : failure.getSuppressed()) {
+                    Log.w("MicrogenUpdater", "Alternate GitHub asset route also failed: "
+                        + alternate.getClass().getSimpleName() + ": " + alternate.getMessage());
+                }
             }
         }, "microgen-verify-update").start();
     }
 
+    /**
+     * Prefer the GitHub REST asset endpoint. The /releases/download entry point
+     * has recently returned intermittent 504 responses at GitHub's edge.
+     * Keep the browser URL as a verified fallback and verify bytes from either
+     * route before allowing installation.
+     */
+    static void fetchAsset(long assetId, String fallbackAddress, File source, int size,
+            String expectedSha, MessageDigest digest) throws IOException {
+        if (assetId <= 0) throw new UpdateFailure(-1, "Invalid release asset id");
+        IOException apiFailure;
+        try {
+            fetch(ASSET_API + assetId, source, size, digest);
+            if (!matchesSha256(digest, expectedSha))
+                throw new UpdateFailure(-3, "SHA-256 mismatch from GitHub asset API");
+            return;
+        } catch (IOException failure) {
+            apiFailure = failure;
+            source.delete();
+            digest.reset();
+        }
+
+        try {
+            fetch(fallbackAddress, source, size, digest);
+            if (!matchesSha256(digest, expectedSha))
+                throw new UpdateFailure(-3, "SHA-256 mismatch from direct release URL");
+        } catch (IOException fallbackFailure) {
+            fallbackFailure.addSuppressed(apiFailure);
+            throw fallbackFailure;
+        }
+    }
+
+    private static boolean matchesSha256(MessageDigest digest, String expected) {
+        if (expected == null || !expected.matches("[0-9a-f]{64}")) return false;
+        StringBuilder actual = new StringBuilder(64);
+        for (byte value : digest.digest()) {
+            actual.append(Character.forDigit((value >>> 4) & 15, 16));
+            actual.append(Character.forDigit(value & 15, 16));
+        }
+        return expected.contentEquals(actual);
+    }
+
     static void fetch(String address, File source, int size, MessageDigest digest) throws IOException {
         URL initial = new URL(address);
-        if (!"github.com".equals(initial.getHost())
-                || !initial.getPath().startsWith("/Magral/Microgen/releases/download/defold-")) {
-            throw new UpdateFailure(-1, "Unexpected release URL");
-        }
+        if (!isTrustedInitialUrl(initial)) throw new UpdateFailure(-1, "Unexpected release URL");
         for (int attempt = 1; ; attempt++) {
             digest.reset();
             try {
@@ -94,9 +131,8 @@ public final class Updater {
                 return;
             } catch (IOException failure) {
                 source.delete();
-                if (attempt == 3 || (failure instanceof UpdateFailure && !((UpdateFailure) failure).retryable)) {
+                if (attempt == 3 || (failure instanceof UpdateFailure && !((UpdateFailure) failure).retryable))
                     throw failure;
-                }
                 try {
                     Thread.sleep(700L * attempt);
                 } catch (InterruptedException interrupted) {
@@ -107,20 +143,45 @@ public final class Updater {
         }
     }
 
+    private static boolean isTrustedInitialUrl(URL url) {
+        if (!isSecureGitHubUrl(url)) return false;
+        if ("api.github.com".equals(url.getHost()))
+            return url.getPath().matches("/repos/Magral/Microgen/releases/assets/[1-9][0-9]*");
+        return "github.com".equals(url.getHost())
+                && url.getPath().matches("/Magral/Microgen/releases/download/defold-[0-9]+\\.[0-9]+\\.[0-9]+/Microgen-Defold-[0-9]+\\.[0-9]+\\.[0-9]+\\.apk");
+    }
+
+    private static boolean isSecureGitHubUrl(URL url) {
+        return "https".equals(url.getProtocol())
+                && (url.getPort() == -1 || url.getPort() == 443)
+                && url.getUserInfo() == null && url.getRef() == null;
+    }
+
+    private static boolean isAllowedDownloadUrl(URL url) {
+        if (!isSecureGitHubUrl(url)) return false;
+        String host = url.getHost();
+        return "github.com".equals(host) || "api.github.com".equals(host)
+                || "release-assets.githubusercontent.com".equals(host)
+                || "objects.githubusercontent.com".equals(host)
+                || "github-releases.githubusercontent.com".equals(host);
+    }
+
     private static void fetchOnce(URL url, File source, int size, MessageDigest digest) throws IOException {
         for (int redirect = 0; redirect < 8; redirect++) {
-            String host = url.getHost();
-            if (!"https".equals(url.getProtocol())
-                    || !("github.com".equals(host) || "release-assets.githubusercontent.com".equals(host)
-                    || "objects.githubusercontent.com".equals(host) || "github-releases.githubusercontent.com".equals(host))) {
-                throw new UpdateFailure(-1, "Untrusted release URL");
-            }
+            if (!isAllowedDownloadUrl(url)) throw new UpdateFailure(-1, "Untrusted release URL");
             HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
             connection.setInstanceFollowRedirects(false);
+            connection.setUseCaches(false);
+            connection.setRequestProperty("Accept", "application/octet-stream");
             connection.setRequestProperty("Accept-Encoding", "identity");
+            connection.setRequestProperty("Cache-Control", "no-cache, no-store");
+            connection.setRequestProperty("Pragma", "no-cache");
             connection.setRequestProperty("User-Agent", "Microgen-Android-Updater");
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(30000);
+            if ("api.github.com".equals(url.getHost())) {
+                connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
+            }
+            connection.setConnectTimeout(20000);
+            connection.setReadTimeout(90000);
             try {
                 int code = connection.getResponseCode();
                 if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
@@ -130,8 +191,17 @@ public final class Updater {
                     continue;
                 }
                 if (code != 200) {
-                    boolean retryable = code == 408 || code == 429 || code == 500 || code == 502 || code == 503 || code == 504;
-                    throw new UpdateFailure(-6, "HTTP " + code, retryable);
+                    boolean retryable = code == 408 || code == 425 || code == 429 || code == 500
+                            || code == 502 || code == 503 || code == 504 || code == 520
+                            || code == 522 || code == 524;
+                    String detail = "HTTP " + code + " from " + url.getHost();
+                    String remaining = connection.getHeaderField("X-RateLimit-Remaining");
+                    String reset = connection.getHeaderField("X-RateLimit-Reset");
+                    String retryAfter = connection.getHeaderField("Retry-After");
+                    if (remaining != null) detail += " (rate-limit remaining " + remaining + ")";
+                    if (reset != null) detail += " (rate-limit reset " + reset + ")";
+                    if (retryAfter != null) detail += " (retry after " + retryAfter + "s)";
+                    throw new UpdateFailure(-6, detail, retryable);
                 }
                 try (InputStream input = connection.getInputStream(); FileOutputStream output = new FileOutputStream(source)) {
                     byte[] buffer = new byte[65536];

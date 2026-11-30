@@ -36,11 +36,13 @@ function Updater.select(releases, installed)
             local url = REPO .. "/releases/download/" .. tag .. "/" .. name
             for _, asset in ipairs(release.assets) do
                 if type(asset) == "table" and asset.name == name and asset.browser_download_url == url
+                    and type(asset.id) == "number" and asset.id > 0 and asset.id == math.floor(asset.id)
                     and type(asset.digest) == "string" and type(asset.size) == "number"
                     and asset.size == math.floor(asset.size) and asset.size > 0 and asset.size <= 150 * 1024 * 1024 then
                     local sha = asset.digest:match("^sha256:([a-f0-9]+)$")
                     if sha and #sha == 64 then
-                        best = {version = candidate, label = label, sha = sha, size = asset.size, url = url}
+                        best = {version = candidate, label = label, asset_id = asset.id,
+                            sha = sha, size = asset.size, url = url}
                         break
                     end
                 end
@@ -77,7 +79,7 @@ function Updater:check()
     local function accept(asset)
         self.asset = asset
         if not self.native then self:set("desktop"); return end
-        if self.native.download(asset.url, asset.sha, asset.size) then
+        if self.native.download(asset.asset_id, asset.url, asset.sha, asset.size) then
             self:set("downloading")
         else
             self:set("download_error")
