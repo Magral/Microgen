@@ -5,7 +5,7 @@
 Обновлятор Defold использует два уровня проверки и загрузки:
 
 1. Lua получает опубликованные стабильные релизы GitHub API и выбирает APK по семантической версии, точному имени, размеру и SHA-256.
-2. Из записи APK сохраняется числовой `asset.id`. Нативный Android-модуль сначала запрашивает бинарное содержимое через `GET https://api.github.com/repos/Magral/Microgen/releases/assets/{id}` с заголовками `Accept: application/octet-stream` и `X-GitHub-Api-Version: 2026-03-10`.
+2. Из записи APK сохраняется числовой `asset.id`. Нативный Android-модуль сначала запрашивает бинарное содержимое через `GET https://api.github.com/repos/Magral/Microgen/releases/assets/{id}` с заголовками `Accept: application/octet-stream` и `X-GitHub-Api-Version: 2026-03-10`; заголовок версии API отправляется только на `api.github.com` и не пересылается на временный CDN redirect.
 3. GitHub может вернуть как `200` с байтами APK, так и `302` на временный HTTPS-адрес CDN. Разрешены только HTTPS-хосты GitHub и официальные хосты release assets; перенаправления проверяются по каждому переходу.
 4. Если API-маршрут недоступен или полученный файл не совпадает с SHA-256, выполняется запасная загрузка по `browser_download_url`. Оба пути ограничены ожидаемым размером и проверкой SHA-256.
 5. Только после проверки целостности, package ID, возрастающего version code и сертификата установленного приложения файл становится доступен через приватный `content://` provider и Android installer.
