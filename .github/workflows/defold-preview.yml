@@ -375,16 +375,16 @@ jobs:
               test "$ready" -eq 1
               # Дать сцене отрисовать несколько кадров и проявить анимацию ткани.
               sleep 2
-              window_line=$(xwininfo -root -tree | grep '"Microgen Defold"' | head -n 1)
-              geometry=$(sed -nE 's/.* ([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+).*/\1 \2 \3 \4/p' <<< "$window_line")
+              window_line=$(xwininfo -root -tree | grep "\"Microgen Defold\"" | head -n 1)
+              geometry=$(sed -nE "s/.* ([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+).*/\1 \2 \3 \4/p" <<< "$window_line")
               read -r game_width game_height offset_x offset_y <<< "$geometry"
               test -n "$game_width" && test -n "$game_height"
               scrot "$visual_root"
               convert "$visual_root" -crop "${game_width}x${game_height}+${offset_x}+${offset_y}" +repage "$visual_image"
-              dimensions=$(identify -format '%wx%h' "$visual_image")
+              dimensions=$(identify -format "%wx%h" "$visual_image")
               test "$dimensions" = "${game_width}x${game_height}"
-              deviation=$(identify -format '%[standard-deviation]' "$visual_image")
-              awk -v value="$deviation" 'BEGIN { exit !(value > 0.01) }'
+              deviation=$(identify -format "%[standard-deviation]" "$visual_image")
+              awk -v value="$deviation" "BEGIN { exit !(value > 0.01) }"
               printf "MICROGEN VISUAL IMAGE READY profile=%s size=%s sha=%s\\n" \
                 "$profile" "$dimensions" "$(sha256sum "$visual_image" | cut -d" " -f1)" >> "$visual_log"
               rm -f "$visual_root"
