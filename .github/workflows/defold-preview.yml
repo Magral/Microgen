@@ -267,6 +267,10 @@ jobs:
                 grep -Fq "boss_healing=" "$log"
                 test "$(grep -c "MICROGEN OBJECTIVE RUN" "$log")" -eq 12
                 test "$(grep -c "MICROGEN OBJECTIVE SUMMARY" "$log")" -eq 6
+                test "$(grep -c "MICROGEN OBJECTIVE REPEAT RUN" "$log")" -eq 6
+                test "$(grep -c "MICROGEN OBJECTIVE REPEAT SUMMARY" "$log")" -eq 3
+                grep -Fq "MICROGEN OBJECTIVE REPEAT READY forms=3 seeds_per_form=2 comparisons=6" "$log"
+                grep -Eq "MICROGEN OBJECTIVE RESULT form=predator seed=147 .*biomass=.*losses=.*stage=.*level=.*kills=.*absorbed=.*damage_taken=" "$log"
                 test "$(grep -c "MICROGEN FORM ABILITY COUNTERS form=" "$log")" -eq 3
                 grep -Fq "MICROGEN FORM ABILITY COUNTERS READY" "$log"
                 grep -Fq "MICROGEN COLONY BALANCE READY" "$log"
