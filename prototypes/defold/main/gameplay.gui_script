@@ -30,6 +30,9 @@ local Simulation = require "main.run.simulation"
 local Tissue = require "main.tissue_motion"
 
 local WIDTH, HEIGHT = Interface.width, Interface.height
+-- Компактная панель оставляет больше открытого пространства для боя.
+local VITALS_WIDTH,VITALS_HEIGHT,VITALS_PADDING=680,374,40
+local VITALS_METER=VITALS_WIDTH-VITALS_PADDING
 local UPDATE_NOTES = {
     {version="1.5.15",y=615,title="Сила высших эволюций",
         body="Заверши развитие своей формы, чтобы открыть два уникальных мощных приёма: защиту слева и атаку справа."},
@@ -956,9 +959,10 @@ function App:show_run()
     self.biome_notice_bg,self.biome_notice_text,self.biome_notice_until=nil,nil,nil
     local control_x=right-144
     local color=Interface.color
-    local width=720
+    local width=VITALS_METER
     self.hud_left,self.hud_top=left,top
-    self.vitals=ui:surface(left+380,top-200,760,400,"panel")
+    self.vitals=ui:surface(left+VITALS_WIDTH/2,top-VITALS_HEIGHT/2,VITALS_WIDTH,VITALS_HEIGHT,"panel")
+    gui.set_color(self.vitals,vmath.vector4(1,1,1,.84))
     self.stage=ui:text(left+23,top-32,"",.80,ui.colors.pale,width)
     self.level=ui:text(left+23,top-76,"",.82,ui.colors.pale,width)
     self.health=ui:meter(left+23,top-105,width,12,color("78d9bd"))
@@ -1023,8 +1027,8 @@ function App:draw_hud()
     local sim=self.sim
     local health=math.min(1,math.max(0,sim.hp/math.max(1,sim.max_hp)))
     local xp=math.min(1,math.max(0,sim.xp/sim:xp_needed()))
-    gui.set_size(self.health,vmath.vector3(math.max(.01,720*health),12,0))
-    gui.set_size(self.xp,vmath.vector3(math.max(.01,720*xp),10,0))
+    gui.set_size(self.health,vmath.vector3(math.max(.01,VITALS_METER*health),12,0))
+    gui.set_size(self.xp,vmath.vector3(math.max(.01,VITALS_METER*xp),10,0))
     gui.set_text(self.stage,("Ступень %d · %s"):format(sim.stage_index,sim:stage_name()))
     gui.set_text(self.level,("Здоровье  %.0f / %.0f"):format(sim.hp,sim.max_hp))
     gui.set_text(self.area,("Уровень %d · ДНК %.0f%%"):format(sim.level,xp*100))
@@ -1047,18 +1051,18 @@ function App:draw_hud()
         local left,top=self.hud_left,self.hud_top
         gui.set_position(self.area,vmath.vector3(left+23,top-192+lift,0))
         gui.set_position(self.xp,vmath.vector3(left+23,top-220+lift,0))
-        gui.set_position(self.xp_base,vmath.vector3(left+383,top-220+lift,0))
+        gui.set_position(self.xp_base,vmath.vector3(left+23+VITALS_METER/2,top-220+lift,0))
         gui.set_position(self.biomass,vmath.vector3(left+23,top-250+lift,0))
         gui.set_position(self.goal,vmath.vector3(left+23,top-279+lift,0))
         gui.set_position(self.last_damage,vmath.vector3(left+23,top-326+lift,0))
-        gui.set_position(self.vitals,vmath.vector3(left+380,top-200+lift/2,0))
-        gui.set_size(self.vitals,vmath.vector3(760,400-lift,0))
+        gui.set_position(self.vitals,vmath.vector3(left+VITALS_WIDTH/2,top-VITALS_HEIGHT/2+lift/2,0))
+        gui.set_size(self.vitals,vmath.vector3(VITALS_WIDTH,VITALS_HEIGHT-lift,0))
     end
     if barrier then
         local cooldown=sim.cooldowns.barrier or 0
         gui.set_text(self.shield_metric,cooldown<=0 and ("Щит готов · до %.0f урона"):format(sim:barrier_capacity())
             or ("Щит · восстановление %.1f с"):format(cooldown))
-        gui.set_size(self.shield,vmath.vector3(math.max(.01,720*(1-math.min(1,cooldown/8))),10,0))
+        gui.set_size(self.shield,vmath.vector3(math.max(.01,VITALS_METER*(1-math.min(1,cooldown/8))),10,0))
     end
     if self.defense_button then
         local defense=sim:form_defense()
@@ -2571,12 +2575,15 @@ function init(self)
         local vitals_position,vitals_size=gui.get_position(app.vitals),gui.get_size(app.vitals)
         assert(math.abs(vitals_position.x-vitals_size.x/2)<0.01,
             "Gameplay vitals panel must touch the left scene edge")
+        assert(vitals_size.x==VITALS_WIDTH and vitals_size.y==VITALS_HEIGHT
+            and vitals_size.x*vitals_size.y<760*400*.85,
+            "Compact vitals panel must reduce the obscured playfield by at least 15 percent")
         sim.cooldowns.barrier=4
         app:draw_hud()
-        assert(gui.get_size(app.shield).x==360 and gui.get_text(app.shield_metric):find("4.0",1,true))
+        assert(math.abs(gui.get_size(app.shield).x-VITALS_METER/2)<.01 and gui.get_text(app.shield_metric):find("4.0",1,true))
         sim.build.organs.barrier=nil
         app:draw_hud()
-        assert(not app.hud_has_barrier and gui.get_size(app.vitals).y==340)
+        assert(not app.hud_has_barrier and gui.get_size(app.vitals).y==VITALS_HEIGHT-60)
         sim.build.organs.barrier,sim.cooldowns.barrier=prior_barrier,prior_cooldown
         app:draw_hud()
         local previous_sound_biome,previous_elapsed=sim.sound_biome,sim.elapsed
