@@ -35,11 +35,11 @@
 
 ## Стабильный релиз
 
-Последний стабильный релиз — **1.5.15**, Android version code **165**.
+Последний стабильный релиз — **1.5.16**, Android version code **166**.
 
-- [Страница релиза 1.5.15](https://github.com/Magral/Microgen/releases/tag/defold-1.5.15)
-- [Скачать APK 1.5.15](https://github.com/Magral/Microgen/releases/download/defold-1.5.15/Microgen-Defold-1.5.15.apk)
-- SHA-256: 0d950960aabf7a9094949190f9f51fbbbf2a8f99e40346d52dbe6e7e158673ab
+- [Страница релиза 1.5.16](https://github.com/Magral/Microgen/releases/tag/defold-1.5.16)
+- [Скачать APK 1.5.16](https://github.com/Magral/Microgen/releases/download/defold-1.5.16/Microgen-Defold-1.5.16.apk)
+- SHA-256: edf62555f30e7442a9bbac43310ba2d6e0cecaab66e0f0635345adffb0def9be
 
 Идентификатор приложения и подпись сохраняются при обновлении. Для встроенной загрузки нужно подключение к интернету; Android может запросить системное разрешение на установку обновлений.
 
@@ -49,7 +49,7 @@
 2. Откройте файл prototypes/defold/game.project.
 3. Выберите Android ARM64 и соберите APK средствами Defold. Для воспроизводимой проверки используйте существующие GitHub Actions: они запускают Bob 1.14.1, проверяют подпись и идентификатор пакета, а также собирают Linux-вариант для автоматической дымовой проверки.
 
-Настройки пакета, минимального API, версии и частоты обновления находятся в prototypes/defold/game.project. Для следующего стабильного выпуска Android version code должен быть выше 165; стартовая цель 1.5.16 — 166.
+Настройки пакета, минимального API, версии и частоты обновления находятся в prototypes/defold/game.project. Для следующего стабильного выпуска Android version code должен быть выше 166.
 
 ## Общая библиотека визуальных компонентов
 
