@@ -217,9 +217,13 @@ function M.synergy_lines(build, id)
         local first, second = synergy.needs[1], synergy.needs[2]
         if id == first or id == second then
             local rank_a, rank_b = build:rank(first), build:rank(second)
-            lines[#lines + 1] = format("%s%s: %s %d/1 + %s %d/1. %s",
+            local function requirement(item, rank)
+                return rank > 0 and format("✓ %s · ранг %d", Catalog.item(item).name, rank)
+                    or ("Нужен ранг 1 · " .. Catalog.item(item).name)
+            end
+            lines[#lines + 1] = format("%s%s · %s + %s. Эффект: %s",
                 rank_a > 0 and rank_b > 0 and "✓ " or "◇ ", synergy.name,
-                Catalog.item(first).name, rank_a, Catalog.item(second).name, rank_b, synergy.desc)
+                requirement(first, rank_a), requirement(second, rank_b), synergy.desc)
         end
     end
     for _, organ in ipairs(Catalog.EVOLUTION_IDS) do
@@ -245,9 +249,15 @@ function M.synergy_summary(build, id)
         local synergy = Catalog.SYNERGIES[synergy_id]
         local first, second = synergy.needs[1], synergy.needs[2]
         if id == first or id == second then
-            local mark = build:rank(first) > 0 and build:rank(second) > 0 and "✓ " or "◇ "
-            lines[#lines + 1] = mark .. synergy.name .. " · " ..
-                Catalog.item(first).name .. " + " .. Catalog.item(second).name
+            local rank_a, rank_b = build:rank(first), build:rank(second)
+            local active = rank_a > 0 and rank_b > 0
+            local missing = rank_a == 0 and rank_b == 0 and
+                (Catalog.item(first).name .. " + " .. Catalog.item(second).name) or
+                rank_a == 0 and Catalog.item(first).name or
+                rank_b == 0 and Catalog.item(second).name or ""
+            local status = active and "✓ Активна" or ("◇ Нужно: ранг 1 · " .. missing)
+            lines[#lines + 1] = status .. " · " .. synergy.name .. " · " ..
+                Catalog.item(first).name .. " + " .. Catalog.item(second).name .. "\n" .. synergy.desc
         end
     end
     return #lines > 0 and table.concat(lines, "\n") or "Нет связей с другими органами."
