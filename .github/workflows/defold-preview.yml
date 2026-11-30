@@ -178,10 +178,10 @@ jobs:
         timeout-minutes: 22
         working-directory: prototypes/defold
         run: |
-          if ! command -v xvfb-run >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
+          if ! command -v xvfb-run >/dev/null || ! command -v import >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
             apt_options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=12
               -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
-            if ! sudo apt-get "${apt_options[@]}" install -y --no-install-recommends xvfb xauth libglu1-mesa libopenal1; then
+            if ! sudo apt-get "${apt_options[@]}" install -y --no-install-recommends xvfb xauth imagemagick libglu1-mesa libopenal1; then
               sudo apt-get "${apt_options[@]}" update
               sudo apt-get "${apt_options[@]}" install -y --no-install-recommends xvfb xauth imagemagick libglu1-mesa libopenal1
             fi
@@ -205,7 +205,8 @@ jobs:
               mkdir -p "$profile_home"
               HOME="$profile_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
                 --config=display.window_width="$width" --config=display.window_height="$height" \
-                --config=microgen.smoke_run=1 --config=microgen.smoke_cards=1 "${balance_args[@]}" > "$log" 2>&1 &
+                --config=microgen.smoke_run=1 --config=microgen.smoke_cards=1 \
+                --config=microgen.smoke_capture=1 "${balance_args[@]}" > "$log" 2>&1 &
               pid=$!
               dump_on_failure() {
                 status=$?
@@ -322,6 +323,19 @@ jobs:
               fi
               if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
               kill -0 "$pid"
+              # Preserve real Defold render frames with the native smoke logs
+              # so visual reviews cover every supported aspect-ratio profile.
+              for attempt in {1..40}; do
+                if grep -Fq "MICROGEN VISUAL CAPTURE SCENE READY" "$log" && \
+                  grep -Fq "MICROGEN PREVIEW SAMPLE" "$log"; then break; fi
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+                kill -0 "$pid"
+                sleep 0.25
+              done
+              grep -Fq "MICROGEN VISUAL CAPTURE SCENE READY" "$log"
+              grep -Fq "MICROGEN PREVIEW SAMPLE" "$log"
+              import -window root "$2/defold-$profile.png"
+              identify "$2/defold-$profile.png" | grep -F '2800x1200' >/dev/null
               kill -KILL "$pid" 2>/dev/null || true
               wait "$pid" 2>/dev/null || true
               trap - EXIT

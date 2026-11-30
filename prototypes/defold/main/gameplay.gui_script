@@ -1888,7 +1888,7 @@ function init(self)
         if event==window.WINDOW_EVENT_FOCUS_LOST then
             app.focused=false
             app:clear_pointer()
-            if app.sim and app.screen=="run" then app:pause() end
+            if not smoke and app.sim and app.screen=="run" then app:pause() end
         end
     end)
     if smoke then
@@ -2627,6 +2627,11 @@ function init(self)
         app.scene.reaction,app.scene.impact_x,app.scene.impact_y,app.scene.impact_strength=0,0,0,0
         app.scene.last_hp=sim.hp
         app.scene:render(sim)
+    end
+    if smoke and sys.get_config_string("microgen.smoke_capture","0")=="1" then
+        app:show_home()
+        assert(app.screen=="home","Visual capture must use the organism home screen")
+        print("MICROGEN VISUAL CAPTURE SCENE READY")
     end
 end
 
