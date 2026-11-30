@@ -883,6 +883,7 @@ local function run(seed, scenario, horizon_seconds)
         if not Util.index(unlocked,id) then unlocked[#unlocked+1]=id end
     end
     local sim = Simulation.new(seed, unlocked, nil, branch, {form = branch, branch = branch, seed = seed, imprint = signature})
+    local initial_world_seed=sim.world.seed_value
     assert(sim.build:rank(starter) == 1, "Balance run must start with its form's organ")
     assert(sim.build:rank(signature) > 0, "Balance run must equip its form signature organ")
     for id,rank in pairs(scenario.seed_organs or {}) do sim.build.organs[id]=rank end
@@ -1226,7 +1227,7 @@ local function run(seed, scenario, horizon_seconds)
         boss_spawned=boss_spawned,boss_hp_remaining=boss_hp_remaining,
         stop_reason=stop_reason,no_goal_ticks=route_diagnostics.no_goal_ticks,
         route_fallbacks=route_diagnostics.route_fallbacks,
-        seed=seed,world_seed=sim.world.seed_value,outcome=sim.outcome=="" and "alive" or sim.outcome,
+        seed=seed,world_seed=initial_world_seed,outcome=sim.outcome=="" and "alive" or sim.outcome,
         death_source=death_source,death_damage=death_damage,first_hit=first_hit or "none",
         damage_sources=source_summary,toxin_sources=toxin_source_summary,
         active_synergies=active_synergy_text,evolved=sim.build:evolved(signature),
