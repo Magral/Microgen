@@ -417,9 +417,7 @@ function Scene:draw_body(sim, actor, is_player, serial)
         gui.set_rotation(bar.node,vmath.vector3())
     end
     if not is_player and not actor.captured then
-        if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,phase)
-        else Effects.draw_enemy_marker(self,sim,actor,phase) end
-        if actor.kind=="spitter" then Effects.draw_spitter(self,sim,actor,phase) end
+        Effects.draw_enemy_marker(self,sim,actor,phase)
         if infected then Effects.draw_infection(self,actor,phase) end
         if (actor.enzyme_time or 0)>0 then Effects.draw_infection(self,actor,phase,true) end
     end
@@ -593,6 +591,13 @@ function Scene:render(sim, breakup_time)
     for _,fx in ipairs(sim.effects) do Effects.draw(self,sim,fx) end
     Effects.draw_player(self,sim,sim.elapsed)
     Effects.draw_damage_sources(self,sim,sim.elapsed)
+    -- Draw telegraphs after bodies so rays stay visible when an attacker is off-screen.
+    for _,actor in ipairs(sim.enemies) do
+        if not actor.captured then
+            if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,time)
+            elseif actor.kind=="spitter" then Effects.draw_spitter(self,actor) end
+        end
+    end
     if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)

@@ -2170,6 +2170,24 @@ function init(self)
         app:delete_family(app.store:family_summaries()[1]);check_window()
         app.sim=sim
         app:show_run()
+        local saved_enemies=sim.enemies
+        local center=vmath.vector3(sim.player.x,sim.player.y,0)
+        local boss=sim:spawn_enemy(vmath.vector3(center.x+800,center.y,0),"boss")
+        boss.boss_angle,boss.boss_windup=math.pi,Combat.BOSS_WINDUP/2
+        local spitter=sim:spawn_enemy(vmath.vector3(center.x+850,center.y+70,0),"spitter")
+        spitter.spit_angle,spitter.spit_windup=math.pi,Combat.SPITTER_ATTACK.windup/2
+        sim.enemies={boss,spitter}
+        local draw_combat,edge_beams=app.scene.draw_combat,0
+        app.scene.draw_combat=function(scene,group,frame,...)
+            if frame=="beam" then edge_beams=edge_beams+1 end
+            return draw_combat(scene,group,frame,...)
+        end
+        app.scene:render(sim)
+        app.scene.draw_combat=draw_combat
+        assert(edge_beams>0,"Off-screen attackers must render their attack telegraphs")
+        sim.enemies=saved_enemies
+        app.scene:render(sim)
+        print("MICROGEN EDGE TELEGRAPHS READY")
         Panels.catalog(app);check_window()
         for _,section in ipairs({"organs","adaptations","temporary","synergies","specializations","evolutions"}) do
             Panels.catalog(app,section,1);check_window()
@@ -2275,16 +2293,22 @@ function init(self)
             draw_combat=function(_,_,frame,position,width,height,color,angle)
                 beam_calls[#beam_calls+1]={frame=frame,position=position,width=width,height=height}
             end}
-        test_spitter.spit_windup=.65
-        Effects.draw_spitter(fake_scene,{player=spitter_probe.player},test_spitter,1)
-        assert(#beam_calls>=1 and beam_calls[1].frame=="beam"
-            and beam_calls[1].width>beam_calls[1].height,
-            "Spitter windup must render a clear directional warning")
-        spitter_probe:_spitter_windup(test_spitter,.65,500)
-        assert(#spitter_probe.shots==1 and spitter_probe.shots[1].velocity.x>154
-            and math.abs(spitter_probe.shots[1].velocity.y)<.001
-            and test_spitter.shot_cd==2,
-            "Spitter shot must follow the telegraphed aim after its windup")
+        Effects.draw_spitter(fake_scene,test_spitter)
+        local fire_ray, start_ring = beam_calls[1], beam_calls[2]
+        spitter_probe.player=vmath.vector3(0,30,0)
+        spitter_probe:_spitter_windup(test_spitter,Combat.SPITTER_ATTACK.windup/2,30)
+        beam_calls={}
+        Effects.draw_spitter(fake_scene,test_spitter)
+        assert(beam_calls[1].position.x==fire_ray.position.x
+            and beam_calls[1].width==fire_ray.width and beam_calls[2].width<start_ring.width,
+            "Spitter aim must stay fixed when the player moves and the countdown ring must contract")
+        spitter_probe:_spitter_windup(test_spitter,Combat.SPITTER_ATTACK.windup/2,30)
+        local shot = spitter_probe.shots[1]
+        local ray_end = fire_ray.position.x + fire_ray.width * 0.85 / 2
+        assert(#spitter_probe.shots==1 and fire_ray.frame=="beam"
+            and math.abs(ray_end-shot.velocity.x * Combat.SHOT_LIFETIME)<.001
+            and math.abs(shot.velocity.y)<.001 and test_spitter.shot_cd==2,
+            "Spitter warning must show the direction and range of the fired projectile")
         local boss_beams,boss_labels=0,{}
         local boss_fx={
             effects={},

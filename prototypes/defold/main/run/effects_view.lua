@@ -1,4 +1,5 @@
 local V = require "main.run.combat_math"
+local Combat = require "main.run.combat"
 local Effects = {}
 
 local min, max, sin = math.min, math.max, math.sin
@@ -277,27 +278,37 @@ end
 
 function Effects.draw_shot(scene, shot)
     local angle = heading(shot.vel.x, shot.vel.y)
-    local color = shot.hostile and "e27e9d" or "e7d1a7"
-    scene:draw_combat(scene.effects, "projectile", offset(shot.pos, angle, -5.1), 17, 7, rgb(color, 0.95), angle)
+    local color = shot.color or (shot.hostile and "e27e9d" or "e7d1a7")
+    local center = offset(shot.pos, angle, -5.1)
+    local width, height = 17, 7
+    if shot.hostile then width, height = 22, 11 end
+    scene:draw_combat(scene.effects, "projectile", center, width, height, rgb(color, 0.95), angle)
 end
 
-function Effects.draw_spitter(scene, sim, enemy, time)
+local function attack_ray(scene, actor, angle, speed, color, charge, width)
+    local range = speed * Combat.SHOT_LIFETIME
+    local root = offset(actor.pos, angle, min(actor.r * 0.85, range))
+    local tip = offset(actor.pos, angle, range)
+    filament(scene, "beam", root, tip, width, color, 0.44 + charge * 0.49)
+end
+
+local function attack_countdown(scene, actor, color, charge)
+    -- Кольцо сходится к телу в момент выстрела, в том числе при отключённом звуке.
+    local radius = actor.r * (1.55 - charge * 0.50)
+    wave(scene, "ring", actor.pos, radius, color, 0.50 + charge * 0.44, 0)
+end
+
+function Effects.draw_spitter(scene, enemy)
     local windup = enemy.spit_windup or 0
     if windup <= 0 then return end
-    local charge = 1 - clamp(windup / 0.65)
+    local attack = Combat.SPITTER_ATTACK
+    local charge = 1 - clamp(windup / attack.windup)
     local angle = enemy.spit_angle or 0
-    local aim = sim.player
-    local dx, dy = aim.x - enemy.pos.x, aim.y - enemy.pos.y
-    local distance = math.sqrt(dx * dx + dy * dy)
-    local length = min(520, distance)
     local root = offset(enemy.pos, angle, enemy.r * 0.8)
-    local tip = offset(enemy.pos, angle, length)
-    local pulse = 0.5 + 0.5 * sin(time * 18)
-    filament(scene, "beam", root, tip, 8 + charge * 5, "d8ef8b", 0.38 + charge * 0.42)
-    wave(scene, "ring", enemy.pos, enemy.r * (0.75 + pulse * 0.12), "d8ef8b",
-        0.26 + charge * 0.30, time * 0.4)
+    attack_ray(scene, enemy, angle, attack.speed, attack.color, charge, 10 + charge * 6)
+    attack_countdown(scene, enemy, attack.color, charge)
     wave(scene, "plume", root, enemy.r * (0.18 + charge * 0.08), "eff7ad",
-        0.30 + charge * 0.35, angle)
+        0.36 + charge * 0.44, angle)
 end
 
 local ENEMY_MARKERS = {
@@ -341,21 +352,19 @@ end
 function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_attack()
-        local charge = 1 - clamp(boss.boss_windup / 1.1)
+        local charge = 1 - clamp(boss.boss_windup / Combat.BOSS_WINDUP)
         for ray = 0, attack.count - 1 do
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
-            local root = offset(boss.pos, angle, boss.r * 0.85)
-            local tip = offset(boss.pos, angle, attack.speed * 2)
-            filament(scene, "beam", root, tip, 22 + 6 * charge, attack.color, 0.62 + charge * 0.32)
+            attack_ray(scene, boss, angle, attack.speed, attack.color, charge, 18 + 8 * charge)
         end
-        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
+        attack_countdown(scene, boss, attack.color, charge)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), attack.name, rgb(attack.color, 1), .83)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 49), attack.hint, rgb("f8efe3", .97), .72)
     end
     if (boss.boss_exposed or 0) > 0 then
         local pulse = 0.5 + 0.5 * sin(time * 12)
         wave(scene, "skin", boss.pos, boss.r * 0.28, "80ffe6", 0.65 + pulse * 0.35, time)
-        wave(scene, "membrane", boss.pos, boss.r * 0.29, "a2ffe1", 0.96, -time)
+        wave(scene, "ring", boss.pos, boss.r * 1.08, "a2ffe1", 0.72 + pulse * 0.26, 0)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), "УЯЗВИМ", rgb("a2ffe1", .98), .82)
     end
 end
