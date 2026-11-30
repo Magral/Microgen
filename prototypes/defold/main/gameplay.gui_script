@@ -1888,7 +1888,7 @@ function init(self)
         if event==window.WINDOW_EVENT_FOCUS_LOST then
             app.focused=false
             app:clear_pointer()
-            if app.sim and app.screen=="run" then app:pause() end
+            if not smoke and app.sim and app.screen=="run" then app:pause() end
         end
     end)
     if smoke then

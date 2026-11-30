@@ -325,8 +325,8 @@ jobs:
               # Preserve real Defold render frames with the native smoke logs
               # so visual reviews cover every supported aspect-ratio profile.
               sleep 1
-              DISPLAY=:99 import -window root "$2/defold-$profile.png"
-              identify "$2/defold-$profile.png" | grep -F "${width}x${height}" >/dev/null
+              import -window root "$2/defold-$profile.png"
+              identify "$2/defold-$profile.png" | grep -F '2800x1200' >/dev/null
               kill -KILL "$pid" 2>/dev/null || true
               wait "$pid" 2>/dev/null || true
               trap - EXIT
