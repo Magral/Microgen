@@ -419,7 +419,7 @@ function Scene:draw_body(sim, actor, is_player, serial)
     if not is_player and not actor.captured then
         if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,phase)
         else Effects.draw_enemy_marker(self,sim,actor,phase) end
-        if actor.kind=="spitter" then Effects.draw_spitter(self,sim,actor,phase) end
+        if actor.kind=="spitter" then Effects.draw_spitter(self,actor) end
         if infected then Effects.draw_infection(self,actor,phase) end
         if (actor.enzyme_time or 0)>0 then Effects.draw_infection(self,actor,phase,true) end
     end
