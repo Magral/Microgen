@@ -753,7 +753,7 @@ function App:equipment(organ,location,page,live,target,return_to,tab)
     if tab=="synergies" then
         local build=live and self.sim.build or require("main.run.build_model").new()
         if not live then StageRewards.apply_equipment(Equipment.from_profile(self.store.profile),build) end
-        ui:text(left+332,582,Inspector.synergy_summary(build,organ.kind),.88,ui.colors.mint,1260)
+        ui:fit_text(left+332,582,Inspector.synergy_summary(build,organ.kind),.82,ui.colors.mint,1260,390)
     elseif tab=="growth" then
         local cost=Equipment.upgrade_cost(organ)
         ui:text(left+332,638,("Следующий ранг · %d органиума + %d органелл"):format(cost,Equipment.upgrade_ingredient(organ)),.88)
@@ -2147,6 +2147,22 @@ function init(self)
         assert(active_bite and active_grasp and inactive_conductive
             and active_enzyme_target and active_acid_bite and active_shared_shell,
             "Smoke setup must cover all new hybrid synergies and active/inactive states")
+        local explanation_probe=Build.new()
+        explanation_probe.organs.division=3
+        local division_summary=Inspector.synergy_summary(explanation_probe,"division")
+        assert(division_summary:find("Нужно: ранг 1",1,true)
+            and division_summary:find(Catalog.SYNERGIES.metabolic_colony.desc,1,true),
+            "Organ synergy tab must explain the missing rank and its effect")
+        assert(not Catalog.SYNERGIES.metabolic_colony.desc:find("регенерац",1,true),
+            "Metabolic colony must not promise healing when it only shows a visual pulse")
+        local division_lines=Inspector.synergy_lines(explanation_probe,"division")
+        assert(division_lines:find("ранг 3",1,true) and not division_lines:find("3/1",1,true),
+            "Synergy requirements must show installed rank without implying a 3/1 progress bar")
+        explanation_probe.adaptations.metabolism=1
+        division_summary=Inspector.synergy_summary(explanation_probe,"division")
+        assert(division_summary:find("✓ Активна",1,true)
+            and division_summary:find(Catalog.SYNERGIES.metabolic_colony.desc,1,true),
+            "Active organ synergies must retain their effect explanation")
         app:build(1,"synergies",true)
         check_window()
         app:synergy_detail(synergy_rows[1],function() app:body(true) end)
