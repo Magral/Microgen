@@ -395,10 +395,7 @@ function App:new_family(slot)
             self:body(false)
         end,true,.88)
     end
-    ui:button(820,183,700,75,"Назад",function() self:show_home() end,false,.83)
-    ui:button(1640,183,700,75,"Цель и формы",function()
-        self:run_guide(function() self:new_family(slot) end)
-    end,false,.83)
+    ui:button(1230,183,1584,75,"Назад",function() self:show_home() end,false,.83)
 end
 
 function App:delete_family(family)
@@ -420,20 +417,17 @@ function App:help()
     local ui=self.modal
     local left=ui:panel("Как выжить в капле","Движение — единственное действие во время боя.",function() self:show_home() end,1275)
     local tips={
-        "Коснись любого свободного места экрана и веди палец: появится джойстик.",
-        "На ПК: WASD или стрелки. M — карта, E — колония, B — развитие, Esc — пауза.",
-        "Зелёные фрагменты ДНК повышают уровень. Биомасса нужна для покупок и переброса мутаций. Органиум дают за боссов, минибоссов и завершение забега.",
+        "Коснись свободного места и веди палец: появится джойстик. На ПК используй WASD или стрелки; M — карта, E — колония, B — развитие, Esc — пауза.",
+        "Зелёные фрагменты ДНК повышают уровень. Биомасса нужна для покупок и переброса мутаций. Органиум дают за боссов, мини-боссов и завершение забега.",
         "Касание захватывает пищу: можно плыть дальше, пока она переваривается. Рецепторы открывают притягивание. Бирюзовые кусочки лечат.",
-        "Рост меняет соотношение сил: бывшие хищники становятся пищей. У босса после залпа открывается ядро.",
-        "Собирай пары органов: щупальца + кислота, шипы + импульс, деление + след, заражение + пасть.",
-        "Посети гнёзда и победи местных минибоссов, чтобы открыть маршрут к боссу ступени.",
-        "Игра сохраняет забег при паузе и уходе в фон. В меню можно продолжить сохранённую жизнь.",
+        "Рост меняет соотношение сил: бывшие хищники становятся пищей. После залпа у босса открывается ядро.",
+        "Игра сохраняет забег при паузе и уходе в фон. Из меню можно продолжить сохранённую жизнь.",
     }
-    for i,tip in ipairs(tips) do ui:text(left+33,820-(i-1)*84,"• "..tip,.83,Interface.color("b8d0cd"),1209) end
-    ui:button(815,135,730,84,"Понятно",function() self:show_home() end,true)
-    ui:button(1645,135,730,84,"Цель и формы",function()
+    for i,tip in ipairs(tips) do ui:text(left+33,790-(i-1)*101,"• "..tip,.83,Interface.color("b8d0cd"),1209) end
+    ui:button(1230,250,1209,74,"Цель и формы",function()
         self:run_guide(function() self:help() end)
-    end,false)
+    end,false,.83)
+    ui:button(1230,155,1209,74,"Понятно",function() self:show_home() end,true,.83)
 end
 
 function App:run_guide(return_to)
@@ -2166,13 +2160,12 @@ function init(self)
         app:updates();check_window()
         local families_before_guide=#app.store.profile.families.items
         app:new_family(2);check_window()
-        assert(press_modal_button("Цель и формы"),"New-family setup must offer optional hints")
+        assert(app.screen=="new_family" and has_modal_text("Выбрать форму"),
+            "A new family must remain available without entering optional guidance")
+        assert(press_modal_button("Назад"),"New-family setup must remain directly skippable")
         check_window()
-        assert(app.screen=="run_guide","New-run guide should open only after the optional action")
-        assert(press_modal_button("Пропустить"),"New-run guide must be skippable")
-        check_window()
-        assert(app.screen=="new_family" and #app.store.profile.families.items==families_before_guide,
-            "Skipping guidance must return to setup without changing family data")
+        assert(app.screen=="home" and #app.store.profile.families.items==families_before_guide,
+            "Leaving new-family setup must not change family data")
         print("MICROGEN OPTIONAL RUN GUIDE READY")
         app:delete_family(app.store:family_summaries()[1]);check_window()
         Panels.catalog(app);check_window()
