@@ -376,7 +376,7 @@ jobs:
               # Дать сцене отрисовать несколько кадров и проявить анимацию ткани.
               sleep 2
               window_line=$(xwininfo -root -tree | grep '"Microgen Defold"' | head -n 1)
-              geometry=$(sed -nE 's/.* ([0-9]+)x([0-9]+)\\+(-?[0-9]+)\\+(-?[0-9]+).*/\\1 \\2 \\3 \\4/p' <<< "$window_line")
+              geometry=$(sed -nE 's/.* ([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+).*/\1 \2 \3 \4/p' <<< "$window_line")
               read -r game_width game_height offset_x offset_y <<< "$geometry"
               test -n "$game_width" && test -n "$game_height"
               scrot "$visual_root"
