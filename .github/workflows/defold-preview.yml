@@ -183,15 +183,15 @@ jobs:
         working-directory: prototypes/defold
         run: |
           if ! command -v xvfb-run >/dev/null || ! command -v scrot >/dev/null \
-              || ! command -v xwininfo >/dev/null || ! command -v convert >/dev/null \
+              || ! command -v xwininfo >/dev/null || ! command -v xdotool >/dev/null || ! command -v convert >/dev/null \
               || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
             apt_options=(-o Acquire::Retries=1 -o Acquire::http::Timeout=12
               -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
             if ! sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
-                xvfb xauth x11-utils scrot imagemagick libglu1-mesa libopenal1; then
+                xvfb xauth x11-utils xdotool scrot imagemagick libglu1-mesa libopenal1; then
               sudo apt-get "${apt_options[@]}" update
               sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
-                xvfb xauth x11-utils scrot imagemagick libglu1-mesa libopenal1
+                xvfb xauth x11-utils xdotool scrot imagemagick libglu1-mesa libopenal1
             fi
           fi
           mkdir -p "$RUNNER_TEMP/defold-smoke"
@@ -208,13 +208,10 @@ jobs:
               esac
               profile_home="$2/home-$profile"
               log="$2/linux-smoke-$profile.log"
-              profile_width=$((width * 2))
-              profile_height=$((height * 2))
-              balance_args=()
+balance_args=()
               if [[ "$profile" == standard ]]; then balance_args+=(--config=microgen.smoke_balance=1); fi
               mkdir -p "$profile_home"
               HOME="$profile_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
-                --config=display.width="$profile_width" --config=display.height="$profile_height" \
                 --config=display.window_width="$width" --config=display.window_height="$height" \
                 --config=microgen.smoke_run=1 --config=microgen.smoke_cards=1 "${balance_args[@]}" > "$log" 2>&1 &
               pid=$!
@@ -355,7 +352,7 @@ jobs:
               expected_width=$((width * 2))
               expected_height=$((height * 2))
               HOME="$visual_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
-                --config=display.width="$expected_width" --config=display.height="$expected_height" \
+                --config=display.width=2460 --config=display.height=1080 \
                 --config=display.window_width="$width" --config=display.window_height="$height" \
                 --config=microgen.visual_capture=1 > "$visual_log" 2>&1 &
               pid=$!
@@ -379,8 +376,12 @@ jobs:
                 sleep 0.2
               done
               test "$ready" -eq 1
-              # Дать сцене отрисовать несколько кадров и проявить анимацию ткани.
+              # Размер логической сцены неизменен: меняем физическое окно, как на устройстве.
+              window_id=$(xdotool search --onlyvisible --name "^Microgen Defold$" | head -n 1)
+              xdotool windowsize --sync "$window_id" "$expected_width" "$expected_height"
               sleep 2
+              kill -0 "$pid"
+              if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
               window_line=$(xwininfo -root -tree | grep "\"Microgen Defold\"" | head -n 1)
               geometry=$(sed -nE "s/.* ([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+).*/\1 \2 \3 \4/p" <<< "$window_line")
               read -r game_width game_height offset_x offset_y <<< "$geometry"
