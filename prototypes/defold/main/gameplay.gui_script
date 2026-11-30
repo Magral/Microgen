@@ -2170,6 +2170,24 @@ function init(self)
         app:delete_family(app.store:family_summaries()[1]);check_window()
         app.sim=sim
         app:show_run()
+        local saved_enemies=sim.enemies
+        local center=vmath.vector3(sim.player.x,sim.player.y,0)
+        local boss=sim:spawn_enemy(vmath.vector3(center.x+800,center.y,0),"boss")
+        boss.boss_angle,boss.boss_windup=math.pi,Combat.BOSS_WINDUP/2
+        local spitter=sim:spawn_enemy(vmath.vector3(center.x+850,center.y+70,0),"spitter")
+        spitter.spit_angle,spitter.spit_windup=math.pi,Combat.SPITTER_ATTACK.windup/2
+        sim.enemies={boss,spitter}
+        local draw_combat,edge_beams=app.scene.draw_combat,0
+        app.scene.draw_combat=function(scene,group,frame,...)
+            if frame=="beam" then edge_beams=edge_beams+1 end
+            return draw_combat(scene,group,frame,...)
+        end
+        app.scene:render(sim)
+        app.scene.draw_combat=draw_combat
+        assert(edge_beams>0,"Off-screen attackers must render their attack telegraphs")
+        sim.enemies=saved_enemies
+        app.scene:render(sim)
+        print("MICROGEN EDGE TELEGRAPHS READY")
         Panels.catalog(app);check_window()
         for _,section in ipairs({"organs","adaptations","temporary","synergies","specializations","evolutions"}) do
             Panels.catalog(app,section,1);check_window()
