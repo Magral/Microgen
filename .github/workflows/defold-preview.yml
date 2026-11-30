@@ -45,14 +45,18 @@ jobs:
           printf '%s  %s\n' "$BOB_SHA256" "$RUNNER_TEMP/bob.jar" | sha256sum --check
           java -jar "$RUNNER_TEMP/bob.jar" --version
 
-      - name: Test Android update retry and verified file contents
+      - name: Test Android updater API route, fallback and verified contents
         run: |
           android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar -type f | sort -V | tail -n 1)
           test -s "$android_jar"
           classes="$RUNNER_TEMP/defold-updater-test"
           javac -cp "$android_jar" -d "$classes" \
-            prototypes/defold/updater/src/Updater.java prototypes/defold/tools/UpdaterDownloadTest.java
+            prototypes/defold/updater/src/Updater.java \
+            prototypes/defold/tools/UpdaterDownloadTest.java \
+            prototypes/defold/tools/UpdaterLiveDownloadTest.java
           java -cp "$classes:$android_jar" org.magral.microgen.update.UpdaterDownloadTest
+          # Exercise the published 1.5.16 asset through the real GitHub API and CDN.
+          java -cp "$classes:$android_jar" org.magral.microgen.update.UpdaterLiveDownloadTest
 
       - name: Build signed Android ARM64 preview
         working-directory: prototypes/defold

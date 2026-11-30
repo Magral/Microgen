@@ -2343,6 +2343,7 @@ function init(self)
             local tag="defold-"..version
             local asset="Microgen-Defold-"..version..".apk"
             return {tag_name=tag,draft=false,prerelease=prerelease,assets={{
+                id=516,
                 name=asset,
                 browser_download_url="https://github.com/Magral/Microgen/releases/download/"..tag.."/"..asset,
                 digest="sha256:"..string.rep("a",64),size=4096,
@@ -2353,7 +2354,7 @@ function init(self)
             update_fixture("1.5.16",false),
             update_fixture("1.5.17",true),
         },"1.5.15")
-        assert(update and update.label=="1.5.16" and update.size==4096
+        assert(update and update.label=="1.5.16" and update.asset_id==516 and update.size==4096
             and update.sha==string.rep("a",64)
             and update.url=="https://github.com/Magral/Microgen/releases/download/defold-1.5.16/Microgen-Defold-1.5.16.apk",
             "Auto-update must select the verified stable APK newer than 1.5.15")
@@ -2386,9 +2387,9 @@ function init(self)
             "Malformed asset entries must not block valid assets")
         local installs,downloads,status=0,0,1
         local native={
-            download=function(url,sha,size)
+            download=function(asset_id,url,sha,size)
                 downloads=downloads+1
-                assert(url==update.url and sha==update.sha and size==update.size)
+                assert(asset_id==update.asset_id and url==update.url and sha==update.sha and size==update.size)
                 return true
             end,
             status=function() return status end,
