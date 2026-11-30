@@ -901,6 +901,16 @@ local function run(seed, scenario, horizon_seconds)
     sim.build._synergy_signature=nil
     if scenario.evolve then assert(sim.build:evolve(signature),"Advanced evolution fixture must meet its requirements") end
     if scenario.block_evolution then sim.build.evolution_candidates=function() return {} end end
+    local start_synergies=sim.build:active_synergies()
+    local start_colony_inputs={
+        division=sim.build:stored_rank("division"),
+        synaptic=sim.build:stored_rank("synaptic_node"),
+        barrier=sim.build:stored_rank("barrier"),
+        armor=sim.build.adaptations.armor or 0,
+        regen=sim.build.adaptations.regen or 0,
+        synergies=table.concat(start_synergies,","),
+        evolved=sim.build:evolved(signature),
+    }
     for _,id in ipairs(scenario.expected_synergies or {}) do
         assert(Util.index(sim.build:active_synergies(),id),"Hybrid fixture must activate "..id)
     end
@@ -1136,6 +1146,15 @@ local function run(seed, scenario, horizon_seconds)
         source_labels[index] = string.format("%s/%s=%.1f(%d)", entry.kind, entry.name, entry.damage, entry.hits)
     end
     local source_summary = #source_labels > 0 and table.concat(source_labels, ";") or "none"
+    local fatal_hit=sim.outcome=="death" and sim.last_damage or nil
+    local death_source=fatal_hit and string.format("%s/%s",fatal_hit.kind or "unknown",
+        fatal_hit.name or "Неизвестный источник") or "none"
+    local death_damage=fatal_hit and fatal_hit.amount or 0
+    if sim.outcome=="death" then
+        assert(fatal_hit and death_source~="none","A death result must identify its final damaging source")
+    end
+    local active_synergies=sim.build:active_synergies()
+    local active_synergy_text=#active_synergies>0 and table.concat(active_synergies,",") or "none"
     local toxin_labels = {}
     for _, entry in pairs(toxin_sources) do toxin_labels[#toxin_labels + 1] = entry end
     table.sort(toxin_labels, function(a, b)
@@ -1206,7 +1225,16 @@ local function run(seed, scenario, horizon_seconds)
         nests_seen=nests_seen,minibosses=minibosses,minibosses_spawned=minibosses_spawned,
         boss_spawned=boss_spawned,boss_hp_remaining=boss_hp_remaining,
         stop_reason=stop_reason,no_goal_ticks=route_diagnostics.no_goal_ticks,
-        route_fallbacks=route_diagnostics.route_fallbacks}
+        route_fallbacks=route_diagnostics.route_fallbacks,
+        seed=seed,world_seed=sim.world.seed_value,outcome=sim.outcome=="" and "alive" or sim.outcome,
+        death_source=death_source,death_damage=death_damage,first_hit=first_hit or "none",
+        damage_sources=source_summary,toxin_sources=toxin_source_summary,
+        active_synergies=active_synergy_text,evolved=sim.build:evolved(signature),
+        max_hp=sim.max_hp,clone_count=branch=="colony" and #sim:clone_positions() or 0,
+        start_division=start_colony_inputs.division,start_synaptic=start_colony_inputs.synaptic,
+        start_barrier=start_colony_inputs.barrier,start_armor=start_colony_inputs.armor,
+        start_regen=start_colony_inputs.regen,start_synergies=start_colony_inputs.synergies,
+        start_evolved=start_colony_inputs.evolved}
 end
 
 local function run_batch(marker,scenario,seeds)
@@ -1253,6 +1281,17 @@ local function run_batch(marker,scenario,seeds)
         boss_damage/#seeds,boss_healing/#seeds,regen_bosses,boss_contact_damage/#seeds,miniboss_contact_damage/#seeds,blocked/#seeds,healed/#seeds,
         survivors,attack_uses,defense_uses,acid_triggers/#seeds,enzyme_triggers/#seeds,shell_triggers/#seeds))
     return results
+end
+
+local function print_colony_death_diagnostic(seed,condition,result)
+    print(string.format("MICROGEN COLONY DEATH DIAGNOSTIC seed=%d condition=%s evolution=%d outcome=%s stop_reason=%s death_source=%s death_damage=%.1f first_hit=%s damage_sources=%s toxin_sources=%s damage_taken=%.1f contact_damage=%.1f blocked=%.1f healed=%.1f hp=%.1f max_hp=%.1f seconds=%.1f stage=%d level=%d kills=%d absorbed=%d biomass=%.1f clones=%d clone_damage=%.1f clone_hits=%d swarm_damage=%.1f swarm_hits=%d attack_uses=%d defense_uses=%d synergies=%s start_division=%d start_synaptic=%d start_barrier=%d start_armor=%d start_regen=%d",
+        seed,condition,result.start_evolved and 1 or 0,result.outcome,result.stop_reason,
+        result.death_source,result.death_damage,result.first_hit,result.damage_sources,result.toxin_sources,
+        result.damage_taken,result.contact_damage,result.blocked,result.healed,result.hp,result.max_hp,
+        result.seconds,result.stage,result.level,result.kills,result.absorbed,result.biomass,
+        result.clone_count,result.clone_damage,result.clone_hits,result.clone_swarm_damage,
+        result.clone_swarm_hits,result.attack_uses,result.defense_uses,result.start_synergies,
+        result.start_division,result.start_synaptic,result.start_barrier,result.start_armor,result.start_regen))
 end
 
 local function print_pair_comparison(label,with_effect,without_effect,seeds)
@@ -2402,6 +2441,17 @@ function M.run()
             results=run_batch("MICROGEN OBJECTIVE RUN",objective,SPECIALIZATION_SEEDS),
         }
     end
+    local natural_colony=assert(natural_progression_runs.colony,"Missing natural colony progression results")
+    for _,seed in ipairs(SPECIALIZATION_SEEDS) do
+        print_colony_death_diagnostic(seed,"natural",assert(natural_colony.results[seed]))
+    end
+    local reproducible_colony_death=assert(natural_colony.results[347],"Missing colony death seed 347")
+    assert(reproducible_colony_death.losses==1 and reproducible_colony_death.death_source~="none",
+        "Natural colony seed 347 must reproduce its death and identify the final damage source")
+    local reproducible_colony_timeout=assert(natural_colony.results[147],"Missing colony timeout seed 147")
+    assert(reproducible_colony_timeout.stop_reason=="timeout_at_boss"
+        and reproducible_colony_timeout.boss_hp_remaining>0,
+        "Natural colony seed 147 must reproduce its stalled boss encounter")
     local deterministic_fields={"alive","losses","seconds","hp","level","kills","absorbed","stage","biomass",
         "dna_pickups","dna_xp","early_dna","heal_pickups","pickup_heal_hp","damage_dealt","damage_taken",
         "nests_seen","minibosses","minibosses_spawned","boss_spawned","boss_hp_remaining","boss_damage",
@@ -2435,7 +2485,44 @@ function M.run()
         objective.progression=true
         objective.evolve=true
         objective.name="прохождение высшей формой"
-        run_batch("MICROGEN OBJECTIVE RUN",objective,SPECIALIZATION_SEEDS)
+        if scenario.form=="colony" then
+            objective.colony_evolution_diagnostic=true
+            objective.name="колония с высшей эволюцией"
+            local control=Util.copy(objective)
+            control.evolve=false
+            control.name="колония без высшей эволюции"
+            local without_evolution=run_batch(
+                "MICROGEN COLONY EVOLUTION CONTROL RUN",control,SPECIALIZATION_SEEDS)
+            local with_evolution=run_batch(
+                "MICROGEN COLONY EVOLUTION RUN",objective,SPECIALIZATION_SEEDS)
+            local pairs=0
+            for _,seed in ipairs(SPECIALIZATION_SEEDS) do
+                local base=assert(without_evolution[seed])
+                local evolved=assert(with_evolution[seed])
+                assert(base.seed==seed and evolved.seed==seed and base.world_seed==evolved.world_seed,
+                    "Colony evolution comparison must use the same seed and map")
+                for _,field in ipairs({"start_division","start_synaptic","start_barrier",
+                    "start_armor","start_regen","start_synergies"}) do
+                    assert(base[field]==evolved[field],string.format(
+                        "Colony evolution comparison must preserve its initial build: seed=%d field=%s",
+                        seed,field))
+                end
+                assert(not base.start_evolved and evolved.start_evolved,
+                    "Colony evolution comparison must change only the evolution flag")
+                print_colony_death_diagnostic(seed,"without_evolution",base)
+                print_colony_death_diagnostic(seed,"with_evolution",evolved)
+                print(string.format("MICROGEN COLONY EVOLUTION DELTA seed=%d same_start=1 outcome_without=%s outcome_with=%s delta_damage_taken=%.1f delta_blocked=%.1f delta_healed=%.1f delta_level=%d delta_absorbed=%d delta_damage_dealt=%.1f delta_clone_damage=%.1f",
+                    seed,base.outcome,evolved.outcome,evolved.damage_taken-base.damage_taken,
+                    evolved.blocked-base.blocked,evolved.healed-base.healed,evolved.level-base.level,
+                    evolved.absorbed-base.absorbed,evolved.damage_dealt-base.damage_dealt,
+                    evolved.clone_damage-base.clone_damage))
+                pairs=pairs+1
+            end
+            assert(pairs==#SPECIALIZATION_SEEDS,"Colony evolution comparison must include both fixed seeds")
+            print("MICROGEN COLONY EVOLUTION PAIR READY seeds=2 pairs="..pairs.." same_initial_build=1")
+        else
+            run_batch("MICROGEN OBJECTIVE RUN",objective,SPECIALIZATION_SEEDS)
+        end
     end
     for _,form in ipairs({"predator","toxic","colony"}) do
         local counters=assert(form_ability_counters[form],"Missing six-ability counter row: "..form)
