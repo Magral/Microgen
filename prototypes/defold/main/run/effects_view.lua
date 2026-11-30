@@ -328,7 +328,15 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
     end
     -- Обычная метка охотника больше не использует абстрактный оранжевый значок.
     if kind == "hunter" and actor.r > sim:body_radius() * 1.08 then
+        local pulse = 0.5 + 0.5 * sin(time * 2.4)
+        wave(scene, "corona", actor.pos, actor.r * 1.48, "ff8398", .34 + pulse * .14, time * .10)
         wave(scene, "ring", actor.pos, actor.r * 1.23, "ff8398", .78, 0)
+        for index = 0, 3 do
+            local angle = index * tau / 4 + time * .08
+            local root = offset(actor.pos, angle, actor.r * 1.04)
+            local tip = offset(actor.pos, angle, actor.r * 1.28)
+            filament(scene, "thorn", root, tip, max(10, actor.r * .13), "ffb5c2", .58)
+        end
         return
     end
     local marker = ENEMY_MARKERS[kind]
@@ -342,18 +350,22 @@ function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_attack()
         local charge = 1 - clamp(boss.boss_windup / 1.1)
+        local pulse = 0.5 + 0.5 * sin(time * 8)
+        wave(scene, "corona", boss.pos, boss.r * 1.43, attack.color, .25 + pulse * .17, time * .045)
+        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
+        wave(scene, "membrane", boss.pos, boss.r * (.24 + .035 * pulse), attack.color, .18 + .16 * charge, -time * .12)
         for ray = 0, attack.count - 1 do
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)
             local tip = offset(boss.pos, angle, attack.speed * 2)
             filament(scene, "beam", root, tip, 22 + 6 * charge, attack.color, 0.62 + charge * 0.32)
         end
-        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), attack.name, rgb(attack.color, 1), .83)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 49), attack.hint, rgb("f8efe3", .97), .72)
     end
     if (boss.boss_exposed or 0) > 0 then
         local pulse = 0.5 + 0.5 * sin(time * 12)
+        wave(scene, "corona", boss.pos, boss.r * .48, "80ffe6", .44 + pulse * .18, time * .18)
         wave(scene, "skin", boss.pos, boss.r * 0.28, "80ffe6", 0.65 + pulse * 0.35, time)
         wave(scene, "membrane", boss.pos, boss.r * 0.29, "a2ffe1", 0.96, -time)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), "УЯЗВИМ", rgb("a2ffe1", .98), .82)

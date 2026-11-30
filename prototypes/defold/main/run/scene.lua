@@ -13,10 +13,29 @@ local WIDTH, HEIGHT = Fixture.size[1], Fixture.size[2]
 local CX, CY = WIDTH / 2, HEIGHT * .49
 local PINK = vmath.vector4(1,.46,.52,1)
 local WHITE = vmath.vector4(1,1,1,1)
-local NEST_BASE = vmath.vector4(.43,.25,.63,1)
-local NEST_RIM = vmath.vector4(.84,.62,1,.93)
-local NEST_BUD = vmath.vector4(.91,.66,.95,1)
-local NEST_CORE = vmath.vector4(1,.75,.54,1)
+local NEST_PALETTES = {
+    {
+        base=vmath.vector4(.30,.22,.52,.96), rim=vmath.vector4(.78,.61,1,.94),
+        bud=vmath.vector4(.78,.66,.98,.98), core=vmath.vector4(1,.79,.60,1),
+        vessel=vmath.vector4(.82,.70,1,.52), halo=vmath.vector4(.62,.42,1,.24),
+        used=vmath.vector4(.22,.18,.34,.58), used_rim=vmath.vector4(.58,.47,.72,.42),
+        label="ГЕНОМ",
+    },
+    {
+        base=vmath.vector4(.17,.37,.31,.97), rim=vmath.vector4(.53,.88,.62,.96),
+        bud=vmath.vector4(.61,.91,.64,.98), core=vmath.vector4(.94,1,.67,1),
+        vessel=vmath.vector4(.58,.96,.69,.56), halo=vmath.vector4(.38,.94,.52,.24),
+        used=vmath.vector4(.14,.27,.24,.58), used_rim=vmath.vector4(.40,.65,.49,.42),
+        label="ПИТАНИЕ",
+    },
+    {
+        base=vmath.vector4(.38,.19,.30,.98), rim=vmath.vector4(.94,.48,.57,.98),
+        bud=vmath.vector4(.93,.52,.61,.98), core=vmath.vector4(1,.65,.38,1),
+        vessel=vmath.vector4(.98,.48,.59,.58), halo=vmath.vector4(.96,.27,.39,.28),
+        used=vmath.vector4(.29,.15,.24,.58), used_rim=vmath.vector4(.68,.35,.43,.42),
+        label="ПАРАЗИТ",
+    },
+}
 local BIOME_TINT = {vmath.vector4(.72,.88,1,1), vmath.vector4(1,.89,.60,1)}
 local WORLD_GRAIN = 2147483647
 local TAU = 2*math.pi
@@ -25,7 +44,7 @@ local FRAMES = {
     prey = {"actor_00", "actor_03", "actor_10"},
     hunter = {"actor_01", "actor_07", "actor_14"},
     spitter = {"actor_02", "actor_06", "actor_12"},
-    miniboss = {"actor_18"},
+    miniboss = {"actor_15"},
     boss = {"actor_18"},
 }
 
@@ -230,21 +249,34 @@ function Scene:render_ground(sim)
     local time=self.visual_time
     for _,nest in ipairs(world.nests) do
         local x,y=self:project(nest.pos)
-        if visibly_inside(x,y,108*scale) then
+        if visibly_inside(x,y,132*scale) then
+            local kind=math.max(0,math.min(2,nest.kind or 0))
+            local palette=NEST_PALETTES[kind+1]
             if nest.used then
-                self:draw_combat(self.landmarks,"membrane",nest.pos,156,148,vmath.vector4(.48,.37,.57,.43),0)
+                self:draw_combat(self.landmarks,"skin",nest.pos,142,132,palette.used,0)
+                self:draw_combat(self.landmarks,"membrane",nest.pos,152,142,palette.used_rim,0)
             else
-                self:draw_combat(self.landmarks,"skin",nest.pos,184,172,NEST_BASE,0)
-                self:draw_combat(self.landmarks,"membrane",nest.pos,178,166,NEST_RIM,0)
+                local pulse=1+.065*math.sin(time*2.1+nest.pos.x*.01)
+                self:draw_combat(self.landmarks,"corona",nest.pos,218*pulse,206*pulse,palette.halo,time*.035)
+                self:draw_combat(self.landmarks,"skin",nest.pos,190,178,palette.base,0)
+                self:draw_combat(self.landmarks,"vessel",nest.pos,136,128,palette.vessel,time*.045)
+                self:draw_combat(self.landmarks,"membrane",nest.pos,184,172,palette.rim,0)
                 for index=0,5 do
-                    local angle=index*TAU/6
-                    local separation=34+4*math.sin(index*2.4)
+                    local angle=index*TAU/6+math.sin(time*.25+index)*.025
+                    local separation=39+4*math.sin(index*2.4+time*.35)
                     local bud={x=nest.pos.x+math.cos(angle)*separation,y=nest.pos.y+math.sin(angle)*separation}
-                    self:draw_combat(self.landmarks,"skin",bud,55,39,NEST_BUD,angle)
+                    self:draw_combat(self.landmarks,"skin",bud,50,38,palette.bud,angle)
+                    self:draw_combat(self.landmarks,"membrane",bud,45,34,palette.rim,angle)
                 end
-                local pulse=1+.08*math.sin(time*2.1+nest.pos.x*.01)
-                self:draw_combat(self.landmarks,"reward",nest.pos,64*pulse,64*pulse,NEST_CORE,0)
-                self:draw_number({x=nest.pos.x,y=nest.pos.y-67},"ГНЕЗДО",NEST_RIM,.68)
+                if kind==2 then
+                    for index=0,4 do
+                        local angle=index*TAU/5+time*.018
+                        local tip={x=nest.pos.x+math.cos(angle)*86,y=nest.pos.y+math.sin(angle)*86}
+                        self:draw_combat(self.landmarks,"thorn",tip,42,30,palette.core,angle)
+                    end
+                end
+                self:draw_combat(self.landmarks,"reward",nest.pos,68*pulse,68*pulse,palette.core,time*.10)
+                self:draw_number({x=nest.pos.x,y=nest.pos.y-79},palette.label,palette.rim,.68)
             end
         end
     end
@@ -331,20 +363,26 @@ local function feeding_contact(sim)
     return x/length,y/length,math.min(1,length/total)
 end
 
-local function body_art(kind, id, genome, is_player)
+local function body_art(kind, id, genome, is_player, radius)
     if is_player or (genome and kind~="boss" and kind~="miniboss") then
         local family=genome and genome.family or 0
         return "body_"..family,BodyArt[family+1],108
     end
-    local options=FRAMES[kind] or FRAMES.hunter
-    local frame=options[id % #options + 1]
+    -- Крупный охотник получает отдельный силуэт, а не просто увеличенную копию малого.
+    local frame
+    if kind=="hunter" and (radius or 0)>=72 then
+        frame="actor_08"
+    else
+        local options=FRAMES[kind] or FRAMES.hunter
+        frame=options[id % #options + 1]
+    end
     return frame,Art[frame],Fixture.actors[frame_index(frame)+1].radius/1.18
 end
 
 function Scene:draw_body(sim, actor, is_player, serial)
     local radius=is_player and sim:body_radius() or actor.r
     local genome=is_player and sim.player_genome or actor.genome
-    local frame,dimensions,source_radius=body_art(actor.kind,actor.id or serial or 1,genome,is_player)
+    local frame,dimensions,source_radius=body_art(actor.kind,actor.id or serial or 1,genome,is_player,actor.r)
     local body_position, shrink, opacity=actor.pos,1,1
     if actor.captured then
         body_position,shrink,opacity=feeding_pose(sim,actor,actor.engulf or 0)

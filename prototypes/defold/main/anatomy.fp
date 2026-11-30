@@ -76,13 +76,28 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     float anchor = sector.y * TAU / count + offset;
     vec2 normal = vec2(cos(anchor), sin(anchor));
     vec2 origin = radius * silhouette(normal) * normal;
-    float pulse = 1.0 + 0.12 * sin(time * 2.7 + anchor * 1.9);
+    float pulse = 1.0 + 0.10 * sin(time * 2.7 + anchor * 1.9);
     vec2 body = (p - origin) / (size * pulse);
     float r = length(body);
-    base = layer(base, pigment * 0.34, (1.0 - smoothstep(0.56, 1.05, r)) * 0.61);
-    base = layer(base, pigment, line_mask(r - 0.81, 0.14, 0.15) * 0.31);
-    float kernel = 1.0 - smoothstep(0.05, 0.69, length(body + vec2(0.12, -0.20)));
-    return layer(base, pigment, kernel * 0.58);
+    float theta = atan(body.y, body.x);
+    float organic = 1.0 + 0.045 * sin(theta * 3.0 + anchor * 1.7)
+        + 0.022 * sin(theta * 5.0 - anchor * 1.1);
+    float edge = r / organic;
+    float volume = 1.0 - smoothstep(0.58, 1.02, edge);
+    float rim = line_mask(edge - 0.84, 0.075, 0.10);
+    float shadow = 1.0 - smoothstep(0.10, 0.82, length(body + vec2(-0.18, 0.24)));
+    float nucleus = 1.0 - smoothstep(0.04, 0.58, length(body + vec2(0.12, -0.20)));
+    float glint = 1.0 - smoothstep(0.015, 0.16, length(body + vec2(0.27, -0.32)));
+    float vessel = line_mask(body.y - 0.11 * sin(body.x * 2.7 + anchor), 0.026, 0.018)
+        * smoothstep(0.18, 0.42, edge) * (1.0 - smoothstep(0.66, 0.88, edge));
+    float halo = 1.0 - smoothstep(1.0, 1.35, edge);
+    base = layer(base, pigment * 0.28, halo * 0.18);
+    base = layer(base, pigment * 0.38, volume * 0.58);
+    base = layer(base, pigment * 0.16, shadow * 0.20);
+    base = layer(base, pigment * 0.82, nucleus * 0.34);
+    base = layer(base, pigment * 1.08, rim * 0.44);
+    base = layer(base, pigment * 1.24, vessel * 0.22);
+    return layer(base, vec3(1.0), glint * 0.27);
 }
 
 void sample_segment(vec2 p, vec2 a, vec2 b, float index, inout vec3 nearest)

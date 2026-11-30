@@ -74,6 +74,15 @@ void main()
     mediump float circulation = dot(source, tissue_flow.xy);
     mediump float stain = tissue_pigment.w * (0.24 + 0.24 * membrane + 0.55 * circulation);
     rgba.rgb = mix(rgba.rgb, tissue_pigment.rgb * brightness, stain);
+    // A restrained subsurface rim catches light on the living membrane without
+    // drawing repeated fibers or a synthetic grid over the original tissue art.
+    if (tissue_size.z < 0.5) {
+        mediump float rim = smoothstep(0.62, 0.88, radius2)
+            * (1.0 - smoothstep(0.94, 1.10, radius2));
+        mediump float rim_flow = 0.78 + 0.22 * clamp(circulation * 2.0 + 0.5, 0.0, 1.0);
+        mediump vec3 rim_color = mix(vec3(0.10, 0.18, 0.22), tissue_pigment.rgb, 0.32);
+        rgba.rgb = min(rgba.rgb + rim_color * brightness * rim * rim_flow * 0.22, vec3(rgba.a));
+    }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already
     // carries the intended soft organic surface detail.

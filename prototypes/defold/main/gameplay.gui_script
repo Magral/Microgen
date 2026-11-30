@@ -1929,7 +1929,7 @@ local function prepare_visual_capture(app)
     end
     local boss=enemy("boss",-690,170,145)
     enemy("miniboss",120,-420,108)
-    enemy("hunter",420,160,86)
+    enemy("hunter",420,160,112)
     enemy("hunter",-350,-180,28)
     enemy("spitter",700,-210,48)
     sim.boss_spawned=true
