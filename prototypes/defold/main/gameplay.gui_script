@@ -1929,7 +1929,7 @@ local function prepare_visual_capture(app)
     end
     local boss=enemy("boss",-690,170,145)
     enemy("miniboss",120,-420,108)
-    enemy("hunter",420,160,86)
+    enemy("hunter",420,160,112)
     enemy("hunter",-350,-180,28)
     enemy("spitter",700,-210,48)
     sim.boss_spawned=true
@@ -1938,12 +1938,14 @@ local function prepare_visual_capture(app)
     app.show_metrics=false
     app.audio_enabled=false
     app:show_run()
+    app.focused=true
     app.toast_time=0
     gui.set_text(app.toast,"")
+    assert(app.screen=="run","Визуальная фикстура должна оставаться в игровом экране")
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
     assert(#sim.enemies==5 and boss.kind=="boss","Визуальная фикстура должна содержать крупного врага, мини-босса и босса")
     assert(#sim.world.nests==4 and #sim.world.colonies==4,"Визуальная фикстура должна показывать гнёзда и колонии")
-    print("MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41 enemies=5 nests=4")
+    print("MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4")
 end
 
 function init(self)
@@ -1991,9 +1993,15 @@ function init(self)
     window.set_listener(function(_,event)
         if event==window.WINDOW_EVENT_FOCUS_GAINED then app.focused=true end
         if event==window.WINDOW_EVENT_FOCUS_LOST then
-            app.focused=false
             app:clear_pointer()
-            if app.sim and app.screen=="run" then app:pause() end
+            if visual_capture then
+                -- Захват выполняется в headless Xvfb без пользовательского фокуса.
+                -- Не переводим детерминированную сцену в меню паузы.
+                app.focused=true
+            else
+                app.focused=false
+                if app.sim and app.screen=="run" then app:pause() end
+            end
         end
     end)
     if visual_capture then prepare_visual_capture(app) end

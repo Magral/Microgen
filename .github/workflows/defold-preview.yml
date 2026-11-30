@@ -208,10 +208,13 @@ jobs:
               esac
               profile_home="$2/home-$profile"
               log="$2/linux-smoke-$profile.log"
+              profile_width=$((width * 2))
+              profile_height=$((height * 2))
               balance_args=()
               if [[ "$profile" == standard ]]; then balance_args+=(--config=microgen.smoke_balance=1); fi
               mkdir -p "$profile_home"
               HOME="$profile_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
+                --config=display.width="$profile_width" --config=display.height="$profile_height" \
                 --config=display.window_width="$width" --config=display.window_height="$height" \
                 --config=microgen.smoke_run=1 --config=microgen.smoke_cards=1 "${balance_args[@]}" > "$log" 2>&1 &
               pid=$!
@@ -349,7 +352,10 @@ jobs:
               visual_root="$2/visual-root-$profile.png"
               visual_image="$2/visual-$profile.png"
               mkdir -p "$visual_home"
+              expected_width=$((width * 2))
+              expected_height=$((height * 2))
               HOME="$visual_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
+                --config=display.width="$expected_width" --config=display.height="$expected_height" \
                 --config=display.window_width="$width" --config=display.window_height="$height" \
                 --config=microgen.visual_capture=1 > "$visual_log" 2>&1 &
               pid=$!
@@ -365,7 +371,7 @@ jobs:
               ready=0
               for attempt in {1..100}; do
                 if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
-                if grep -Fq "MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41 enemies=5 nests=4" "$visual_log"; then
+                if grep -Fq "MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4" "$visual_log"; then
                   ready=1
                   break
                 fi
@@ -379,14 +385,15 @@ jobs:
               geometry=$(sed -nE "s/.* ([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+).*/\1 \2 \3 \4/p" <<< "$window_line")
               read -r game_width game_height offset_x offset_y <<< "$geometry"
               test -n "$game_width" && test -n "$game_height"
+              test "$game_width" -eq "$expected_width" && test "$game_height" -eq "$expected_height"
               scrot "$visual_root"
               convert "$visual_root" -crop "${game_width}x${game_height}+${offset_x}+${offset_y}" +repage "$visual_image"
               dimensions=$(identify -format "%wx%h" "$visual_image")
-              test "$dimensions" = "${game_width}x${game_height}"
+              test "$dimensions" = "${expected_width}x${expected_height}"
               deviation=$(identify -format "%[standard-deviation]" "$visual_image")
               awk -v value="$deviation" "BEGIN { exit !(value > 0.01) }"
-              printf "MICROGEN VISUAL IMAGE READY profile=%s size=%s sha=%s\\n" \
-                "$profile" "$dimensions" "$(sha256sum "$visual_image" | cut -d" " -f1)" >> "$visual_log"
+              printf "MICROGEN VISUAL IMAGE READY profile=%s logical=%sx%s pixels=%s sha=%s\\n" \
+                "$profile" "$width" "$height" "$dimensions" "$(sha256sum "$visual_image" | cut -d" " -f1)" >> "$visual_log"
               rm -f "$visual_root"
               kill "$pid" 2>/dev/null || true
               wait "$pid" 2>/dev/null || true
