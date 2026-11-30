@@ -1,4 +1,5 @@
 local Random = require "main.run.rng"
+local ScreenLayout = require "main.run.screen_layout"
 local Ocean = {}
 Ocean.__index = Ocean
 
@@ -115,7 +116,19 @@ function Ocean:begin(sim,x,y,scale)
     self.elapsed,self.dt=elapsed,dt
     self.time,self.tick=self.time+dt,self.tick+1
     gui.set_enabled(self.background,true)
-    gui.set(self.background,fluid_view,vmath.vector4(x-self.cx/scale,y-(self.height-self.cy)/scale,self.width/scale,self.height/scale))
+    -- Сохраняем масштаб жидкой среды и положение границы биомов
+    -- при заполнении дополнительных полей широкого/высокого экрана.
+    local window_width,window_height=window.get_size()
+    if self.cover_window_width~=window_width or self.cover_window_height~=window_height then
+        self.cover_window_width,self.cover_window_height=window_width,window_height
+        self.cover_width,self.cover_height=ScreenLayout.cover_size(self.width,self.height,window_width,window_height)
+        gui.set_size(self.background,vmath.vector3(self.cover_width,self.cover_height,0))
+    end
+    local cover_width,cover_height=self.cover_width or self.width,self.cover_height or self.height
+    local extra_x,extra_y=(cover_width-self.width)*.5,(cover_height-self.height)*.5
+    gui.set(self.background,fluid_view,vmath.vector4(
+        x-(self.cx+extra_x)/scale,y-(self.height-self.cy+extra_y)/scale,
+        cover_width/scale,cover_height/scale))
     gui.set(self.background,fluid_stage,vmath.vector4(self.time,sim.world.boundary_phase,sim.world.w*sim.world.tile_size*.5,0))
     return dt
 end
