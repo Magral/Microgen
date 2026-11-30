@@ -36,8 +36,9 @@ public final class UpdaterDownloadTest {
                     @Override public String getRequestProperty(String key) { return headers.get(key); }
                     @Override public int getResponseCode() {
                         if ("api.github.com".equals(url.getHost())
-                                && !"application/octet-stream".equals(headers.get("Accept")))
-                            throw new AssertionError("Asset API must request application/octet-stream");
+                                && (!"application/octet-stream".equals(headers.get("Accept"))
+                                || !"2026-03-10".equals(headers.get("X-GitHub-Api-Version"))))
+                            throw new AssertionError("Asset API must use binary Accept and the current REST API version");
                         return reply.code();
                     }
                     @Override public String getHeaderField(String name) {

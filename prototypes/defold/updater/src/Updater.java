@@ -177,7 +177,7 @@ public final class Updater {
             connection.setRequestProperty("Cache-Control", "no-cache, no-store");
             connection.setRequestProperty("Pragma", "no-cache");
             connection.setRequestProperty("User-Agent", "Microgen-Android-Updater");
-            connection.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+            connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(90000);
             try {
