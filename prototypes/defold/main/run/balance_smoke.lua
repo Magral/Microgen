@@ -1753,6 +1753,16 @@ local function validate_enemy_markers()
     assert(inspect("prey", 0.5, 100), "Small prey must be clearly marked")
     assert(inspect("hunter", 1.0, 10), "Weakened edible hunter must be marked")
     assert(not inspect("hunter", 1.0, 100), "Healthy non-edible hunter must not be marked")
+    sim.stage_index=4
+    assert(not inspect("hunter", .90, 100), "Comparable healthy hunter must not show absorption marker")
+    local amber_membrane=false
+    for _,item in ipairs(frames) do
+        if item.frame=="membrane" and item.color.x>.9 and item.color.y>.6 and item.color.z<.6 then amber_membrane=true end
+    end
+    assert(amber_membrane,"Stage 4 comparable hunter must have an amber membrane")
+    inspect("hunter", .7, 100)
+    for _,item in ipairs(frames) do assert(item.frame~="membrane","Small hunter must not inherit the comparable-size membrane") end
+    sim.stage_index=1
     local oversized_marked = inspect("hunter", 2.0, 1)
     local threat_ring, threat_spines = false, 0
     for _, item in ipairs(frames) do

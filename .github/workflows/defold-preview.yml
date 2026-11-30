@@ -208,7 +208,7 @@ jobs:
               esac
               profile_home="$2/home-$profile"
               log="$2/linux-smoke-$profile.log"
-balance_args=()
+              balance_args=()
               if [[ "$profile" == standard ]]; then balance_args+=(--config=microgen.smoke_balance=1); fi
               mkdir -p "$profile_home"
               HOME="$profile_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \

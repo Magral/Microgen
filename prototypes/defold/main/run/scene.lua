@@ -363,26 +363,20 @@ local function feeding_contact(sim)
     return x/length,y/length,math.min(1,length/total)
 end
 
-local function body_art(kind, id, genome, is_player, radius)
+local function body_art(kind, id, genome, is_player)
     if is_player or (genome and kind~="boss" and kind~="miniboss") then
         local family=genome and genome.family or 0
         return "body_"..family,BodyArt[family+1],108
     end
-    -- Крупный охотник получает отдельный силуэт, а не просто увеличенную копию малого.
-    local frame
-    if kind=="hunter" and (radius or 0)>=72 then
-        frame="actor_08"
-    else
-        local options=FRAMES[kind] or FRAMES.hunter
-        frame=options[id % #options + 1]
-    end
+    local options=FRAMES[kind] or FRAMES.hunter
+    local frame=options[id % #options + 1]
     return frame,Art[frame],Fixture.actors[frame_index(frame)+1].radius/1.18
 end
 
 function Scene:draw_body(sim, actor, is_player, serial)
     local radius=is_player and sim:body_radius() or actor.r
     local genome=is_player and sim.player_genome or actor.genome
-    local frame,dimensions,source_radius=body_art(actor.kind,actor.id or serial or 1,genome,is_player,actor.r)
+    local frame,dimensions,source_radius=body_art(actor.kind,actor.id or serial or 1,genome,is_player)
     local body_position, shrink, opacity=actor.pos,1,1
     if actor.captured then
         body_position,shrink,opacity=feeding_pose(sim,actor,actor.engulf or 0)

@@ -339,6 +339,14 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
         end
         return
     end
+    -- Крупный охотник MG-10 уже преследует игрока при отношении радиусов от 0,82.
+    -- Янтарная внешняя мембрана отличает сопоставимый размер; красная метка выше
+    -- остаётся только для превышающего игрока противника. Геном и контур тела неизменны.
+    if kind == "hunter" and sim.stage_index >= 4 and actor.r >= sim:body_radius() * .82 then
+        local pulse = .5 + .5 * sin(time * 2.4)
+        wave(scene, "corona", actor.pos, actor.r * 1.30, "ffc680", .22 + pulse * .12, time * .06)
+        wave(scene, "membrane", actor.pos, actor.r * 1.12, "ffc680", .62, 0)
+    end
     local marker = ENEMY_MARKERS[kind]
     if not marker then return end
     local size = max(24, min(48, actor.r))
