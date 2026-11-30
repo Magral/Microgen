@@ -1,4 +1,5 @@
 local V = require "main.run.combat_math"
+local Combat = require "main.run.combat"
 local Effects = {}
 
 local min, max, sin = math.min, math.max, math.sin
@@ -281,19 +282,25 @@ function Effects.draw_shot(scene, shot)
     scene:draw_combat(scene.effects, "projectile", offset(shot.pos, angle, -5.1), 17, 7, rgb(color, 0.95), angle)
 end
 
-function Effects.draw_spitter(scene, sim, enemy, time)
+local function warning_ray(scene, origin, angle, start, reach, width, color, charge)
+    if reach <= start then return end
+    local root = offset(origin, angle, start)
+    local tip = offset(origin, angle, reach)
+    local screen_width = max(width, 6 / max(0.01, scene.scale))
+    filament(scene, "beam", root, tip, screen_width, "211728", .95)
+    filament(scene, "beam", root, tip, screen_width * .6, color, .62 + .34 * charge)
+end
+
+function Effects.draw_spitter(scene, enemy, time)
     local windup = enemy.spit_windup or 0
     if windup <= 0 then return end
-    local charge = 1 - clamp(windup / 0.65)
+    local charge = 1 - clamp(windup / Combat.SPITTER_WINDUP)
     local angle = enemy.spit_angle or 0
-    local aim = sim.player
-    local dx, dy = aim.x - enemy.pos.x, aim.y - enemy.pos.y
-    local distance = math.sqrt(dx * dx + dy * dy)
-    local length = min(520, distance)
-    local root = offset(enemy.pos, angle, enemy.r * 0.8)
-    local tip = offset(enemy.pos, angle, length)
+    local rim = enemy.r * 0.8
+    local root = offset(enemy.pos, angle, rim)
     local pulse = 0.5 + 0.5 * sin(time * 18)
-    filament(scene, "beam", root, tip, 8 + charge * 5, "d8ef8b", 0.38 + charge * 0.42)
+    warning_ray(scene, enemy.pos, angle, rim, Combat.SPITTER_SHOT_SPEED * Combat.SHOT_LIFETIME,
+        16, "d8ef8b", charge)
     wave(scene, "ring", enemy.pos, enemy.r * (0.75 + pulse * 0.12), "d8ef8b",
         0.26 + charge * 0.30, time * 0.4)
     wave(scene, "plume", root, enemy.r * (0.18 + charge * 0.08), "eff7ad",
@@ -339,24 +346,27 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
 end
 
 function Effects.draw_boss(scene, sim, boss, time)
+    local scale = max(0.01, scene.scale)
+    local label_y = boss.pos.y - boss.r - 16 / scale
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_attack()
-        local charge = 1 - clamp(boss.boss_windup / 1.1)
+        local charge = 1 - clamp(boss.boss_windup / Combat.BOSS_WINDUP)
         for ray = 0, attack.count - 1 do
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
-            local root = offset(boss.pos, angle, boss.r * 0.85)
-            local tip = offset(boss.pos, angle, attack.speed * 2)
-            filament(scene, "beam", root, tip, 22 + 6 * charge, attack.color, 0.62 + charge * 0.32)
+            warning_ray(scene, boss.pos, angle, boss.r * .85, attack.speed * Combat.SHOT_LIFETIME,
+                24, attack.color, charge)
         end
         wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), attack.name, rgb(attack.color, 1), .83)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 49), attack.hint, rgb("f8efe3", .97), .72)
+        scene:draw_number(point(boss.pos.x, label_y), attack.name, rgb(attack.color, 1), .83)
+        scene:draw_number(point(boss.pos.x, label_y - 24 / scale), attack.hint, rgb("f8efe3", .97), .72)
     end
     if (boss.boss_exposed or 0) > 0 then
+        local remaining = clamp(boss.boss_exposed / Combat.BOSS_EXPOSED)
         local pulse = 0.5 + 0.5 * sin(time * 12)
         wave(scene, "skin", boss.pos, boss.r * 0.28, "80ffe6", 0.65 + pulse * 0.35, time)
         wave(scene, "membrane", boss.pos, boss.r * 0.29, "a2ffe1", 0.96, -time)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), "УЯЗВИМ", rgb("a2ffe1", .98), .82)
+        wave(scene, "ring", boss.pos, boss.r * (.29 + .25 * remaining), "80ffe6", .45 + .4 * remaining, 0)
+        scene:draw_number(point(boss.pos.x, label_y), "УЯЗВИМ", rgb("a2ffe1", .98), .82)
     end
 end
 

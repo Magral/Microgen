@@ -5,6 +5,12 @@ local V = require("main.run.combat_math")
 local Evolution = require("main.run.evolution_rules")
 local Combat = {}
 
+Combat.SHOT_LIFETIME = 2
+Combat.SPITTER_WINDUP = 0.65
+Combat.SPITTER_SHOT_SPEED = 155
+Combat.BOSS_WINDUP = 1.1
+Combat.BOSS_EXPOSED = 1.5
+
 local min, max, exp = math.min, math.max, math.exp
 local distance_squared, point, offset = V.distance_squared, V.point, V.offset
 local contains = V.contains
@@ -508,7 +514,7 @@ function Combat:_boss_windup(enemy, dt)
                 local heading = self:boss_ray_angle(enemy.boss_angle, attack, ray)
                 self:_shot(enemy.pos, offset(point(), heading, attack.speed), 13, true, "enemy", self:_enemy_label(enemy) .. " · " .. attack.name, enemy.id)
             end
-            enemy.boss_exposed = 1.5
+            enemy.boss_exposed = Combat.BOSS_EXPOSED
             enemy.shot_cd = enemy.hp < enemy.max_hp * 0.35 and 1.8 or 3
         end
         return
@@ -516,15 +522,15 @@ function Combat:_boss_windup(enemy, dt)
     enemy.shot_cd = max(0, enemy.shot_cd - dt)
     if enemy.shot_cd > 0 or distance_squared(enemy.pos, self.player) > 460^2 or self:_safe_zone(self.player) then return end
     enemy.boss_angle = V.angle(self.player.x - enemy.pos.x, self.player.y - enemy.pos.y)
-    enemy.boss_windup = 1.1
-    self:_feedback("attack_warning", enemy.pos)
+    enemy.boss_windup = Combat.BOSS_WINDUP
+    self:_feedback("boss_attack_warning", enemy.pos)
 end
 
 function Combat:_spitter_windup(enemy, dt, distance)
     if (enemy.spit_windup or 0) > 0 then
         enemy.spit_windup = max(0, enemy.spit_windup - dt)
         if enemy.spit_windup == 0 then
-            self:_shot(enemy.pos, offset(point(), enemy.spit_angle, 155), 8, true,
+            self:_shot(enemy.pos, offset(point(), enemy.spit_angle, Combat.SPITTER_SHOT_SPEED), 8, true,
                 "enemy", self:_enemy_label(enemy), enemy.id)
             enemy.shot_cd = 2
         end
@@ -533,7 +539,7 @@ function Combat:_spitter_windup(enemy, dt, distance)
     enemy.shot_cd = max(0, (enemy.shot_cd or 0) - dt)
     if enemy.shot_cd > 0 or distance >= 850 then return end
     enemy.spit_angle = V.angle(self.player.x - enemy.pos.x, self.player.y - enemy.pos.y)
-    enemy.spit_windup = 0.65
+    enemy.spit_windup = Combat.SPITTER_WINDUP
     self:_feedback("attack_warning", enemy.pos)
 end
 
@@ -1097,7 +1103,7 @@ end
 function Combat:_shot(pos, vel, amount, hostile, source, name, id)
     if #self.shots >= 200 then return end
     self.shots[#self.shots + 1] = {
-        pos = pos, vel = vel, damage = amount, hostile = hostile, life = 2,
+        pos = pos, vel = vel, damage = amount, hostile = hostile, life = Combat.SHOT_LIFETIME,
         source = source or "spikes", origin = pos, actor_name = name, actor_id = id,
     }
 end

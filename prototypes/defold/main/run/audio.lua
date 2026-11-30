@@ -23,11 +23,11 @@ local CUE = {
     movement = "/audio#movement",
 }
 local INTERVAL = {
-    warning = 1.4, attack_warning = 0.85, hurt = 0.85, reward = 1.2, absorb = 0.65,
+    warning = 1.4, attack_warning = 0.85, boss_attack_warning = 1.1, hurt = 0.85, reward = 1.2, absorb = 0.65,
     level_up = 0.6, organ = 0.6, heal = 0.7, nest = 1.0, biome = 3.0,
 }
 local GAIN = {
-    warning = .28, attack_warning = .38, hurt = .35, reward = .22, absorb = .16,
+    warning = .28, attack_warning = .38, boss_attack_warning = .52, hurt = .35, reward = .22, absorb = .16,
     level_up = .34, organ = .29, heal = .29, nest = .32, biome = .25,
 }
 
@@ -101,7 +101,8 @@ end
 local function play(self, kind, now, event)
     local group = (kind == "miniboss" or kind == "danger") and "warning" or kind
     if now - (self.last[group] or -100) < INTERVAL[group] then return false end
-    local clip = kind
+    local boss_warning = kind == "boss_attack_warning"
+    local clip = boss_warning and "attack_warning" or kind
     if kind == "reward" and (event.tier or 1) >= 2 then
         clip = "reward_rare"
     end
@@ -116,7 +117,7 @@ local function play(self, kind, now, event)
     end
     if chosen.id then sound.stop(chosen.url, {play_id = chosen.id}) end
     chosen.url, chosen.started = CUE[clip], now
-    chosen.id = sound.play(chosen.url, {gain = GAIN[group]}, self.on_sound_finished)
+    chosen.id = sound.play(chosen.url, {gain = GAIN[group], speed = boss_warning and .7 or 1}, self.on_sound_finished)
     self.last[group], self.last_global = now, now
     return true
 end
@@ -132,10 +133,11 @@ function Audio:consume(sim, enabled, paused, dt)
         return
     end
 
-    local absorb, attack_warning
+    local absorb, attack_warning, boss_warning
     for _, event in ipairs(sim.feedback) do
         local kind = event.kind
         if PENDING_KIND[kind] then self.pending[kind] = {event = event, time = now}
+        elseif kind == "boss_attack_warning" then boss_warning = event
         elseif kind == "attack_warning" then attack_warning = event
         elseif kind == "absorb" then absorb = event end
     end
@@ -143,6 +145,7 @@ function Audio:consume(sim, enabled, paused, dt)
     if not self.paused then
         update_movement(self, sim, movement_dt)
         -- Сигнал должен прозвучать до атаки, поэтому в очередь его не ставим.
+        if boss_warning and play(self, "boss_attack_warning", now, boss_warning) then return end
         if attack_warning and play(self, "attack_warning", now, attack_warning) then return end
     end
     for _, kind in ipairs(PRIORITY) do

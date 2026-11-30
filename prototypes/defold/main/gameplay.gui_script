@@ -2170,6 +2170,18 @@ function init(self)
         app:delete_family(app.store:family_summaries()[1]);check_window()
         app.sim=sim
         app:show_run()
+        local saved_enemies=sim.enemies
+        local center=vmath.vector3(sim.player.x,sim.player.y,0)
+        local boss=sim:spawn_enemy(vmath.vector3(center.x+460,center.y,0),"boss")
+        boss.boss_angle,boss.boss_windup=math.pi,Combat.BOSS_WINDUP/2
+        local spitter=sim:spawn_enemy(vmath.vector3(center.x+500,center.y+70,0),"spitter")
+        spitter.spit_angle,spitter.spit_windup=math.pi,Combat.SPITTER_WINDUP/2
+        sim.enemies={boss,spitter}
+        app.scene:render(sim)
+        assert(app.scene.effects.count>0,"Off-screen attackers must render their attack telegraphs")
+        sim.enemies=saved_enemies
+        app.scene:render(sim)
+        print("MICROGEN EDGE TELEGRAPHS READY")
         Panels.catalog(app);check_window()
         for _,section in ipairs({"organs","adaptations","temporary","synergies","specializations","evolutions"}) do
             Panels.catalog(app,section,1);check_window()
@@ -2272,22 +2284,25 @@ function init(self)
             "Spitter must telegraph before firing")
         local beam_calls={}
         local fake_scene={effects={},scale=1,
-            draw_combat=function(_,_,frame,position,width,height,color,angle)
-                beam_calls[#beam_calls+1]={frame=frame,position=position,width=width,height=height}
+            draw_combat=function(_,_,frame,position,width,height,_,angle)
+                beam_calls[#beam_calls+1]={frame=frame,position=position,width=width,height=height,angle=angle}
             end}
-        test_spitter.spit_windup=.65
-        Effects.draw_spitter(fake_scene,{player=spitter_probe.player},test_spitter,1)
-        assert(#beam_calls>=1 and beam_calls[1].frame=="beam"
-            and beam_calls[1].width>beam_calls[1].height,
-            "Spitter windup must render a clear directional warning")
-        spitter_probe:_spitter_windup(test_spitter,.65,500)
-        assert(#spitter_probe.shots==1 and spitter_probe.shots[1].velocity.x>154
+        spitter_probe.player=vmath.vector3(0,50,0)
+        Effects.draw_spitter(fake_scene,test_spitter,1)
+        local spitter_ray=beam_calls[1]
+        assert(spitter_ray and spitter_ray.frame=="beam" and beam_calls[2].frame=="beam"
+            and spitter_ray.width>spitter_ray.height and math.abs(spitter_ray.angle)<.001
+            and math.abs(spitter_ray.position.x+spitter_ray.width*.85/2
+                -Combat.SPITTER_SHOT_SPEED*Combat.SHOT_LIFETIME)<.001,
+            "Spitter warning must show the locked trajectory after the player moves")
+        spitter_probe:_spitter_windup(test_spitter,Combat.SPITTER_WINDUP,50)
+        assert(#spitter_probe.shots==1 and spitter_probe.shots[1].velocity.x==Combat.SPITTER_SHOT_SPEED
             and math.abs(spitter_probe.shots[1].velocity.y)<.001
             and test_spitter.shot_cd==2,
             "Spitter shot must follow the telegraphed aim after its windup")
         local boss_beams,boss_labels=0,{}
         local boss_fx={
-            effects={},
+            effects={},scale=1,
             draw_combat=function(_,_,frame)
                 if frame=="beam" then boss_beams=boss_beams+1 end
             end,
@@ -2295,8 +2310,12 @@ function init(self)
         }
         local boss_pattern=sim:boss_attack()
         Effects.draw_boss(boss_fx,sim,{pos=vmath.vector3(),r=100,boss_angle=0,boss_windup=.5},1)
-        assert(boss_beams==boss_pattern.count and boss_labels[1]==boss_pattern.name
+        assert(boss_beams==boss_pattern.count*2 and boss_labels[1]==boss_pattern.name
             and boss_labels[2]==boss_pattern.hint,"Boss warning must show all firing directions and a dodge hint")
+        boss_beams,boss_labels=0,{}
+        Effects.draw_boss(boss_fx,sim,{pos=vmath.vector3(),r=100,boss_angle=0,boss_exposed=Combat.BOSS_EXPOSED},1)
+        assert(boss_beams==0 and boss_labels[1]=="УЯЗВИМ",
+            "Boss exposure must remain visually distinct from its attack warning")
         print("MICROGEN SPITTER TELEGRAPH READY")
         local function update_fixture(version, prerelease)
             local tag="defold-"..version
