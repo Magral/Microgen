@@ -282,6 +282,10 @@ jobs:
                 test "$(grep -c "MICROGEN COLONY EVOLUTION SUMMARY" "$log")" -eq 1
                 test "$(grep -c "MICROGEN COLONY EVOLUTION DELTA" "$log")" -eq 2
                 grep -Fq "MICROGEN COLONY EVOLUTION PAIR READY seeds=2 pairs=2 same_initial_build=1" "$log"
+                test "$(grep -c "MICROGEN COLONY DEFENSE RUN" "$log")" -eq 4
+                test "$(grep -c "MICROGEN COLONY DEFENSE SUMMARY" "$log")" -eq 2
+                test "$(grep -c "MICROGEN COLONY DEFENSE PAIR" "$log")" -eq 2
+                grep -Fq "MICROGEN COLONY DEFENSE COMPARISON READY seeds=2 pairs=2 same_world=1 changed_only=barrier_rank synergy=shared_shell" "$log"
                 grep -Eq "MICROGEN COLONY NATURAL DIAGNOSTIC seed=347 condition=natural .*outcome=death .*death_source=.*damage_sources=.*blocked=.*clone_damage=" "$log"
                 grep -Eq "MICROGEN COLONY DEATH DIAGNOSTIC seed=147 condition=without_evolution evolution=0 .*damage_sources=.*synergies=" "$log"
                 grep -Eq "MICROGEN COLONY DEATH DIAGNOSTIC seed=147 condition=with_evolution evolution=1 .*damage_sources=.*synergies=" "$log"
@@ -296,8 +300,8 @@ jobs:
                 grep -Eq "MICROGEN SPECIALIZATION SUMMARY form=colony .*mean_clone_hits=([1-9][0-9]*(\\.[0-9]+)?|0\\.[1-9][0-9]*)" "$log"
                 grep -Fq "MICROGEN OBJECTIVE COMBAT RANGE READY" "$log"
                 grep -Fq "MICROGEN OBJECTIVE MATRIX READY" "$log"
-                test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 45
-                test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 15
+                test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 47
+                test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 16
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
                 grep -Fq "MICROGEN COLONY COVERAGE READY" "$log"
@@ -314,7 +318,7 @@ jobs:
                 grep -F "MICROGEN SIGNATURE ORGANS READY" "$log"
                 grep -F "MICROGEN FORM ULTIMATE ABILITIES READY" "$log"
                 grep -Fq "MICROGEN ENEMY MARKERS READY" "$log"
-                grep -E "MICROGEN (BALANCE (RUN|SUMMARY)|HYBRID (BALANCE|CONTROL) (RUN|SUMMARY)|EVOLUTION BALANCE (RUN|SUMMARY)|SPECIALIZATION (RUN|SUMMARY)|OBJECTIVE (RESULT|RUN|SUMMARY)|PAIRED (RESULT|SUMMARY))" "$log"
+                grep -E "MICROGEN (BALANCE (RUN|SUMMARY)|HYBRID (BALANCE|CONTROL) (RUN|SUMMARY)|EVOLUTION BALANCE (RUN|SUMMARY)|SPECIALIZATION (RUN|SUMMARY)|OBJECTIVE (RESULT|RUN|SUMMARY)|COLONY DEFENSE (RUN|SUMMARY)|PAIRED (RESULT|SUMMARY))" "$log"
               fi
               if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
               kill -0 "$pid"

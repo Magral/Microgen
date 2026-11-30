@@ -906,7 +906,7 @@ local function run(seed, scenario, horizon_seconds)
     local start_colony_inputs={
         division=sim.build:stored_rank("division"),
         synaptic=sim.build:stored_rank("synaptic_node"),
-        barrier=sim.build:stored_rank("barrier"),
+        barrier=sim.build:stored_rank("barrier"),barrier_capacity=sim:barrier_capacity(),
         armor=sim.build.adaptations.armor or 0,
         regen=sim.build.adaptations.regen or 0,
         synergies=table.concat(start_synergies,","),
@@ -1234,7 +1234,8 @@ local function run(seed, scenario, horizon_seconds)
         active_synergies=active_synergy_text,evolved=sim.build:evolved(signature),
         max_hp=sim.max_hp,clone_count=branch=="colony" and #sim:clone_positions() or 0,
         start_division=start_colony_inputs.division,start_synaptic=start_colony_inputs.synaptic,
-        start_barrier=start_colony_inputs.barrier,start_armor=start_colony_inputs.armor,
+        start_barrier=start_colony_inputs.barrier,start_barrier_capacity=start_colony_inputs.barrier_capacity,
+        start_armor=start_colony_inputs.armor,
         start_regen=start_colony_inputs.regen,start_synergies=start_colony_inputs.synergies,
         start_evolved=start_colony_inputs.evolved}
 end
@@ -1251,7 +1252,7 @@ local function run_batch(marker,scenario,seeds)
     for _,seed in ipairs(seeds) do
         local config=Util.copy(scenario)
         config.run_marker=marker
-        local result=run(seed,config)
+        local result=run(seed,config,config.horizon_seconds)
         results[seed]=result
         seconds,levels,kills,absorbed,dealt,damage,blocked,healed,stages=seconds+result.seconds,levels+result.level,
             kills+result.kills,absorbed+result.absorbed,dealt+result.damage_dealt,
@@ -1317,6 +1318,44 @@ local function print_pair_comparison(label,with_effect,without_effect,seeds)
     print(string.format("MICROGEN PAIRED SUMMARY comparison=%s pairs=%d mean_delta_seconds=%.1f mean_delta_stage=%.2f mean_delta_level=%.2f mean_delta_kills=%.2f mean_delta_absorbed=%.2f mean_delta_damage_dealt=%.1f mean_delta_damage_taken=%.1f mean_delta_damage_blocked=%.1f mean_delta_healed=%.1f mean_delta_hp=%.1f survival_pair_wins=%d",
         label,n,totals.seconds/n,totals.stage/n,totals.level/n,totals.kills/n,totals.absorbed/n,
         totals.damage_dealt/n,totals.damage_taken/n,totals.blocked/n,totals.healed/n,totals.hp/n,wins))
+end
+
+local function run_colony_defense_comparison()
+    local baseline={
+        form="colony",starter="division",name="эволюционная колония · барьер 2",
+        seed_organs={division=4,synaptic_node=6,barrier=2},
+        seed_adaptations={armor=3,regen=2},
+        evolve=true,horizon_seconds=300,expected_synergies={"shared_shell"},
+    }
+    local upgraded=Util.copy(baseline)
+    upgraded.name="эволюционная колония · барьер 4"
+    upgraded.seed_organs.barrier=4
+
+    local without_upgrade=run_batch("MICROGEN COLONY DEFENSE RUN",baseline,SPECIALIZATION_SEEDS)
+    local with_upgrade=run_batch("MICROGEN COLONY DEFENSE RUN",upgraded,SPECIALIZATION_SEEDS)
+    for _,seed in ipairs(SPECIALIZATION_SEEDS) do
+        local a,b=assert(without_upgrade[seed]),assert(with_upgrade[seed])
+        assert(a.seed==seed and b.seed==seed and a.world_seed==b.world_seed,
+            "Colony barrier comparison must use the same seed and world")
+        for _,field in ipairs({"start_division","start_synaptic","start_armor",
+            "start_regen","start_synergies","start_evolved"}) do
+            assert(a[field]==b[field],string.format(
+                "Barrier comparison changed another initial input: seed=%d field=%s",seed,field))
+        end
+        assert(a.start_barrier==2 and b.start_barrier==4,
+            "Barrier comparison must change only rank two to rank four")
+        assert(a.start_synergies=="shared_shell" and b.start_synergies=="shared_shell",
+            "Both matched builds must keep the shared shell synergy active")
+        assert(a.start_barrier_capacity>0 and b.start_barrier_capacity>a.start_barrier_capacity,
+            "The higher barrier rank must have a larger starting shield capacity")
+        print(string.format(
+            "MICROGEN COLONY DEFENSE PAIR seed=%d same_world=1 changed_only=barrier_rank baseline_rank=%d upgrade_rank=%d baseline_capacity=%.2f upgrade_capacity=%.2f delta_damage_taken=%.1f delta_damage_blocked=%.1f delta_healed=%.1f delta_hp=%.1f delta_absorbed=%d delta_clone_damage=%.1f synergy=%s",
+            seed,a.start_barrier,b.start_barrier,a.start_barrier_capacity,b.start_barrier_capacity,
+            b.damage_taken-a.damage_taken,b.blocked-a.blocked,b.healed-a.healed,b.hp-a.hp,
+            b.absorbed-a.absorbed,b.clone_damage-a.clone_damage,a.start_synergies))
+    end
+    print_pair_comparison("барьер_ранг_2_против_4",with_upgrade,without_upgrade,SPECIALIZATION_SEEDS)
+    print("MICROGEN COLONY DEFENSE COMPARISON READY seeds=2 pairs=2 same_world=1 changed_only=barrier_rank synergy=shared_shell")
 end
 
 local function validate_resident_start_safety()
@@ -2249,6 +2288,9 @@ local function validate_form_evolutions_and_synergies()
     local colony=fresh("colony")
     evolve(colony,"synaptic_node","armor")
     colony.build.organs.division=4
+    colony.build.organs.barrier=4
+    assert(Util.index(colony.build:active_synergies(),"shared_shell"),
+        "High-rank colony barrier keeps its defensive synergy active")
     near(colony:form_ability().cooldown,65,"Great swarm cooldown")
     near(colony:damage_reduction({kind="projectile"}),colony.build:passive("armor")+.12,"Collective defense")
     colony.build.adaptations.armor=6
@@ -2528,6 +2570,7 @@ function M.run()
             run_batch("MICROGEN OBJECTIVE RUN",objective,SPECIALIZATION_SEEDS)
         end
     end
+    run_colony_defense_comparison()
     for _,form in ipairs({"predator","toxic","colony"}) do
         local counters=assert(form_ability_counters[form],"Missing six-ability counter row: "..form)
         print(string.format("MICROGEN FORM ABILITY COUNTERS form=%s attack_id=%s attack_uses=%d defense_id=%s defense_uses=%d",
