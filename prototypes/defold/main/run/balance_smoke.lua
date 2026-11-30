@@ -1198,7 +1198,8 @@ local function run(seed, scenario, horizon_seconds)
             sim.outcome=="death" and 1 or 0,sim.stage_index,sim.level,sim.kills,sim.absorbed or 0,sim.combat_stats.damage_taken,
             sim.stage_index>=2 and "stage2" or (sim.outcome=="" and "timeout" or sim.outcome)))
     end
-    if scenario.progression and not scenario.repeat_run and not scenario.evolve then
+    if scenario.progression and not scenario.repeat_run and not scenario.evolve
+        and not scenario.colony_evolution_diagnostic then
         print(string.format("MICROGEN ENCOUNTER RESULT form=%s seed=%d nests=%d minibosses_defeated=%d minibosses_spawned=%d boss_spawned=%d boss_hp_remaining=%.1f stop_reason=%s no_goal_ticks=%d route_fallbacks=%d",
             branch,seed,nests_seen,minibosses,minibosses_spawned,boss_spawned and 1 or 0,
             boss_hp_remaining,stop_reason,route_diagnostics.no_goal_ticks,route_diagnostics.route_fallbacks))
