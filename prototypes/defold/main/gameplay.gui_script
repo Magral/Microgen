@@ -2691,6 +2691,49 @@ function init(self)
         app.scene.reaction,app.scene.impact_x,app.scene.impact_y,app.scene.impact_strength=0,0,0,0
         app.scene.last_hp=sim.hp
         app.scene:render(sim)
+
+        local pool_names={"bed","walls","landmarks","fields","organisms","fragments","objects","effects","labels"}
+        local function pool_capacities()
+            local result={}
+            for _,name in ipairs(pool_names) do result[name]=#app.scene[name].slots end
+            return result
+        end
+        local capacities=pool_capacities()
+        for frame=1,900 do
+            sim.elapsed=sim.elapsed+1/60
+            app.scene:render(sim)
+            for _,name in ipairs(pool_names) do
+                local group=app.scene[name]
+                assert(group.count==0,"Scene pool must reset its active count: "..name)
+                assert(#group.slots==capacities[name],
+                    "A steady scene must reuse its warmed visual pool: "..name)
+            end
+        end
+        app.scene:hide()
+        for _,name in ipairs(pool_names) do assert(app.scene[name].count==0) end
+        app.scene:render(sim)
+        for _,name in ipairs(pool_names) do
+            assert(#app.scene[name].slots==capacities[name],
+                "Returning from a hidden scene must reuse its visual pool: "..name)
+        end
+        print("MICROGEN VISUAL POOLS READY frames=900 stable=1 hidden_reuse=1")
+
+        local pause_nodes,map_nodes,hud_nodes
+        for cycle=1,4 do
+            app:pause()
+            if cycle==1 then pause_nodes=#app.modal.nodes
+            else assert(#app.modal.nodes==pause_nodes,"Pause screen node count must remain stable") end
+            app:map(true)
+            if cycle==1 then map_nodes=#app.modal.nodes
+            else assert(#app.modal.nodes==map_nodes,"Map screen node count must remain stable") end
+            app:pause()
+            assert(#app.modal.nodes==pause_nodes,"Returning from map must not accumulate pause nodes")
+            app:show_run()
+            if cycle==1 then hud_nodes=#app.hud.nodes
+            else assert(#app.hud.nodes==hud_nodes,"Run HUD node count must remain stable") end
+        end
+        assert(app.screen=="run" and #app.modal.nodes==0)
+        print("MICROGEN GUI LIFECYCLE READY cycles=4 pause_map_run=1 stable_nodes=1")
     end
 end
 
