@@ -7,6 +7,7 @@ local SaveStore = require "main.run.save_store"
 local StageRewards = require "main.run.stage_rewards"
 local Util = require "main.run.meta_util"
 local Effects = require "main.run.effects_view"
+local EnemyPressureSmoke = require "main.run.enemy_pressure_smoke"
 
 local M = {}
 local STEP = 1 / 60
@@ -2418,6 +2419,7 @@ function M.run()
     validate_contact_balance()
     validate_resident_start_safety()
     validate_combat_checkpoint()
+    EnemyPressureSmoke.run()
     local active_form_results={}
     local form_ability_counters={}
     for _,scenario in ipairs(BRANCHES) do

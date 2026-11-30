@@ -385,24 +385,43 @@ function Simulation:spawn_enemy(pos, kind)
         emission_cd = rng:randf_range(1, 3),
     }
     if boss then enemy.title = self:boss_title()
-    elseif not prey and (id * 31 + seed) % 7 == 0 then
-        enemy.r, enemy.hp, enemy.max_hp = 44 + id % 5, health * 1.7, health * 1.7
+    elseif not prey then
+        local late_stage = self.stage_index >= 4
+        local large = late_stage and (id * 31 + seed) % 5 < 2
+            or not late_stage and (id * 31 + seed) % 7 == 0
+        if large then
+            if late_stage then
+                enemy.r = 82 + (id + seed) % 9
+                enemy.hp, enemy.max_hp = health * 2.4, health * 2.4
+            else
+                enemy.r, enemy.hp, enemy.max_hp = 44 + id % 5, health * 1.7, health * 1.7
+            end
+        end
     end
     self.enemies[#self.enemies + 1] = enemy
     return enemy
 end
 
 function Simulation:_spawn_wave()
+    local late_stage = self.stage_index >= 4
     local wave_size = min(3, 2 + floor(self.elapsed / 180))
     local wave_slots = min(wave_size, ENEMY_CAP - 2 - #self.enemies)
+    local prey_chance = late_stage and 0.08 or 0.24
     for index = 1, wave_slots do
         for _ = 1, 12 do
             local rng, world = self.rng, self.world
             local p = offset(self.player, rng:randf() * TAU, rng:randf_range(650, 900))
             if world:walkable(p.x, p.y, 25) and not self:_safe_zone(p) then
-                local kind = index == 2 and "prey" or
-                    (rng:randf() < 0.24 and "prey" or
-                    (world:biome(p.x, p.y) == 2 and rng:randf() < 0.3 and "spitter" or "hunter"))
+                local kind
+                if not late_stage and index == 2 then
+                    kind = "prey"
+                elseif rng:randf() < prey_chance then
+                    kind = "prey"
+                elseif world:biome(p.x, p.y) == 2 and rng:randf() < 0.3 then
+                    kind = "spitter"
+                else
+                    kind = "hunter"
+                end
                 self:spawn_enemy(p, kind)
                 break
             end
