@@ -1928,6 +1928,7 @@ local function prepare_visual_capture(app)
         return actor
     end
     local boss=enemy("boss",-690,170,145)
+    enemy("miniboss",120,-420,108)
     enemy("hunter",420,160,86)
     enemy("hunter",-350,-180,28)
     enemy("spitter",700,-210,48)
@@ -1940,9 +1941,9 @@ local function prepare_visual_capture(app)
     app.toast_time=0
     gui.set_text(app.toast,"")
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
-    assert(#sim.enemies==4 and boss.kind=="boss","Визуальная фикстура должна содержать четыре архетипа врагов и босса")
+    assert(#sim.enemies==5 and boss.kind=="boss","Визуальная фикстура должна содержать крупного врага, мини-босса и босса")
     assert(#sim.world.nests==4 and #sim.world.colonies==4,"Визуальная фикстура должна показывать гнёзда и колонии")
-    print("MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41 enemies=4 nests=4")
+    print("MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41 enemies=5 nests=4")
 end
 
 function init(self)

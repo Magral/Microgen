@@ -365,7 +365,7 @@ jobs:
               ready=0
               for attempt in {1..100}; do
                 if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
-                if grep -Fq "MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41" "$visual_log"; then
+                if grep -Fq "MICROGEN VISUAL CAPTURE READY seed=147 stage=4 level=41 enemies=5 nests=4" "$visual_log"; then
                   ready=1
                   break
                 fi
