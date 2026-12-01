@@ -369,10 +369,9 @@ function Effects.draw_boss(scene, sim, boss, time)
             -- Сохраняем видимую толщину при отдалении камеры. Линия
             -- остаётся предупреждением, а не непрозрачной стеной.
             local pixel = 1 / max(.01,scene.scale or 1)
-            -- Широкое полупрозрачное свечение отделяет телеграф от текстуры биома.
-            -- Тёмная кромка задаёт форму, а яркое ядро остаётся читаемым на любом фоне.
-            filament(scene,"beam",root,tip,max(48+14*charge,12*pixel),attack.color,0.20+charge*0.10)
-            filament(scene,"beam",root,tip,max(32+8*charge,9*pixel),"171522",0.78+charge*0.12)
+            -- Два контрастных слоя: широкая тёмная кромка отделяет телеграф
+            -- от текстуры биома, яркое ядро показывает тип и направление атаки.
+            filament(scene,"beam",root,tip,max(32+8*charge,9*pixel),"171522",0.86+charge*0.10)
             filament(scene,"beam",root,tip,max(15+5*charge,5*pixel),attack.color,0.98)
             wave(scene,"ring",root,max(boss.r*.12,8*pixel),attack.color,.40+.35*charge,time*.18)
             speck(scene,pulse_pos,max(boss.r*.075,6*pixel),"fff1d2",.80+.20*charge)
