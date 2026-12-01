@@ -10,6 +10,7 @@ SCENES = (
     "run", "organism", "nests", "colonies", "bosses", "mutations",
     "body_menu", "inventory", "colony_menu", "evolution",
     "ultimate_predator", "ultimate_toxic", "ultimate_colony", "ecology",
+    "boss_phase1", "boss_phase2", "boss_phase3",
 )
 PROFILES = {
     "standard": (2460, 1080), "wide": (2800, 1080),
@@ -24,8 +25,10 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify(names, read, evolution_textures, legacy=False):
-    scenes = tuple(scene for scene in SCENES if not legacy or scene != "ecology")
+def verify(names, read, evolution_textures, legacy=False, legacy_56=False):
+    scenes = tuple(scene for scene in SCENES
+                   if not ((legacy or legacy_56) and scene.startswith("boss_phase"))
+                   and not (legacy and scene == "ecology"))
     expected = {f"visual-{scene}-{profile}" for scene in scenes for profile in PROFILES}
     actual = {Path(name).stem for name in names if name.startswith("visual-") and name.endswith(".png")}
     require(actual == expected, f"Неверный набор PNG: отсутствуют {sorted(expected - actual)}, лишние {sorted(actual - expected)}")
@@ -50,6 +53,11 @@ def verify(names, read, evolution_textures, legacy=False):
             if scene == "ecology":
                 require("representatives=8 roles=3 zones=2" in log,
                         f"{stem}: нет подтверждения видимости экосистемы")
+            if scene.startswith("boss_phase"):
+                phase = int(scene[-1])
+                rays = (12, 3, 7)[phase - 1]
+                require(f"boss=1 phase={phase} rays={rays} telegraphs=ready" in log,
+                        f"{stem}: нет подтверждения рисунка атаки")
             if scene == "evolution":
                 match = re.search(r"MICROGEN MENU PROFILE scene=evolution .*?builds=(\d+)\b", log)
                 require(match and int(match.group(1)) == evolution_textures,
@@ -62,16 +70,18 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("--evolution-textures", type=int, choices=(2, 3), default=3,
                         help="2 — исторический архив до добавления результата; 3 — текущая приёмка")
-    parser.add_argument("--legacy-52", action="store_true", help="Историческая матрица MG-11 без экосистемы")
+    history = parser.add_mutually_exclusive_group()
+    history.add_argument("--legacy-52", action="store_true", help="Историческая матрица MG-11 без экосистемы")
+    history.add_argument("--legacy-56", action="store_true", help="Историческая матрица MG-13 без фаз боссов")
     args = parser.parse_args()
     if args.source.is_dir():
         verify([entry.name for entry in args.source.iterdir() if entry.is_file()],
-               lambda name: (args.source / name).read_bytes(), args.evolution_textures, args.legacy_52)
+               lambda name: (args.source / name).read_bytes(), args.evolution_textures, args.legacy_52, args.legacy_56)
     else:
         with zipfile.ZipFile(args.source) as archive:
             names = archive.namelist()
             require(len(names) == len(set(names)), "Повторяющиеся имена в архиве")
-            verify(names, archive.read, args.evolution_textures, args.legacy_52)
+            verify(names, archive.read, args.evolution_textures, args.legacy_52, args.legacy_56)
 
 
 if __name__ == "__main__":

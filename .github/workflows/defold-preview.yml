@@ -216,9 +216,9 @@ jobs:
           test "${#executables[@]}" -eq 1
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
             cd "$(dirname "$1")"
-            # Четырнадцать сцен на четырёх разрешениях, включая экосистему.
-            # Всего 56 PNG; балансная проверка остаётся отдельной.
-            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology; do
+            # Семнадцать сцен на четырёх разрешениях, включая три фазы босса.
+            # Всего 68 PNG; балансная проверка остаётся отдельной.
+            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology boss_phase1 boss_phase2 boss_phase3; do
               for profile in standard wide taller narrow; do
                 case "$profile" in
                   standard) width=1230; height=540 ;;
@@ -234,6 +234,9 @@ jobs:
                 expected_width=$((width * 2))
                 expected_height=$((height * 2))
                 case "$scene" in
+                  boss_phase1) expected_marker="MICROGEN VISUAL CAPTURE READY scene=boss_phase1 seed=147 stage=4 level=41 boss=1 phase=1 rays=12 telegraphs=ready" ;;
+                  boss_phase2) expected_marker="MICROGEN VISUAL CAPTURE READY scene=boss_phase2 seed=147 stage=4 level=41 boss=1 phase=2 rays=3 telegraphs=ready" ;;
+                  boss_phase3) expected_marker="MICROGEN VISUAL CAPTURE READY scene=boss_phase3 seed=147 stage=4 level=41 boss=1 phase=3 rays=7 telegraphs=ready" ;;
                   ecology) expected_marker="MICROGEN VISUAL CAPTURE READY scene=ecology seed=147 stage=4 level=41 representatives=8 roles=3 zones=2" ;;
                   run) expected_marker="MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4" ;;
                   organism) expected_marker="MICROGEN VISUAL CAPTURE READY scene=organism seed=147 stage=4 level=41 organs=acid,enzymes,infection" ;;
@@ -290,7 +293,7 @@ jobs:
                 printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
               done
             done
-            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 56
+            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 68
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
           python3 tools/verify_visual_captures.py "$RUNNER_TEMP/defold-smoke"
 

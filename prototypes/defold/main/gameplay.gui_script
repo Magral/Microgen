@@ -1909,11 +1909,12 @@ end
 
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
+    local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3})[scene_name]
     assert(scene_name=="run" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
-        or scene_name=="ecology",
+        or scene_name=="ecology" or boss_phase_capture,
         "Неизвестная сцена визуального захвата")
     local ultimate_form=({ultimate_predator="predator",ultimate_toxic="toxic",ultimate_colony="colony"})[scene_name]
     local form=ultimate_form or "predator"
@@ -2055,6 +2056,23 @@ local function prepare_visual_capture(app,scene_name)
         park_landmarks()
         set_colonies({{-540,0},{-180,0},{180,0},{540,0}})
         camera={x=center,y=y,scale=1.35,hide_player=true}
+    elseif boss_phase_capture then
+        park_landmarks()
+        local boss=enemy("boss",-310,0,145)
+        boss.hp=boss.max_hp*({.95,.60,.25})[boss_phase_capture]
+        boss.boss_windup,boss.shot_cd=0,0
+        -- В этой фикстуре стартовая безопасная зона совпадает с камерой.
+        -- Временно снимаем только её блокировку, не подменяем боевой заряд.
+        local safe_zone=sim._safe_zone
+        sim._safe_zone=function() return false end
+        sim:_boss_windup(boss,.01)
+        sim._safe_zone=safe_zone
+        assert(boss.boss_phase==boss_phase_capture and boss.boss_windup==1.1,
+            "Нужен штатный заряд выбранной фазы")
+        boss.boss_windup=.44
+        sim.world.boss_pos=boss.pos
+        sim.boss_spawned=true
+        camera={x=center,y=y,scale=1.0,hide_player_anatomy=true}
     elseif scene_name=="bosses" then
         park_landmarks()
         local boss=enemy("boss",-310,0,145)
@@ -3162,6 +3180,18 @@ function update(self,dt)
                 assert(counts.organisms==0 and counts.colonies==4 and counts.nests==0 and counts.landmark_nodes==4,
                     "Сцена колоний должна отрисовать четыре варианта без игрока и гнёзд")
                 print("MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4")
+            elseif app.capture_scene:match("^boss_phase[123]$") then
+                local phase=tonumber(app.capture_scene:sub(-1))
+                local boss=app.sim.enemies[1]
+                local attack=app.sim:boss_charged_attack(boss)
+                local rays=({12,3,7})[phase]
+                assert(#app.sim.enemies==1 and boss.kind=="boss" and boss.boss_phase==phase
+                    and boss.boss_windup>0 and attack.count==rays,"Неверная фаза или рисунок атаки")
+                assert(counts.organisms==2 and counts.player==1 and counts.bosses==1
+                    and counts.nests==0 and counts.colonies==0 and counts.effects>=2+3*rays,
+                    "Нужны босс, игрок и полный телеграф")
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene..
+                    " seed=147 stage=4 level=41 boss=1 phase="..phase.." rays="..rays.." telegraphs=ready")
             elseif app.capture_scene=="bosses" then
                 assert(counts.organisms==4 and counts.player==1 and counts.bosses==1
                     and counts.minibosses==1 and counts.spitters==1 and counts.effects>=8,
