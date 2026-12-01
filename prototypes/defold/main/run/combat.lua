@@ -539,6 +539,53 @@ function Combat:_boss_windup(enemy, dt)
     self:_feedback("attack_warning", enemy.pos)
 end
 
+local MINI_PATTERNS = {
+    fan = {name="Токсичный веер",hint="Уйди вбок",count=5,spread=.32,speed=100,color="d8ef8b"},
+    ring = {name="Споровый залп",hint="Останься между лучами",count=5,spread=TAU/5,speed=100,color="ddadfb"},
+}
+
+function Combat:miniboss_charged_attack(enemy)
+    return MINI_PATTERNS[enemy.mini_pattern] or MINI_PATTERNS.ring
+end
+
+function Combat:_miniboss_windup(enemy, dt, distance)
+    if self.stage_index < 4 then
+        -- Исходное поведение первых трёх стадий.
+        enemy.shot_cd = enemy.shot_cd - dt
+        if enemy.shot_cd <= 0 and distance < 850 then
+            enemy.shot_cd = 1.5
+            for n = 0, 4 do
+                self:_shot(enemy.pos, offset(point(), n * TAU / 5 + self.elapsed, 100), 7,
+                    true, "enemy", self:_enemy_label(enemy), enemy.id)
+            end
+        end
+        return
+    end
+    if (enemy.mini_windup or 0) > 0 then
+        enemy.mini_windup = max(0, enemy.mini_windup - dt)
+        if distance >= 850 then
+            enemy.mini_windup, enemy.shot_cd = 0, 0
+            return
+        end
+        if enemy.mini_windup == 0 then
+            local attack = self:miniboss_charged_attack(enemy)
+            for ray = 0, attack.count - 1 do
+                local angle = self:boss_ray_angle(enemy.mini_angle, attack, ray)
+                self:_shot(enemy.pos, offset(point(), angle, attack.speed), 7,
+                    true, "enemy", self:_enemy_label(enemy), enemy.id)
+            end
+            enemy.shot_cd = 1.5
+        end
+        return
+    end
+    enemy.shot_cd = max(0, (enemy.shot_cd or 0) - dt)
+    if enemy.shot_cd > .65 or distance >= 850 then return end
+    enemy.mini_pattern = contains(enemy.traits or {}, "toxic") and "fan" or "ring"
+    enemy.mini_angle = V.angle(self.player.x - enemy.pos.x, self.player.y - enemy.pos.y)
+    enemy.mini_windup = .65
+    self:_feedback("attack_warning", enemy.pos)
+end
+
 function Combat:_spitter_windup(enemy, dt, distance)
     if (enemy.spit_windup or 0) > 0 then
         enemy.spit_windup = max(0, enemy.spit_windup - dt)
@@ -678,14 +725,7 @@ function Combat:_update_enemy(i, dt, radius, safe)
     elseif enemy.kind == "spitter" then
         self:_spitter_windup(enemy, dt, distance)
     elseif enemy.kind == "miniboss" then
-        enemy.shot_cd = enemy.shot_cd - dt
-        if enemy.shot_cd <= 0 and distance < 850 then
-            enemy.shot_cd = 1.5
-            for n = 0, 4 do
-                self:_shot(enemy.pos, offset(point(), n * TAU / 5 + self.elapsed, 100), 7,
-                    true, "enemy", self:_enemy_label(enemy), enemy.id)
-            end
-        end
+        self:_miniboss_windup(enemy, dt, distance)
     end
     if distance < enemy.r + radius * 0.75 and rules.impact > 0 and self.invuln <= 0 and not safe
         and not self:_can_be_absorbed(enemy, radius) then

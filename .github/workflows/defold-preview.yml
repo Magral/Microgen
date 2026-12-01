@@ -453,6 +453,7 @@ jobs:
                 grep -Fq "MICROGEN MG12 CATALOG READY specializations=30 temporary=6 synergies=13 evolutions=9" "$log"
                 grep -Fq "MICROGEN MG12 SURVIVAL CONTROL READY forms=3 seeds=6 exact_outcomes=18" "$log"
                 grep -Fq "MICROGEN MG14 BOSS PHASES READY seeds=3 phases=3 checkpoint=1" "$log"
+                grep -Fq "MICROGEN MG14 MINIBOSS PATTERNS READY patterns=2 rays=5 checkpoint=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
                 grep -Fq "MICROGEN COLONY COVERAGE READY" "$log"

@@ -360,6 +360,23 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
     scene:draw_combat(scene.effects, marker.frame, center, size, size, rgb(marker.color, .92), 0)
 end
 
+function Effects.draw_miniboss(scene, sim, enemy, time)
+    if (enemy.mini_windup or 0) <= 0 then return end
+    local attack = sim:miniboss_charged_attack(enemy)
+    local charge = Geometry.charge(enemy.mini_windup,.65)
+    local pixel = 1 / max(.01,scene.scale or 1)
+    wave(scene,"ring",enemy.pos,enemy.r*1.16,attack.color,.55+.35*charge,0)
+    for ray=0,attack.count-1 do
+        local angle=sim:boss_ray_angle(enemy.mini_angle,attack,ray)
+        local root=offset(enemy.pos,angle,enemy.r*.85)
+        local tip=offset(enemy.pos,angle,enemy.r+attack.speed*2)
+        filament(scene,"beam",root,tip,max(12,6*pixel),"171522",.72)
+        filament(scene,"beam",root,tip,max(5,3*pixel),attack.color,.72+.26*charge)
+        speck(scene,mix(root,tip,.16+.67*charge),max(3,4*pixel),"fff1d2",.9)
+    end
+    scene:draw_world_label(point(enemy.pos.x,enemy.pos.y-enemy.r-26*pixel),attack.name,rgb(attack.color,1),.74)
+end
+
 function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_charged_attack(boss)

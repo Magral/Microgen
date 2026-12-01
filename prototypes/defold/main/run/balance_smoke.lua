@@ -2583,8 +2583,56 @@ local function validate_mg14_boss_phases()
     print("MICROGEN MG14 BOSS PHASES READY seeds=3 phases=3 checkpoint=1")
 end
 
+local function validate_mg14_miniboss_patterns()
+    local sim=Simulation.new(147)
+    sim.stage_index=4
+    sim._feedback=function() end
+    local enemy=assert(sim:spawn_enemy({x=sim.player.x+200,y=sim.player.y},"miniboss"))
+    for _,pattern in ipairs({"fan","ring"}) do
+        enemy.traits=pattern=="fan" and {"toxic"} or {"spores"}
+        enemy.shot_cd,enemy.mini_windup=0,0
+        local fired={}
+        sim._shot=function(_,_,velocity,damage)
+            assert(damage==7,"Legacy miniboss projectile damage")
+            fired[#fired+1]=velocity
+        end
+        sim:_miniboss_windup(enemy,.01,200)
+        assert(enemy.mini_pattern==pattern and enemy.mini_windup==.65 and #fired==0,"Warning before fire")
+        local angle=enemy.mini_angle
+        local attack=sim:miniboss_charged_attack(enemy)
+        local saved=assert(Simulation.restore(sim:snapshot()))
+        local restored
+        for _,e in ipairs(saved.enemies) do if e.id==enemy.id then restored=e end end
+        assert(restored and restored.mini_angle==angle and restored.mini_pattern==pattern and restored.mini_windup==.65,
+            "Miniboss warning persists")
+        enemy.traits={}
+        sim:_miniboss_windup(enemy,.65,200)
+        assert(#fired==5 and enemy.shot_cd==1.5,"Five projectiles and legacy cooldown")
+        for i,v in ipairs(fired) do
+            local a=sim:boss_ray_angle(angle,attack,i-1)
+            assert(math.abs(v.x-math.cos(a)*100)<.001 and math.abs(v.y-math.sin(a)*100)<.001,
+                "Warning geometry matches shot")
+        end
+        sim:_miniboss_windup(enemy,.85,200)
+        assert(enemy.mini_windup==.65 or enemy.shot_cd<=.650001,"Warning within cooldown")
+        enemy.shot_cd=0
+        sim:_miniboss_windup(enemy,.01,200)
+        local before=#fired
+        sim:_miniboss_windup(enemy,.65,850)
+        assert(enemy.mini_windup==0 and #fired==before,"Cancel beyond attack range")
+    end
+    sim.stage_index=3
+    enemy.shot_cd=0
+    local count=0
+    sim._shot=function() count=count+1 end
+    sim:_miniboss_windup(enemy,.01,200)
+    assert(count==5,"Early stage preserves immediate ring")
+    print("MICROGEN MG14 MINIBOSS PATTERNS READY patterns=2 rays=5 checkpoint=1")
+end
+
 function M.run()
     validate_mg14_boss_phases()
+    validate_mg14_miniboss_patterns()
     require("main.run.build_diversity_smoke").run()
     validate_world_label_layout()
     validate_pickup_metrics()

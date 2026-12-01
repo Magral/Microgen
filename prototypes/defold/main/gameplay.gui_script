@@ -2076,7 +2076,12 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="bosses" then
         park_landmarks()
         local boss=enemy("boss",-310,0,145)
-        enemy("miniboss",310,-155,108)
+        local mini=enemy("miniboss",310,-155,108)
+        mini.traits={"toxic"}
+        mini.shot_cd=0
+        sim:_miniboss_windup(mini,.01,350)
+        assert(mini.mini_pattern=="fan" and mini.mini_windup==.65,"Нужен реальный заряд мини-босса")
+        mini.mini_windup=.34
         local spitter=enemy("spitter",310,155,48)
         sim.world.boss_pos=boss.pos
         spitter.spit_angle=math.atan2(sim.player.y-spitter.pos.y,sim.player.x-spitter.pos.x)
