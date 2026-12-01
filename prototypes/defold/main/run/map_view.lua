@@ -1,7 +1,10 @@
 local MapView = {}
+local DynamicTexture = require "visual_core.dynamic_texture"
 
 local MAP_TEXTURE = "microgen_detailed_map"
 local MAP_SCALE = 8
+local MAP_WIDTH, MAP_HEIGHT = 52 * MAP_SCALE, 38 * MAP_SCALE
+local map_texture = DynamicTexture.new(MAP_TEXTURE, MAP_WIDTH, MAP_HEIGHT)
 local uploaded_map
 local RGB = {
     [0] = {5, 20, 29}, [1] = {11, 35, 44}, [2] = {10, 77, 90},
@@ -31,9 +34,12 @@ end
 
 local function upload(cache)
     if uploaded_map == cache then return end
-    local method = uploaded_map and gui.set_texture_data or gui.new_texture
-    method(MAP_TEXTURE, cache.width, cache.height, "rgba", cache.data, true)
-    uploaded_map = cache
+    assert(cache.width == MAP_WIDTH and cache.height == MAP_HEIGHT,
+        "microgen map dimensions differ from the shared texture contract")
+    local updated = DynamicTexture.upload(map_texture, cache.data, cache.key)
+    if updated or (map_texture.ready and map_texture.revision == cache.key) then
+        uploaded_map = cache
+    end
 end
 
 local function raster_map(world, sim, reveal)
