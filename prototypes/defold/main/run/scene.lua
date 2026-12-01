@@ -365,12 +365,12 @@ function Scene:place_world_label(p,message,scale)
             end
             if not collision then
                 for _,other in ipairs(placed) do
-                    if overlaps_label(x,y,width,height,other,10) then collision=true;break end
+                    if overlaps_label(x,y,width,height,other,18) then collision=true;break end
                 end
             end
             if not collision then
                 for _,other in ipairs(obstacles) do
-                    if overlaps_label(x,y,width,height,other,8) then collision=true;break end
+                    if overlaps_label(x,y,width,height,other,12) then collision=true;break end
                 end
             end
             if not collision then
@@ -394,12 +394,12 @@ function Scene:place_world_label(p,message,scale)
                 local collision=self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-450
                 if not collision then
                     for _,other in ipairs(placed) do
-                        if overlaps_label(x,y,width,height,other,10) then collision=true;break end
+                        if overlaps_label(x,y,width,height,other,18) then collision=true;break end
                     end
                 end
                 if not collision then
                     for _,other in ipairs(obstacles) do
-                        if overlaps_label(x,y,width,height,other,8) then collision=true;break end
+                        if overlaps_label(x,y,width,height,other,12) then collision=true;break end
                     end
                 end
                 if not collision then
