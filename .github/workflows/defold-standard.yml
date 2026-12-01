@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: Magral/Defold-Visual-Core
-          ref: main
+          ref: 6871883c623aa29a0fac904751778e8d479629c2
           path: .defold-core
           persist-credentials: false
       - name: Сверить AGENTS.md с центральным стандартом

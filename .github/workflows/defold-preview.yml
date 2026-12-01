@@ -45,6 +45,11 @@ jobs:
           printf '%s  %s\n' "$BOB_SHA256" "$RUNNER_TEMP/bob.jar" | sha256sum --check
           java -jar "$RUNNER_TEMP/bob.jar" --version
 
+      - name: Resolve Android ARM64 project dependencies
+        working-directory: prototypes/defold
+        run: |
+          java -jar "$RUNNER_TEMP/bob.jar" --platform arm64-android --architectures arm64-android resolve
+
       - name: Test Android updater API route, fallback and verified contents
         run: |
           android_jar=$(find "$ANDROID_HOME/platforms" -name android.jar -type f | sort -V | tail -n 1)
@@ -161,6 +166,10 @@ jobs:
           path: ${{ runner.temp }}/defold-preview/*
           if-no-files-found: error
           retention-days: 30
+
+      - name: Resolve Linux runtime dependencies
+        working-directory: prototypes/defold
+        run: java -jar "$RUNNER_TEMP/bob.jar" --platform x86_64-linux resolve
 
       - name: Build a Linux binary for runtime verification
         working-directory: prototypes/defold

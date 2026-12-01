@@ -6,6 +6,8 @@ local Fixture = require "main.arena_data"
 local Genome = require "main.run.genome"
 local Ocean = require "main.run.ocean"
 local Effects = require "main.run.effects_view"
+local GuiPool = require "visual_core.gui_pool"
+local OrganicMotion = require "visual_core.organic_motion"
 
 local Scene = {}
 Scene.__index = Scene
@@ -59,37 +61,25 @@ local function sprite(slot, texture, frame)
 end
 
 local function pool(layer, label)
-    return {layer=layer, slots={}, count=0, label=label}
+    local group = GuiPool.new(function()
+        if label then
+            local node = gui.new_text_node(vmath.vector3(), "")
+            gui.set_font(node, "interface")
+            gui.set_layer(node, layer)
+            return node
+        end
+        return box(layer)
+    end)
+    group.layer, group.label = layer, label
+    return group
 end
 
 local function take(group)
-    local index = group.count + 1
-    group.count = index
-    local slot = group.slots[index]
-    if not slot then
-        local node
-        if group.label then
-            node = gui.new_text_node(vmath.vector3(),"")
-            gui.set_font(node,"interface")
-            gui.set_layer(node,group.layer)
-        else
-            node = box(group.layer)
-        end
-        slot = {node=node}
-        group.slots[index] = slot
-    end
-    if slot.enabled==false then gui.set_enabled(slot.node,true) end
-    slot.enabled=true
-    return slot
+    return GuiPool.take(group)
 end
 
 local function finish(group)
-    for index=group.count+1,#group.slots do
-        local slot = group.slots[index]
-        if slot.enabled then gui.set_enabled(slot.node,false) end
-        slot.enabled=false
-    end
-    group.count = 0
+    return GuiPool.finish(group)
 end
 
 local function frame_index(frame)
@@ -106,19 +96,15 @@ local function smoothstep(lo,hi,value)
 end
 
 local function breathing_scale(time,seed,amplitude)
-    return 1+math.sin((time or 0)*2.1+(seed or 0)*.73)*(amplitude or .012)
+    return OrganicMotion.breathing_scale(time,seed,amplitude)
 end
 
 local function breathing_shape(time,seed,amplitude)
-    local phase=(time or 0)*2.1+(seed or 0)*.73
-    local strength=amplitude or .012
-    return 1+math.sin(phase)*strength,
-        1+math.sin(phase+math.pi*.5)*strength*.65
+    return OrganicMotion.breathing_shape(time,seed,amplitude)
 end
 
 local function damage_shape(reaction)
-    local impact=math.max(0,math.min(1,reaction or 0))
-    return 1-impact*.035,1+impact*.022
+    return OrganicMotion.damage_shape(reaction)
 end
 
 local function damage_direction(player, facing, source)
@@ -135,24 +121,14 @@ local function damage_direction(player, facing, source)
 end
 
 local function feeding_turn(progress)
-    local crossing=smoothstep(.12,.72,math.max(0,math.min(1,progress or 0)))
-    return math.sin(crossing*math.pi)*.14
+    return OrganicMotion.absorption_turn(progress)
 end
 
 local function feeding_pose(sim,item,progress)
-    progress=math.max(0,math.min(1,progress or 0))
-    local theta=item.entry_angle or 0
     local entry=item.entry_distance or item.r or 0
-    local crossing=smoothstep(.12,.72,progress)
     local depth=math.min(sim:body_radius()*.32,entry*.35)
-    local distance=entry+(depth-entry)*crossing
-    -- A restrained inward curl makes absorption feel like membrane suction,
-    -- while both ends of the trajectory remain exactly on the radial axis.
-    local curl=math.sin(crossing*math.pi)*.16
-    local angle=theta+curl
-    local dissolve=smoothstep(.55,1,progress)
-    return {x=sim.player.x+math.cos(angle)*distance,y=sim.player.y+math.sin(angle)*distance},
-        1-dissolve*.96,1-dissolve
+    local x,y,scale,opacity=OrganicMotion.absorption_pose(progress,item.entry_angle or 0,entry,depth)
+    return {x=sim.player.x+x,y=sim.player.y+y},scale,opacity
 end
 
 local function visibly_inside(x,y,padding)
