@@ -2419,7 +2419,7 @@ function init(self)
             end}
         test_spitter.spit_windup=.65
         Effects.draw_spitter(fake_scene,{player=spitter_probe.player},test_spitter,1)
-        assert(#beam_calls==2 and beam_calls[1].width>beam_calls[2].width
+        assert(#beam_calls==2 and beam_calls[1].height>beam_calls[2].height
             and beam_calls[2].width>beam_calls[2].height
             and ring_calls>=3 and pulse_calls==1,
             "Spitter windup must render a layered directional warning and travelling pulse")
