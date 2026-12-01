@@ -2539,6 +2539,7 @@ local function validate_world_label_layout()
 end
 
 function M.run()
+    require("main.run.build_diversity_smoke").run()
     validate_world_label_layout()
     validate_pickup_metrics()
     validate_colony_combat_pilot()
