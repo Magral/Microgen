@@ -38,7 +38,7 @@ local function assert_inside_safe_area(self,node,label)
 end
 
 function Interface.new()
-    return setmetatable({nodes={}, buttons={}, group="overlay"},Interface)
+    return setmetatable({nodes={}, buttons={}, group="overlay",art_pending={},art_animated={},art_clock=0},Interface)
 end
 
 function Interface:remember(node)
@@ -185,13 +185,51 @@ end
 -- Общий путь для карточек, организма, каталога и инвентаря.
 -- Идентификатор органа важнее старого общего atlas-значка сигнатурных органов.
 function Interface:organ_image(id,x,y,w,h,fallback)
-    local texture=OrganArt.texture(self,id)
-    if not texture then return self:image("icons","icon_"..(fallback or id),x,y,w,h) end
-    local horizontal,vertical=self.horizontal_scale or 1,self.vertical_scale or 1
-    local uniform=math.min(horizontal,vertical)
-    local node=self:box(x,y,w*uniform/horizontal,h*uniform/vertical,vmath.vector4(1,1,1,1))
-    gui.set_texture(node,texture)
+    local texture=OrganArt.cached(self,id)
+    if not self.defer_art then texture=texture or OrganArt.texture(self,id) end
+    local node
+    if texture then
+        local horizontal,vertical=self.horizontal_scale or 1,self.vertical_scale or 1
+        local uniform=math.min(horizontal,vertical)
+        node=self:box(x,y,w*uniform/horizontal,h*uniform/vertical,vmath.vector4(1,1,1,1))
+        gui.set_texture(node,texture)
+    else
+        node=self:image("icons","icon_"..(fallback or id),x,y,w,h)
+        if self.defer_art and OrganArt.supported(id) then
+            self.art_pending[#self.art_pending+1]={id=id,node=node,animate=w>=150}
+        end
+    end
+    if texture and w>=150 then self.art_animated[#self.art_animated+1]=node end
     return node
+end
+
+-- Только открытое меню, не игровой кадр. За кадр не более одного нового изображения.
+-- Сначала виден штатный значок, затем та же GUI-нода получает объёмную текстуру.
+function Interface:update_art(dt)
+    local first=self.art_pending[1]
+    if first then
+        local name=OrganArt.texture(self,first.id)
+        for i=#self.art_pending,1,-1 do
+            local item=self.art_pending[i]
+            if item.id==first.id then
+                if name then
+                    gui.set_texture(item.node,name)
+                    if item.animate then self.art_animated[#self.art_animated+1]=item.node end
+                end
+                table.remove(self.art_pending,i)
+            end
+        end
+    end
+    self.art_clock=self.art_clock+math.min(dt,.1)
+    -- Слабое дыхание крупных иллюстраций; кнопки и их hitbox не двигаются.
+    if self.art_clock>=.05 then
+        self.art_phase=(self.art_phase or 0)+self.art_clock
+        self.art_clock=0
+        for i,node in ipairs(self.art_animated) do
+            local breath=1+.025*math.sin(self.art_phase*1.7+i*.8)
+            gui.set_scale(node,vmath.vector3(breath,breath,1))
+        end
+    end
 end
 
 function Interface:fit_text(x,y,message,scale,shade,width,height,center)
@@ -292,6 +330,7 @@ end
 function Interface:clear()
     for i=#self.nodes,1,-1 do gui.delete_node(self.nodes[i]) end
     self.nodes,self.buttons,self.panel_width = {},{},nil
+    self.art_pending,self.art_animated,self.art_clock,self.art_phase={},{},0,0
     self.horizontal_scale,self.vertical_scale,self.font_scale = nil,nil,nil
     self.center_x,self.center_y,self.safe_width,self.safe_height = nil,nil,nil,nil
     self.safe_left,self.safe_right,self.safe_top,self.safe_bottom = nil,nil,nil,nil

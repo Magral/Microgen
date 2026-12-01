@@ -7,7 +7,7 @@ local Anatomy = {}
 local TAU = 2 * math.pi
 local OVERLAY_DIAMETER = 4.2
 local properties = {}
-for _, name in ipairs({"ranks", "glands", "action", "barrier", "mouth", "body", "edge", "lip", "growth", "appendages", "process",
+for _, name in ipairs({"ranks", "glands", "action", "barrier", "mouth", "body", "edge", "lip", "growth", "appendages", "process", "ultimate",
     "shape_12", "shape_34", "shape_56", "shape_78", "shape_rest"}) do
     properties[name] = hash("anatomy_" .. name)
 end
@@ -323,6 +323,11 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     local digest=sim.digesting_id and sim.digesting_id~=-1 and 1 or bite
     state.digestion=(state.digestion or 0)+(digest-(state.digestion or 0))*(1-math.exp(-step*6))
     set(node,"process",state.digestion,state.recovery,build:rank("regen"),0)
+    local cd=sim.cooldowns or {}
+    local frenzy=math.max(cd.predator_frenzy_active or 0,cd.predator_escape_active or 0)
+    local cocoon=cd.toxic_cocoon_active or 0
+    local swarm=math.max(cd.colony_swarm_active or 0,cd.colony_bastion_active or 0)
+    set(node,"ultimate",unit(frenzy/.5),unit(cocoon/.5),unit(swarm/.5),0)
     set(node, "ranks", build:rank("armor"), spikes, devour, build:rank("pulse"))
     set(node, "glands", acid, enzymes, infection, barrier)
     set(node, "action", time, bite, -phase, mantle)

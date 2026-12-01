@@ -16,6 +16,7 @@ uniform fs_uniforms
     mediump vec4 anatomy_lip;
     mediump vec4 anatomy_growth;
     mediump vec4 anatomy_process;
+    mediump vec4 anatomy_ultimate;
     mediump vec4 anatomy_appendages;
     mediump vec4 tissue_strain;
     mediump vec4 tissue_waves;
@@ -367,6 +368,19 @@ void main()
             teeth*throat*line_mask(p.x-upper+0.026,0.022,feather)*step(1.0,anatomy_ranks.z)*aperture);
     }
 
+    // Высшие формы: живой свет внутри мембраны только на время реальной способности.
+    if (anatomy_ultimate.x > 0.0) {
+        float folds=.40+.60*pow(max(0.0,cos(angle*4.0-time*4.0)),3.0);
+        result=layer(result,vec3(.99,.52,.30),line_mask(membrane+.10,.044,.058)*folds*anatomy_ultimate.x*.62);
+    }
+    if (anatomy_ultimate.y > 0.0) {
+        float flow=.55+.45*sin(angle*3.0+time*2.7);
+        result=layer(result,vec3(.57,.90,.38),line_mask(membrane+.16,.073,.06)*flow*anatomy_ultimate.y*.48);
+    }
+    if (anatomy_ultimate.z > 0.0) {
+        float nodes=pow(max(0.0,cos(angle*6.0+time*1.8)),5.0);
+        result=layer(result,vec3(.73,.57,.99),line_mask(membrane+.08,.06,.05)*nodes*anatomy_ultimate.z*.68);
+    }
     if (anatomy_ranks.w > 0.0) {
         float pulse = 0.5 + 0.5*sin(time*5.0-r*14.0);
         result = layer(result,anatomy_edge.rgb,line_mask(membrane+0.13,0.013,feather)*pulse*0.31);

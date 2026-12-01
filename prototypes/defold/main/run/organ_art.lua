@@ -114,6 +114,13 @@ end
 
 -- Время жизни текстур привязано к GUI-скрипту. Повторное открытие меню
 -- не генерирует и не загружает изображение заново.
+function M.supported(id) return specs[id]~=nil end
+
+function M.cached(owner,id)
+    local state=owner.organ_art and owner.organ_art[id]
+    return state and DynamicTexture.is_ready(state) and state.name or nil
+end
+
 function M.texture(owner,id)
     if not specs[id] then return nil end
     owner.organ_art = owner.organ_art or {}
@@ -123,8 +130,11 @@ function M.texture(owner,id)
         owner.organ_art[id]=state
     end
     if not DynamicTexture.is_ready(state) then
+        local start=socket.gettime()
         local rgba=M.generate(id)
         if not DynamicTexture.upload(state,rgba,1) then return nil end
+        owner.art_build_count=(owner.art_build_count or 0)+1
+        owner.art_build_ms=math.max(owner.art_build_ms or 0,(socket.gettime()-start)*1000)
     end
     return state.name
 end
@@ -148,7 +158,9 @@ function M.test(owner)
         for _,previous in ipairs(images) do assert(previous~=rgba,"Organ art must be distinct") end
         images[#images+1]=rgba
         local name=assert(M.texture(owner,id),"Volume organ texture must upload")
-        assert(M.texture(owner,id)==name,"Repeated requests must reuse the texture")
+        local builds=owner.art_build_count
+        assert(M.cached(owner,id)==name and M.texture(owner,id)==name and owner.art_build_count==builds,
+            "Repeated requests must reuse the texture without regeneration")
     end
     assert(M.texture(owner,"heal")==nil,"Healing must keep its own collectible icon")
 end

@@ -2078,6 +2078,7 @@ function init(self)
     app.hud=Interface.new()
     app.hud.group="hud"
     app.modal=Interface.new()
+    app.modal.defer_art=not smoke
     app.modal.tissue_atlas=app.scene.atlas
     app.fixed=Interface.new()
     app.fixed.group="feedback"
@@ -2220,6 +2221,7 @@ function init(self)
         local organ_art=require("main.run.organ_art")
         organ_art.test(app.modal)
         print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.count.." deterministic=1")
+        print(string.format("MICROGEN ORGAN ART PROFILE builds=%d max_ms=%.2f",app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
         require("main.run.world_smoke").run()
         local test_build=Build.new()
         test_build.organs={devour=1}
@@ -3009,6 +3011,8 @@ function update(self,dt)
     local app=self.app
     if app.visual_capture then
         app.scene:render(app.sim,nil,app.capture_camera)
+        app.modal:update_art(dt)
+        if #app.modal.art_pending>0 then return end
         if not app.capture_ready then
             local counts=app.scene.capture_counts or {}
             if app.capture_scene=="run" then
@@ -3059,6 +3063,7 @@ function update(self,dt)
         end
         return
     end
+    if app.focused and app.screen~="run" then app.modal:update_art(dt) end
     app.updater:step(dt, app.focused and (app.screen=="home" or app.screen=="updates"))
     local fps,p95=app.diag:step()
     if fps then
