@@ -1734,6 +1734,7 @@ local function validate_enemy_markers()
         draw_combat = function(_, _, frame, _, _, _, color)
             frames[#frames + 1] = {frame = frame, color = color}
         end,
+        place_world_label = function(_, position) return position end,
         draw_number = function(_, _, label) labels[#labels + 1] = label end,
     }
     local function inspect(kind, ratio, hp, captured)
