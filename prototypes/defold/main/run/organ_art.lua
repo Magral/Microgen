@@ -101,6 +101,50 @@ local ids={}
 for _,id in ipairs(Catalog.ORGAN_IDS) do ids[#ids+1]=id end
 for _,id in ipairs(Catalog.ADAPTATION_IDS) do ids[#ids+1]=id end
 M.count=#ids
+-- Отдельные иллюстрации результата: условная морфология, не игровой хитбокс.
+-- Девять фиксированных ключей из каталога, не генерация новых ресурсов по seed забега.
+add("evolution_tentacle",167,{.08,.21,.23},{.38,.83,.76},{.80,1,.95},{
+    ellipse(48,64,24,17),tube(31,60,17,37,8),tube(17,37,25,15,5),
+    tube(65,60,79,37,8),tube(79,37,71,15,5),tube(48,55,48,24,7),ellipse(48,19,10,9)})
+add("evolution_acid",173,{.12,.25,.06},{.65,.85,.27},{.93,1,.60},{
+    ellipse(48,48,34,32),ellipse(30,31,16,18,-.4),ellipse(67,31,16,18,.4),
+    ellipse(25,62,12,16),ellipse(70,62,12,16),ellipse(48,71,20,12)})
+add("evolution_spikes",179,{.30,.13,.06},{.94,.64,.32},{1,.89,.58},{
+    ellipse(32,66,21,17),tube(25,58,14,30,7),tube(40,56,48,12,7),
+    tube(43,60,78,25,8),tube(45,70,83,56,5)})
+add("evolution_pulse",181,{.06,.20,.31},{.38,.85,.85},{.85,1,.99},{
+    ellipse(48,48,23,26),ellipse(19,48,9,22),ellipse(77,48,9,22),
+    tube(28,48,68,48,8),ellipse(48,16,14,8),ellipse(48,80,14,8),
+    tube(48,23,48,72,8)})
+add("evolution_infection",191,{.26,.08,.28},{.78,.40,.65},{1,.76,.93},{
+    ellipse(48,54,23,25),ellipse(23,31,13,16),ellipse(73,31,13,16),
+    tube(28,40,43,53,7),tube(68,40,53,53,7),ellipse(29,78,10,10),
+    ellipse(67,78,10,10),tube(37,69,29,78,5),tube(59,69,67,78,5)})
+add("evolution_electric",193,{.06,.15,.32},{.36,.71,.98},{.80,1,1},{
+    ellipse(48,48,19,19),ellipse(18,23,10,12),ellipse(78,26,10,12),
+    ellipse(26,79,11,10),ellipse(72,77,11,10),tube(18,23,48,48,6),
+    tube(78,26,48,48,6),tube(26,79,48,48,6),tube(72,77,48,48,6)})
+add("evolution_chemoreceptor_ridge",197,{.29,.10,.08},{.94,.51,.28},{1,.85,.60},{
+    ellipse(48,52,24,25),ellipse(26,27,15,13,-.4),ellipse(70,27,15,13,.4),
+    tube(27,30,35,65,8),tube(69,30,61,65,8),tube(36,67,48,82,7),tube(60,67,48,82,7)})
+add("evolution_osmotic_vacuole",199,{.13,.28,.05},{.61,.91,.29},{.90,1,.61},{
+    ellipse(48,48,33,36),ellipse(30,31,17,20),ellipse(66,31,17,20),
+    ellipse(48,65,19,17),tube(20,54,30,74,6),tube(76,54,66,74,6)})
+add("evolution_synaptic_node",211,{.20,.09,.34},{.67,.46,.91},{.94,.84,1},{
+    ellipse(48,48,16,16),ellipse(48,15,11,11),ellipse(79,37,12,11),
+    ellipse(68,76,11,12),ellipse(28,76,11,12),ellipse(17,37,12,11),
+    tube(48,15,48,48,6),tube(79,37,48,48,6),tube(68,76,48,48,6),
+    tube(28,76,48,48,6),tube(17,37,48,48,6)})
+local evolution_ids={}
+for id in pairs(Catalog.EVOLUTIONS) do evolution_ids[#evolution_ids+1]=id end
+table.sort(evolution_ids)
+M.evolution_count=#evolution_ids
+for _,id in ipairs(evolution_ids) do ids[#ids+1]="evolution_"..id end
+M.total_count=#ids
+function M.result_id(id)
+    local key="evolution_"..id
+    return specs[key] and key or nil
+end
 function M.generate(id)
     local spec=specs[id]
     if not spec then return nil end
@@ -140,7 +184,10 @@ function M.texture(owner,id)
 end
 
 function M.test(owner)
-    assert(M.count==21,"All current organs and adaptations require an illustration")
+    assert(M.count==21 and M.evolution_count==9 and M.total_count==30,
+        "All organs, adaptations and evolution results require an illustration")
+    for _,id in ipairs(evolution_ids) do assert(M.result_id(id),"Missing evolution result: "..id) end
+    assert(not M.result_id("heal"),"Collectible cannot have an evolution result")
     local images={}
     for _,id in ipairs(ids) do
         assert(specs[id],"Missing volume art: "..id)

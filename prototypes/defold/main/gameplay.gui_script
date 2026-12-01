@@ -2269,7 +2269,8 @@ function init(self)
     if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
         local organ_art=require("main.run.organ_art")
         organ_art.test(app.modal)
-        print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.count.." deterministic=1")
+        print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.total_count.." deterministic=1")
+        print("MICROGEN EVOLUTION ART READY results="..organ_art.evolution_count)
         print(string.format("MICROGEN ORGAN ART PROFILE builds=%d max_ms=%.2f",app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
         require("main.run.world_smoke").run()
         local test_build=Build.new()
@@ -3083,7 +3084,7 @@ function update(self,dt)
                     body_menu={"build","acid","devour","tentacle"},
                     inventory={"inventory","acid","devour","tentacle"},
                     colony_menu={"colony","spikes","osmotic_vacuole"},
-                    evolution={"codex_entry","tentacle","magnet"},
+                    evolution={"codex_entry","tentacle","magnet","evolution_tentacle"},
                 }
                 local spec=expected[app.capture_scene]
                 assert(app.screen==spec[1],"Неверный экран меню")

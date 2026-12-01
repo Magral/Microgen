@@ -2,6 +2,7 @@ local Catalog = require "main.run.catalog"
 local Legacy = require "main.run.genome_legacy"
 local Rewards = require "main.run.rewards"
 local Interface = require "main.run.interface"
+local OrganArt = require "main.run.organ_art"
 
 local Panels = {}
 local PER_PAGE = 4
@@ -128,14 +129,21 @@ function Panels.catalog(app,section,page,leave,selected)
         app.close_current=close
         local left=ui:panel(entry.title,entry.detail,close,1545)
         if entry.partner then
-            -- Эволюция и синергия показаны как сочетание двух реальных компонентов.
-            for index,id in ipairs({entry.organ,entry.partner}) do
-                local x=1230+(index==1 and -210 or 210)
+            -- Синергия показывает два компонента; эволюция — также условную
+            -- иллюстрацию результата. Все требования и эффекты берутся из каталога.
+            local result=section=="evolutions" and OrganArt.result_id(entry.id)
+            local components={entry.organ,entry.partner}
+            if result then components[3]=result end
+            for index,id in ipairs(components) do
+                local x=result and (1230+(index-2)*420) or (1230+(index==1 and -210 or 210))
                 ui:surface(x,675,330,252,"card")
-                ui:organ_image(id,x,710,190,190,Catalog.item(id).icon or id)
-                ui:fit_text(x,574,title(id),.86,ui.colors.pale,296,52,true)
+                local fallback=index==3 and entry.organ or id
+                ui:organ_image(id,x,710,190,190,Catalog.item(fallback).icon or fallback)
+                local name=index==3 and entry.title or title(id)
+                ui:fit_text(x,574,name,.86,ui.colors.pale,296,52,true)
             end
-            ui:text(1230,675,"+",1.65,ui.colors.mint,nil,true)
+            ui:text(result and 1020 or 1230,675,"+",1.65,ui.colors.mint,nil,true)
+            if result then ui:text(1440,675,"=",1.65,ui.colors.mint,nil,true) end
             ui:fit_text(1230,410,entry.desc,1.0,ui.colors.pale,1320,200,true)
         else
             if Catalog.ORGANS[entry.organ] or Catalog.ADAPTATIONS[entry.organ] then
