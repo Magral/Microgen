@@ -307,6 +307,16 @@ function Scene:reserve_world_label_obstacle(p,radius_x,radius_y)
     self.world_label_obstacles=obstacles
 end
 
+-- Правый верхний HUD включает мини-карту и две кнопки. Резервируем
+-- его фактическую safe area, иначе длинное название атаки оказывается под ним.
+local function hud_overlap(scene,x,y,width,height)
+    if not scene.hud_visible then return false end
+    local right=scene.hud_right or WIDTH-42
+    local top=scene.hud_top or HEIGHT-33
+    return (x-width*.5<900 and y+height*.5>HEIGHT-450)
+        or (x+width*.5>right-560 and y+height*.5>top-210)
+end
+
 function Scene:place_world_label(p,message,scale)
     if self.hide_labels then return p end
     scale=scale or 1
@@ -342,10 +352,7 @@ function Scene:place_world_label(p,message,scale)
         local x,y=anchor_x+offset[1],anchor_y+offset[2]
         if x-width*.5>=24 and x+width*.5<=WIDTH-24
             and y-height*.5>=30 and y+height*.5<=HEIGHT-30 then
-            local collision=false
-            if self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-450 then
-                collision=true
-            end
+            local collision=hud_overlap(self,x,y,width,height)
             if not collision then
                 for _,other in ipairs(placed) do
                     if overlaps_label(x,y,width,height,other,18) then collision=true;break end
@@ -374,7 +381,7 @@ function Scene:place_world_label(p,message,scale)
             local y=30+height*.5+row*grid
             for column=0,columns do
                 local x=24+width*.5+column*grid
-                local collision=self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-450
+                local collision=hud_overlap(self,x,y,width,height)
                 if not collision then
                     for _,other in ipairs(placed) do
                         if overlaps_label(x,y,width,height,other,18) then collision=true;break end

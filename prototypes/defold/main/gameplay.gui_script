@@ -961,6 +961,7 @@ function App:show_run()
     local color=Interface.color
     local width=VITALS_METER
     self.hud_left,self.hud_top=left,top
+    self.scene.hud_right,self.scene.hud_top=right,top
     self.vitals=ui:surface(left+VITALS_WIDTH/2,top-VITALS_HEIGHT/2,VITALS_WIDTH,VITALS_HEIGHT,"panel")
     gui.set_color(self.vitals,vmath.vector4(1,1,1,.84))
     self.stage=ui:text(left+23,top-32,"",.80,ui.colors.pale,width)

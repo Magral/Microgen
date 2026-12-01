@@ -2443,6 +2443,12 @@ local function validate_world_label_layout()
     assert(not overlap(a,obstacle,8) and not overlap(b,obstacle,8),
         "World labels must not cover reserved object silhouettes")
     assert(first and second,"World label placement must return world positions")
+    local right,top=width-110,height-60
+    fake.hud_right,fake.hud_top=right,top
+    local third=Scene.place_world_label(fake,{x=right-442,y=top-97},"СПОРОВОЕ КОЛЬЦО",.83)
+    local c=fake.world_label_positions[3]
+    assert(third and c and not (c.x+c.width*.5>right-560 and c.y+c.height*.5>top-210),
+        "World labels must avoid minimap and top-right buttons, including safe area")
     print("MICROGEN WORLD LABEL LAYOUT READY hud=clear objects=clear labels=2")
 end
 
