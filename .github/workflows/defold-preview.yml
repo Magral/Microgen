@@ -291,6 +291,7 @@ jobs:
             done
             test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 52
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
+          python3 tools/verify_visual_captures.py "$RUNNER_TEMP/defold-smoke"
 
       - name: Upload visual captures independently
         if: ${{ !cancelled() && (steps.visual_capture.outcome == 'success' || steps.visual_capture.outcome == 'failure') }}
