@@ -74,7 +74,7 @@ local function entries(section)
     if section=="specializations" then
         for _,id in ipairs(Catalog.ORGAN_IDS) do
             for _,item in ipairs(Catalog.SPECIALIZATIONS[id] or {}) do
-                rows[#rows+1]={id=item.id,organ=id,title=item.name,detail=title(id),desc=item.desc}
+                rows[#rows+1]={id=item.id,art_id=id,icon=Catalog.item(id).icon or id,organ=id,title=item.name,detail=title(id),desc=item.desc}
             end
         end
         return rows
@@ -93,9 +93,11 @@ local function entries(section)
             detail=data.signature and (tostring(Catalog.cell_cost(id)).." яч. · гибридный орган") or Catalog.effect_text(id,1)
         end
         local item=Catalog.item(id)
-        rows[#rows+1]={id=id,icon=(Catalog.ORGANS[id] or Catalog.ADAPTATIONS[id]) and (item.icon or id) or nil,
-            organ=section=="temporary" and data.organ or id,title=data.name,
-            detail=detail,desc=data.desc or data.summary or detail}
+        local art_id=section=="temporary" and data.organ or section=="synergies" and data.needs[1] or id
+        local art=Catalog.item(art_id)
+        rows[#rows+1]={id=id,art_id=art_id,icon=(Catalog.ORGANS[art_id] or Catalog.ADAPTATIONS[art_id]) and (art.icon or art_id) or nil,
+            organ=art_id,partner=section=="evolutions" and data.passive or section=="synergies" and data.needs[2] or nil,
+            title=data.name,detail=detail,desc=data.desc or data.behavior or data.summary or detail}
     end
     return rows
 end
@@ -123,11 +125,23 @@ function Panels.catalog(app,section,page,leave,selected)
         local close=selected and back or function() Panels.catalog(app,section,page,back) end
         app.close_current=close
         local left=ui:panel(entry.title,entry.detail,close,1545)
-        if Catalog.ORGANS[entry.organ] or Catalog.ADAPTATIONS[entry.organ] then
-            local icon=Catalog.item(entry.organ).icon or entry.organ
-            ui:organ_image(entry.organ,left+193,600,244,244,icon)
+        if entry.partner then
+            -- Эволюция и синергия показаны как сочетание двух реальных компонентов.
+            for index,id in ipairs({entry.organ,entry.partner}) do
+                local x=1230+(index==1 and -210 or 210)
+                ui:surface(x,675,330,252,"card")
+                ui:organ_image(id,x,710,190,190,Catalog.item(id).icon or id)
+                ui:fit_text(x,574,title(id),.86,ui.colors.pale,296,52,true)
+            end
+            ui:text(1230,675,"+",1.65,ui.colors.mint,nil,true)
+            ui:fit_text(1230,410,entry.desc,1.0,ui.colors.pale,1320,200,true)
+        else
+            if Catalog.ORGANS[entry.organ] or Catalog.ADAPTATIONS[entry.organ] then
+                local icon=Catalog.item(entry.organ).icon or entry.organ
+                ui:organ_image(entry.organ,left+193,600,244,244,icon)
+            end
+            ui:fit_text(left+361,638,entry.desc,1.02,ui.colors.pale,1110,280)
         end
-        ui:text(left+361,638,entry.desc,1.02,ui.colors.pale,1110)
         ui:button(1230,206,1480,75,"Назад",close)
     end
     local caption="Кодекс"

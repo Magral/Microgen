@@ -1892,7 +1892,9 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     assert(scene_name=="run" or scene_name=="organism" or scene_name=="nests"
-        or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations","Неизвестная сцена визуального захвата")
+        or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
+        or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution",
+        "Неизвестная сцена визуального захвата")
     local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
     sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
     local y=sim.world.start.y
@@ -1967,6 +1969,24 @@ local function prepare_visual_capture(app,scene_name)
         enemy("spitter",470,-170,48)
         sim.boss_spawned=true
         camera={x=center,y=y,scale=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom(),hud_visible=true}
+    elseif scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution" then
+        park_landmarks()
+        camera={x=center,y=y,scale=1.5}
+        -- Только изолированная визуальная фикстура, не запись профиля игрока.
+        if scene_name=="body_menu" or scene_name=="inventory" then
+            local equipment=Equipment.from_profile({legacy={selected_form="predator"},
+                checkpoint={build={organs={acid=3,devour=2,tentacle=3},qualities={acid=1,devour=2,tentacle=0}}}})
+            assert(equipment.equipped and #equipment.equipped==3 and Equipment.validate(equipment)=="",
+                "Нужны три валидных органа в тестовом инвентаре")
+            app.store.profile.organism=equipment
+        elseif scene_name=="colony_menu" then
+            sim.world.colonies[1].stock={
+                {id="spikes",quality=1,price=10,sold=false},
+                {id="osmotic_vacuole",quality=2,price=20,sold=false},
+                {id="heal",quality=0,price=5,sold=false},
+            }
+            sim.build.biomass=30
+        end
     elseif scene_name=="mutations" then
         park_landmarks()
         sim.pending_levels=1
@@ -2009,13 +2029,17 @@ local function prepare_visual_capture(app,scene_name)
     app.audio_enabled=false
     app:show_run()
     app:draw_hud()
-    if scene_name=="mutations" then
-        app:level_up()
+    local menu_screens={mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry"}
+    if scene_name=="mutations" then app:level_up()
+    elseif scene_name=="body_menu" then app:body(true)
+    elseif scene_name=="inventory" then app:inventory(1,true,"equipped")
+    elseif scene_name=="colony_menu" then app:colony(1)
+    elseif scene_name=="evolution" then Panels.catalog(app,"evolutions",1,function() end,"tentacle")
     elseif scene_name~="run" then hide_visual_capture_hud(app) end
     app.focused=true
     app.toast_time=0
     gui.set_text(app.toast,"")
-    assert(app.screen==(scene_name=="mutations" and "level" or "run"),"Неверный экран визуальной фикстуры")
+    assert(app.screen==(menu_screens[scene_name] or "run"),"Неверный экран визуальной фикстуры")
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
     assert(#sim.world.nests==4 and #sim.world.colonies==4,"Нужно четыре гнезда и четыре колонии")
     if scene_name=="run" then
@@ -2991,6 +3015,20 @@ function update(self,dt)
                 assert(counts.organisms==6 and counts.nests==4 and counts.colonies==4 and counts.landmark_nodes==8,
                     "Общая сцена должна отрисовать игрока, пять противников, четыре гнезда и четыре колонии")
                 print("MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4")
+            elseif app.capture_scene=="body_menu" or app.capture_scene=="inventory" or app.capture_scene=="colony_menu" or app.capture_scene=="evolution" then
+                local expected={
+                    body_menu={"build","acid","devour","tentacle"},
+                    inventory={"inventory","acid","devour","tentacle"},
+                    colony_menu={"colony","spikes","osmotic_vacuole"},
+                    evolution={"codex_entry","tentacle","magnet"},
+                }
+                local spec=expected[app.capture_scene]
+                assert(app.screen==spec[1],"Неверный экран меню")
+                local art=app.modal.organ_art or {}
+                local texture=require("visual_core.dynamic_texture")
+                for i=2,#spec do assert(art[spec[i]] and texture.is_ready(art[spec[i]]),"Нет иллюстрации: "..spec[i]) end
+                if app.capture_scene=="colony_menu" then assert(not art.heal,"Лечение не должно использовать органную текстуру") end
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4 level=41 menu=ready")
             elseif app.capture_scene=="mutations" then
                 assert(app.screen=="level" and #app.sim:prepare_offers()==3,"Нужны три карточки мутаций")
                 local art=app.modal.organ_art or {}
