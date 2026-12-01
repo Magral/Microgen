@@ -83,6 +83,7 @@ function Ocean:reset(seed,x,y,scale,elapsed)
         item.x=x+random:randf_range(-self.width,self.width)/(scale*.38)
         item.y=y+random:randf_range(-self.height,self.height)/(scale*.38)
         item.r=random:randf_range(60,150)
+        item.ecology_tick=nil;item.ecology_zone=nil;item.drift=0;item.density=1
     end
 end
 
@@ -154,11 +155,29 @@ function Ocean:draw(x,y,scale)
     local dt,tick,time=self.dt,self.tick,self.time
     local w,h=self.width,self.height
     Flora.draw(self.flora,self.sim.world,x,y,scale,self.cx,self.cy,w,h,time)
-    for _,item in ipairs(self.depths) do
-        item.x=wrap(item.x,x,w*.80/(scale*.38))
+    local ecosystem=self.sim.ecosystem
+    for i,item in ipairs(self.depths) do
+        -- Те же восемь узлов дальнего плана отражают численность и миграцию.
+        if ecosystem then
+            local zone=self.sim.world:biome(item.x,item.y)
+            if item.ecology_tick~=ecosystem.tick or item.ecology_zone~=zone then
+                local z=ecosystem.zones[zone]
+                local population=z.grazers+z.scavengers+z.predators
+                local role=i%8
+                local predator=role<math.min(3,math.ceil(8*z.predators/math.max(1,population)))
+                local scavenger=not predator and role<math.min(7,math.ceil(8*(z.predators+z.scavengers)/math.max(1,population)))
+                local alpha=math.min(.34,.10+population/400)
+                gui.set_color(item.node,predator and vmath.vector4(.15,.055,.10,alpha)
+                    or scavenger and vmath.vector4(.10,.12,.055,alpha) or vmath.vector4(.015,.085,.11,alpha))
+                item.density=.75+math.min(.35,population/250)
+                item.drift=(zone==1 and z.flow or -z.flow)*3
+                item.ecology_tick,item.ecology_zone=ecosystem.tick,zone
+            end
+        end
+        item.x=wrap(item.x+(item.drift or 0)*dt,x,w*.80/(scale*.38))
         item.y=wrap(item.y,y,h*.85/(scale*.38))
         local tx,ty=self.cx+(item.x-x)*scale*.38,self.cy-(item.y-y)*scale*.38
-        local radius=item.r*(.90+math.sin(time*.12+item.phase)*.06)
+        local radius=item.r*(item.density or 1)*(.90+math.sin(time*.12+item.phase)*.06)
         if show_point(self.points,item.node,tx,ty,w,h,radius*1.6) then
             gui.set_rotation(item.node,vmath.vector3(0,0,math.deg(item.phase+math.sin(time*.07+item.phase)*.05)))
             gui.set_size(item.node,vmath.vector3(radius*2,radius*1.4,0))

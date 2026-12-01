@@ -97,10 +97,21 @@ function M.run()
             "Both biomes must contain a colony landmark")
         assert(nutrients_by_biome[1] > 0 and nutrients_by_biome[2] > 0,
             "Both biomes must contain reachable nutrients")
+        local eco=require("main.run.ecosystem").test(world)
+        print(string.format("MICROGEN MG13 ECOLOGY SEED seed=%d ticks=%d hunted=%d migrated=%d competition=%d",
+            seed,eco.tick,eco.hunted,eco.migrated,eco.competition))
         print(string.format("MICROGEN WORLD SEED seed=%d colonies=%d/%d nutrients=%d/%d",
             seed, colonies_by_biome[1], colonies_by_biome[2],
             nutrients_by_biome[1], nutrients_by_biome[2]))
     end
+    local sim=Simulation.new(seeds[1])
+    sim:step(.5,0,0)
+    local saved=sim:snapshot()
+    local restored=assert(Simulation.restore(saved))
+    same_list(sim.ecosystem,restored.ecosystem,"Ecology checkpoint")
+    saved.ecosystem=nil
+    assert(Simulation.restore(saved).ecosystem.tick==0,"Legacy checkpoint migration")
+    print("MICROGEN MG13 ECOLOGY READY seeds=8 ticks=300 checkpoint=1")
     check_transition_debounce(seeds[1])
     print("MICROGEN WORLD TRANSITION DEBOUNCE READY")
     print("MICROGEN WORLD GENERATION READY seeds=" .. #seeds .. " deterministic=1 reachable=1")

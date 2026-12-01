@@ -304,6 +304,7 @@ function Simulation:_create_cysts()
 end
 
 function Simulation:_populate_stage()
+    self.ecosystem = require("main.run.ecosystem").new(self.world)
     self.pickups = {}
     local world, rng = self.world, self.rng
     for _, nutrient in ipairs(world.nutrients) do self:_drop(nutrient.pos, "dna", nutrient.rich and 8 or 3) end
@@ -907,6 +908,13 @@ function Simulation:step(dt, x, y)
     x, y = x or 0, y or 0
     local build, world = self.build, self.world
     self.elapsed, self.invuln = self.elapsed + dt, max(0, self.invuln - dt)
+    -- Отдельный фон, не влияющий на боевые сущности и RNG.
+    if self.ecosystem then
+        self.ecosystem.clock=self.ecosystem.clock+dt
+        if self.ecosystem.clock>=2 then
+            require("main.run.ecosystem").update(self.ecosystem,world,0)
+        end
+    end
     self.previous_player = self.player
     local current_biome = world:biome(self.player.x, self.player.y)
     local condition = world.conditions[current_biome]
@@ -1227,6 +1235,7 @@ function Simulation:claim_reward(index, replace_id, award)
 end
 
 local SAVED_KEYS = {
+    "ecosystem",
     "family_id", "stock_capacity", "run_loadout", "spore_charge", "combat_stats", "last_damage",
     "cysts", "reward_queue", "reward_options", "pending_inventory", "offer_quality", "claimed_rewards", "player_genome",
     "minibosses_spawned", "minibosses_defeated", "stage_index", "best_stage", "stage_transition", "boss_reward", "boss_breakup",
@@ -1262,6 +1271,7 @@ function Simulation.restore(saved)
     local self = Simulation.new(saved.seed, nil, saved.upgrades, saved.build.branch, saved.run_loadout)
     self.build:from_dict(saved.build)
     for _, key in ipairs(SAVED_KEYS) do if saved[key] ~= nil then self[key] = copy(saved[key]) end end
+    self.ecosystem = require("main.run.ecosystem").restore(self.world,saved.ecosystem)
     self.rng.state = copy(saved.rng_state)
     self.combat_stats = Stats.restore(saved.combat_stats)
     self.run_loadout = Heredity.normalize(saved.run_loadout)
