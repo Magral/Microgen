@@ -904,6 +904,15 @@ local function run(seed, scenario, horizon_seconds)
     sim.build._synergy_signature=nil
     if scenario.evolve then assert(sim.build:evolve(signature),"Advanced evolution fixture must meet its requirements") end
     if scenario.block_evolution then sim.build.evolution_candidates=function() return {} end end
+    if scenario.signature_specialization then
+        local choices=Catalog.SPECIALIZATIONS[signature] or {}
+        local selected=assert(choices[scenario.signature_specialization],"Unknown signature specialization")
+        assert(sim.build:stored_rank(signature)>=6,"Specialization fixture requires maximum rank")
+        sim.build.specializations[signature]=selected.id
+    end
+    local start_signature_specialization=sim.build.specializations[signature] or ""
+    local start_cells=sim.build:used_organ_cells()
+    local start_capacity=sim.build.organ_capacity
     local start_synergies=sim.build:active_synergies()
     local start_colony_inputs={
         division=sim.build:stored_rank("division"),
@@ -1239,7 +1248,8 @@ local function run(seed, scenario, horizon_seconds)
         start_barrier=start_colony_inputs.barrier,start_barrier_capacity=start_colony_inputs.barrier_capacity,
         start_armor=start_colony_inputs.armor,
         start_regen=start_colony_inputs.regen,start_synergies=start_colony_inputs.synergies,
-        start_evolved=start_colony_inputs.evolved}
+        start_evolved=start_colony_inputs.evolved,start_signature_specialization=start_signature_specialization,
+        start_cells=start_cells,start_capacity=start_capacity}
 end
 
 local function run_batch(marker,scenario,seeds)
@@ -2550,6 +2560,31 @@ function M.run()
         local neither=run_batch("MICROGEN SPECIALIZATION RUN",no_abilities,SPECIALIZATION_SEEDS)
         print_pair_comparison("обе_способности_"..scenario.name,combined,neither,SPECIALIZATION_SEEDS)
     end
+    -- MG-12: сравнение именно специализаций органов, а не кнопок высшей формы.
+    local specialization_pairs=0
+    for _,scenario in ipairs(EVOLUTION_SCENARIOS) do
+        local a,b=Util.copy(scenario),Util.copy(scenario)
+        a.name="signature_1";b.name="signature_2"
+        a.signature_specialization=1;b.signature_specialization=2
+        a.block_evolution=true;b.block_evolution=true
+        a.horizon_seconds=180;b.horizon_seconds=180
+        local first=run_batch("MICROGEN MG12 SIGNATURE RUN",a,SPECIALIZATION_SEEDS)
+        local second=run_batch("MICROGEN MG12 SIGNATURE RUN",b,SPECIALIZATION_SEEDS)
+        for _,seed in ipairs(SPECIALIZATION_SEEDS) do
+            local x,y=assert(first[seed]),assert(second[seed])
+            assert(x.world_seed==y.world_seed and x.start_cells==y.start_cells
+                and x.start_capacity==y.start_capacity and x.start_synergies==y.start_synergies
+                and x.start_evolved==y.start_evolved,"MG12 paired fixture mismatch")
+            assert(x.start_signature_specialization~="" and y.start_signature_specialization~=""
+                and x.start_signature_specialization~=y.start_signature_specialization,"MG12 specialization mismatch")
+            print(string.format("MICROGEN MG12 SIGNATURE PAIR form=%s seed=%d first=%s second=%s cells=%d capacity=%d",
+                scenario.form,seed,x.start_signature_specialization,y.start_signature_specialization,x.start_cells,x.start_capacity))
+            specialization_pairs=specialization_pairs+1
+        end
+        print_pair_comparison("MG12_signature_"..scenario.form,second,first,SPECIALIZATION_SEEDS)
+    end
+    assert(specialization_pairs==6,"MG12 requires six paired comparisons")
+    print("MICROGEN MG12 SIGNATURE READY pairs=6 forms=3")
     -- Не заменяем контрольную матрицу: ещё 12 честных прогонов на тех же seed.
     -- Обычный старт и подготовленная высшая форма измеряются отдельно.
     local natural_progression_runs={}
