@@ -2327,6 +2327,44 @@ local function validate_form_evolutions_and_synergies()
     assert(options[1].id=="chemoreceptor_ridge" and options[2].kind=="temporary",
         "Tier two preserves the existing reward structure")
     print("MICROGEN MG12 EVOLUTION CHOICE READY")
+    local temp=fresh("predator")
+    assert(#temp.build:evolution_candidates()==0)
+    local seen_temporary={}
+    for n=1,16 do
+        temp.reward_queue={{tier=3,token="mg12-temp-"..n}}
+        temp.reward_options={}
+        local choices=temp:prepare_reward()
+        assert(#choices==3 and choices[1].kind=="temporary" and choices[2].kind=="mutation"
+            and choices[3].kind=="temporary" and choices[1].id~=choices[3].id
+            and choices[1].quality==choices[3].quality,
+            "Legendary reward must retain a regular mutation and offer two distinct temporary choices")
+        seen_temporary[choices[3].id]=true
+    end
+    local variants=0
+    for _ in pairs(seen_temporary) do variants=variants+1 end
+    assert(variants>=2,"Alternative temporary rewards must vary")
+    local selected=temp.reward_options[3].id
+    local restored_temp=assert(Simulation.restore(temp:snapshot()))
+    assert(restored_temp:prepare_reward()[3].id==selected)
+    assert(restored_temp:claim_reward(3) and restored_temp.build:temporary_mutation_rank(selected)==1
+        and not restored_temp:claim_reward(1),"Only one temporary choice may be claimed")
+    -- Полный набор без доступных повышений: никаких новых эффектов и
+    -- никакого обхода лимита трёх мутаций.
+    temp.build.temporary_mutations={}
+    for i=1,3 do
+        temp.build.temporary_mutations[i]={id=Catalog.TEMP_MUTATION_IDS[i],rank=3,quality=3}
+    end
+    temp.reward_queue={{tier=3,token="mg12-temp-full"}}
+    temp.reward_options={}
+    for _,option in ipairs(temp:prepare_reward()) do assert(option.kind~="temporary") end
+    assert(#temp.build.temporary_mutations==3)
+    temp.build.temporary_mutations={}
+    temp.reward_queue={{tier=2,token="mg12-temp-epic"}}
+    temp.reward_options={}
+    local count=0
+    for _,option in ipairs(temp:prepare_reward()) do if option.kind=="temporary" then count=count+1 end end
+    assert(count==1,"Epic reward must retain its previous temporary choice")
+    print("MICROGEN MG12 TEMPORARY CHOICE READY")
     local pred=fresh("predator")
     pred.build.branch="toxic"
     evolve(pred,"chemoreceptor_ridge","magnet")

@@ -1098,6 +1098,16 @@ function Simulation:claim_boss_reward(replace_id, award)
     return true
 end
 
+-- Выбор дополнительной карточки воспроизводится по токену события,
+-- не расходуя RNG симуляции.
+local function reward_alternative(token, alternatives)
+    if #alternatives==0 then return nil end
+    token=tostring(token or "")
+    local hash=0
+    for j=1,#token do hash=(hash*131+token:byte(j))%2147483647 end
+    return alternatives[1+hash%#alternatives]
+end
+
 function Simulation:prepare_reward()
     while self.reward_queue[1] and contains(self.claimed_rewards, self.reward_queue[1].token) do
         table.remove(self.reward_queue, 1)
@@ -1124,10 +1134,7 @@ function Simulation:prepare_reward()
                 if #alternatives>0 then
                     -- Стабильный выбор по идентификатору награды, без расхода RNG
                     -- мира и без повторного броска при открытии сохранения.
-                    local token=tostring(self.reward_queue[1].token or "")
-                    local hash=0
-                    for j=1,#token do hash=(hash*131+token:byte(j))%2147483647 end
-                    local other=alternatives[1+hash%#alternatives]
+                    local other=reward_alternative(self.reward_queue[1].token,alternatives)
                     options[#options+1]={kind="evolution",id=other,quality=build:quality(other)}
                 end
             end
@@ -1152,6 +1159,28 @@ function Simulation:prepare_reward()
     for _, id in ipairs(pool) do
         if #options >= 3 then break end
         options[#options + 1] = { kind = "mutation", id = id, quality = max(tier, Rewards.roll_quality(rng, tier + 2)) }
+    end
+    -- Если легендарная циста не может дать эволюцию, вместо второго
+    -- обычного варианта предлагаем выбор временных эффектов. Первую
+    -- обычную мутацию оставляем. Все прежние броски RNG уже выполнены.
+    if tier==3 and options[1] and options[1].kind=="temporary" and #temporary>1 then
+        local first=options[1]
+        local alternatives={}
+        for _,id in ipairs(temporary) do
+            if id~=first.id and build:can_apply_temporary_mutation(id,first.quality) then
+                alternatives[#alternatives+1]=id
+            end
+        end
+        local id=reward_alternative(self.reward_queue[1].token,alternatives)
+        if id then
+            local alternative={kind="temporary",id=id,quality=first.quality}
+            if #options==3 then
+                assert(options[2].kind=="mutation" and options[3].kind=="mutation")
+                options[3]=alternative
+            else
+                options[#options+1]=alternative
+            end
+        end
     end
     if #options == 0 then options[1] = { kind = "biomass", id = "biomass", quality = tier, amount = 20 + tier * 20 } end
     return options

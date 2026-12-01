@@ -391,6 +391,7 @@ jobs:
                 grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"
                 grep -Fq "MICROGEN MG12 SIGNATURE READY pairs=6 forms=3" "$log"
                 grep -Fq "MICROGEN MG12 EVOLUTION CHOICE READY" "$log"
+                grep -Fq "MICROGEN MG12 TEMPORARY CHOICE READY" "$log"
                 test "$(grep -c "MICROGEN MG12 SIGNATURE PAIR" "$log")" -eq 6
                 test "$(grep -c "MICROGEN BALANCE RUN" "$log")" -eq 18
                 test "$(grep -c "MICROGEN BALANCE SUMMARY" "$log")" -eq 3
