@@ -327,14 +327,14 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
         wave(scene, "ring", actor.pos, radius, "123c35", 0.95, 0)
         wave(scene, "ring", actor.pos, radius, "70ffbb", 0.85 + 0.15 * pulse, 0)
         wave(scene, "ring", actor.pos, radius + (5 + 7 * pulse) / scale, "70ffbb", 0.28 + 0.18 * (1 - pulse), 0)
-        local label = point(actor.pos.x, actor.pos.y - radius - 14 / scale)
-        scene:draw_number(point(label.x + 1 / scale, label.y + 1 / scale), "ПОГЛОТИТЬ", rgb("102c26", 1), .74)
-        scene:draw_number(label, "ПОГЛОТИТЬ", rgb("a2ffcf", 1), .74)
+        local label=scene:place_world_label(point(actor.pos.x,actor.pos.y-radius-14/scale),"ПОГЛОТИТЬ",.74)
+        scene:draw_number(point(label.x+1/scale,label.y+1/scale),"ПОГЛОТИТЬ",rgb("102c26",1),.74)
+        scene:draw_number(label,"ПОГЛОТИТЬ",rgb("a2ffcf",1),.74)
         return
     end
     if sim:is_chemoreceptor_marked(actor) then
         wave(scene,"ring",actor.pos,max(actor.r*1.2,25/scale),"c7acff",.88,0)
-        scene:draw_number(point(actor.pos.x,actor.pos.y-actor.r-18/scale),"ЦЕЛЬ",rgb("dbc9ff",1),.72)
+        scene:draw_world_label(point(actor.pos.x,actor.pos.y-actor.r-18/scale),"ЦЕЛЬ",rgb("dbc9ff",1),.72)
     end
     -- Обычная метка охотника больше не использует абстрактный оранжевый значок.
     if kind == "hunter" and actor.r > sim:body_radius() * 1.08 then
@@ -376,8 +376,8 @@ function Effects.draw_boss(scene, sim, boss, time)
         -- Отступы в логических пикселях не схлопываются при изменении zoom.
         local unit = 1 / max(.01, scene.scale or 1)
         -- 52 логических пикселя между названием атаки и подсказкой уклонения.
-        local title = point(boss.pos.x,boss.pos.y-boss.r-84*unit)
-        local hint = point(boss.pos.x,boss.pos.y-boss.r-32*unit)
+        local title=scene:place_world_label(point(boss.pos.x,boss.pos.y-boss.r-84*unit),attack.name,.83)
+        local hint=scene:place_world_label(point(boss.pos.x,boss.pos.y-boss.r-32*unit),attack.hint,.72)
         scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
         scene:draw_number(point(hint.x+2*unit,hint.y+2*unit),attack.hint,rgb("101421",1),.72)
         scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
@@ -388,7 +388,7 @@ function Effects.draw_boss(scene, sim, boss, time)
         wave(scene, "corona", boss.pos, boss.r * .48, "80ffe6", .44 + pulse * .18, time * .18)
         wave(scene, "skin", boss.pos, boss.r * 0.28, "80ffe6", 0.65 + pulse * 0.35, time)
         wave(scene, "membrane", boss.pos, boss.r * 0.29, "a2ffe1", 0.96, -time)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), "УЯЗВИМ", rgb("a2ffe1", .98), .82)
+        scene:draw_world_label(point(boss.pos.x,boss.pos.y-boss.r-24),"УЯЗВИМ",rgb("a2ffe1",.98),.82)
     end
 end
 

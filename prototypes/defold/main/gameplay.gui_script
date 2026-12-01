@@ -1954,7 +1954,7 @@ local function prepare_visual_capture(app,scene_name)
         enemy("hunter",-220,-190,28)
         enemy("spitter",470,-170,48)
         sim.boss_spawned=true
-        camera={x=center,y=y,scale=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()}
+        camera={x=center,y=y,scale=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom(),hud_visible=true}
     elseif scene_name=="organism" then
         park_landmarks()
         sim.build.organs.armor=6;sim.build.organs.spikes=5;sim.build.organs.devour=5
@@ -2493,7 +2493,11 @@ function init(self)
             draw_effect=function(_,_,frame)
                 if frame=="speck" then boss_specks=boss_specks+1 end
             end,
-            draw_number=function(_,_,label) boss_labels[#boss_labels+1]=label end,
+            place_world_label=function(_,position,label)
+                boss_labels[#boss_labels+1]=label
+                return position
+            end,
+            draw_number=function() end,
         }
         local boss_pattern=sim:boss_attack()
         Effects.draw_boss(boss_fx,sim,{pos=vmath.vector3(),r=100,boss_angle=0,boss_windup=.5},1)
@@ -2502,6 +2506,25 @@ function init(self)
             ("Boss warning must render two contrast layers and one travelling pulse per ray "
                 .."(beams=%d/%d, pulses=%d/%d)"):format(
                     boss_beams,boss_pattern.count*2,boss_specks,boss_pattern.count))
+        local label_fixture=setmetatable({
+            x=730,y=-310,scale=1,width=WIDTH,height=HEIGHT,hud_visible=true,
+            world_label_positions={},test_labels={}
+        },{__index=Scene})
+        label_fixture.draw_number=function(self,p,message)
+            self.test_labels[#self.test_labels+1]={x=p.x,y=p.y,message=message}
+        end
+        local label_a=label_fixture:place_world_label({x=0,y=0},"Споровое кольцо",.83)
+        local label_b=label_fixture:place_world_label({x=0,y=0},"Останься между лучами",.72)
+        local ax,ay=label_fixture:project(label_a)
+        local bx,by=label_fixture:project(label_b)
+        assert(ax>=900 and bx>=900 and by<ay-20,
+            "World labels must avoid the HUD and separate overlapping callouts")
+        label_fixture.hud_visible=false
+        label_fixture.world_label_positions={}
+        local hidden=label_fixture:place_world_label({x=0,y=0},"Без HUD",.72)
+        local hx=label_fixture:project(hidden)
+        assert(math.abs(hx-500)<.01,"Isolated visual scenes must retain their natural label anchors")
+        print("MICROGEN HUD LABEL LAYOUT READY")
         print("MICROGEN SPITTER TELEGRAPH READY")
         local function update_fixture(version, prerelease)
             local tag="defold-"..version

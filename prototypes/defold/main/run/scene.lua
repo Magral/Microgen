@@ -165,7 +165,8 @@ function Scene.new(tissue_atlas)
         walls=pool("substrate"), bed=pool("bed"), landmarks=pool("substrate"),
         fields=pool("fields"), organisms=pool("organisms"), fragments=pool("organisms"), objects=pool("objects"),
         effects=pool("effects"), labels=pool("world_labels",true),
-        motions=setmetatable({},{__mode="k"}), scale=1,
+        motions=setmetatable({},{__mode="k"}), scale=1,width=WIDTH,height=HEIGHT,
+        hud_visible=true,world_label_positions={},
         impact_x=0,impact_y=0,impact_strength=0,
     },Scene)
 end
@@ -233,7 +234,7 @@ function Scene:render_ground(sim)
         local kind=math.max(0,math.min(2,nest.kind or 0))
         if self:draw_landmark(nest.pos,232,kind,nest.used) then
             if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
-            self:draw_number({x=nest.pos.x,y=nest.pos.y-112},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
+            self:draw_world_label({x=nest.pos.x,y=nest.pos.y-112},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
                 nest.used and vmath.vector4(.78,.83,.88,1) or NEST_LABEL_COLORS[kind+1],.72)
         end
     end
@@ -241,7 +242,7 @@ function Scene:render_ground(sim)
         local variant=(index-1)%4
         if self:draw_landmark(colony.pos,339,3+variant,false) then
             if self.capture_counts then self.capture_counts.colonies=self.capture_counts.colonies+1 end
-            self:draw_number({x=colony.pos.x,y=colony.pos.y+139},"КОЛОНИЯ "..tostring(index),
+            self:draw_world_label({x=colony.pos.x,y=colony.pos.y+139},"КОЛОНИЯ "..tostring(index),
                 vmath.vector4(.83,.96,.91,1),.68)
         end
     end
@@ -293,6 +294,42 @@ function Scene:draw_number(p, message, color, scale)
     gui.set_color(slot.node,color)
     gui.set_scale(slot.node,vmath.vector3(scale,scale,1))
     position(slot.node,x,y)
+end
+
+-- Разводим важные подписи с верхней левой панелью HUD и друг с другом.
+-- Позиции считаются в координатах GUI, затем возвращаются в мировые координаты.
+function Scene:place_world_label(p,message,scale)
+    if self.hide_labels then return p end
+    scale=scale or 1
+    local x,y=self:project(p)
+    local width=math.max(76,#message*13*scale)
+    local height=math.max(24,28*scale)
+    if self.hud_visible and x<900 and y>HEIGHT-374 then
+        x=math.min(WIDTH-300,960)
+    end
+    local placed=self.world_label_positions or {}
+    for attempt=1,5 do
+        local collision=false
+        for _,other in ipairs(placed) do
+            if math.abs(x-other.x)<(width+other.width)*.5+12
+                and math.abs(y-other.y)<(height+other.height)*.5+8 then
+                y=y-(height+other.height)*.5-12
+                collision=true
+            end
+        end
+        if not collision then break end
+    end
+    y=math.max(50,math.min(HEIGHT-35,y))
+    placed[#placed+1]={x=x,y=y,width=width,height=height}
+    self.world_label_positions=placed
+    local factor=math.max(.01,self.scale or 1)
+    return {x=self.x+(x-CX)/factor,y=self.y-(y-CY)/factor}
+end
+
+function Scene:draw_world_label(p,message,color,scale)
+    local adjusted=self:place_world_label(p,message,scale)
+    self:draw_number(adjusted,message,color,scale)
+    return adjusted
 end
 
 function Scene:draw_atlas(group,texture,frame,p,width,height,color,angle)
@@ -498,6 +535,8 @@ end
 
 function Scene:render(sim, breakup_time, camera)
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
+    self.hud_visible=not camera or camera.hud_visible==true
+    self.world_label_positions={}
     local target=camera and camera.scale or math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
     if self.sim~=sim or self.world~=sim.world then
         self.sim,self.world=sim,sim.world
