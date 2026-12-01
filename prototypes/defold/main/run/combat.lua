@@ -26,6 +26,23 @@ function Combat:boss_attack(index, seed)
     return PATTERNS[(seed + index) % #PATTERNS + 1]
 end
 
+-- Только поздние стадии: фаза не откатывается из-за регенерации.
+-- Новый шаблон выбирается исключительно в начале заряда.
+function Combat:boss_phase(enemy)
+    if self.stage_index < 4 then return 1 end
+    local ratio = enemy.hp / max(1, enemy.max_hp)
+    local phase = ratio <= .35 and 3 or ratio <= .70 and 2 or 1
+    local previous = enemy.boss_phase
+    if previous == 2 or previous == 3 then phase = max(phase, previous) end
+    return phase
+end
+
+function Combat:boss_charged_attack(enemy)
+    -- Сохранение старой версии или визуальная фикстура без нового поля:
+    -- не меняем рисунок уже объявленной атаки.
+    return PATTERNS[enemy.boss_pattern] or self:boss_attack()
+end
+
 -- Крупные обычные амёбы оставляют больше времени для выхода из контакта.
 -- Урон мини-боссов и боссов сохраняет исходный множитель.
 function Combat:contact_impact(rules, elite)
@@ -503,7 +520,7 @@ function Combat:_boss_windup(enemy, dt)
     if (enemy.boss_windup or 0) > 0 then
         enemy.boss_windup = max(0, enemy.boss_windup - dt)
         if enemy.boss_windup == 0 then
-            local attack = self:boss_attack()
+            local attack = self:boss_charged_attack(enemy)
             for ray = 0, attack.count - 1 do
                 local heading = self:boss_ray_angle(enemy.boss_angle, attack, ray)
                 self:_shot(enemy.pos, offset(point(), heading, attack.speed), 13, true, "enemy", self:_enemy_label(enemy) .. " · " .. attack.name, enemy.id)
@@ -515,6 +532,8 @@ function Combat:_boss_windup(enemy, dt)
     end
     enemy.shot_cd = max(0, enemy.shot_cd - dt)
     if enemy.shot_cd > 0 or distance_squared(enemy.pos, self.player) > 460^2 or self:_safe_zone(self.player) then return end
+    enemy.boss_phase = self:boss_phase(enemy)
+    enemy.boss_pattern = (self.world.seed_value + self.stage_index + enemy.boss_phase - 1) % #PATTERNS + 1
     enemy.boss_angle = V.angle(self.player.x - enemy.pos.x, self.player.y - enemy.pos.y)
     enemy.boss_windup = 1.1
     self:_feedback("attack_warning", enemy.pos)

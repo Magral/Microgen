@@ -2538,7 +2538,53 @@ local function validate_world_label_layout()
     print("MICROGEN WORLD LABEL LAYOUT READY hud=clear objects=clear labels=2")
 end
 
+local function validate_mg14_boss_phases()
+    for _,seed in ipairs({147,347,947}) do
+        local sim=Simulation.new(seed)
+        sim.stage_index=4
+        sim._safe_zone=function() return false end
+        sim._feedback=function() end
+        local boss=assert(sim:spawn_enemy(sim.player,"boss"))
+        local base=sim:boss_attack()
+        local names={}
+        local function charge(hp,phase)
+            boss.hp=boss.max_hp*hp
+            boss.shot_cd=0
+            boss.boss_windup=0
+            sim:_boss_windup(boss,.01)
+            assert(boss.boss_phase==phase and boss.boss_windup==1.1,"Boss phase charge")
+            local attack=sim:boss_charged_attack(boss)
+            names[phase]=attack.name
+            return attack
+        end
+        local first=charge(.95,1)
+        assert(first==base,"Initial archetype")
+        boss.hp=boss.max_hp*.30
+        assert(sim:boss_charged_attack(boss)==first,"Damage cannot change the announced attack")
+        local saved=assert(Simulation.restore(sim:snapshot()))
+        local restored
+        for _,e in ipairs(saved.enemies) do if e.id==boss.id then restored=e end end
+        assert(restored and restored.boss_phase==1 and saved:boss_charged_attack(restored).name==first.name,
+            "Charged pattern survives checkpoint")
+        local shots=0
+        sim._shot=function(_,_,_,damage) assert(damage==13,"Projectile damage");shots=shots+1 end
+        sim:_boss_windup(boss,1.1)
+        assert(shots==first.count and boss.boss_exposed==1.5,"Telegraph must match fired pattern")
+        charge(.65,2)
+        charge(.30,3)
+        assert(names[1]~=names[2] and names[1]~=names[3] and names[2]~=names[3],"Three distinct patterns")
+        assert(charge(.85,3).name==names[3],"Regeneration must not revert a phase")
+        assert(sim:boss_attack()==base,"Reward archetype remains stable")
+        boss.boss_pattern=nil
+        assert(sim:boss_charged_attack(boss)==base,"Legacy pending charge")
+        sim.stage_index=3
+        assert(charge(.20,1)==sim:boss_attack(),"Early stages retain their pattern")
+    end
+    print("MICROGEN MG14 BOSS PHASES READY seeds=3 phases=3 checkpoint=1")
+end
+
 function M.run()
+    validate_mg14_boss_phases()
     require("main.run.build_diversity_smoke").run()
     validate_world_label_layout()
     validate_pickup_metrics()

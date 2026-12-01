@@ -362,7 +362,11 @@ end
 
 function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
-        local attack = sim:boss_attack()
+        local attack = sim:boss_charged_attack(boss)
+        local attack_title = attack.name
+        if sim.stage_index >= 4 and boss.boss_phase then
+            attack_title = "Фаза " .. boss.boss_phase .. " · " .. attack.name
+        end
         local charge = Geometry.charge(boss.boss_windup,1.1)
         local pulse = 0.5 + 0.5 * sin(time * (8 + charge * 7))
         -- Два локальных сигнала заряда вместо четырёх перекрывающихся ореолов.
@@ -390,11 +394,11 @@ function Effects.draw_boss(scene, sim, boss, time)
         -- Подписи начинаются за пределами полного силуэта босса, включая
         -- шипы и ореол; между названием атаки и подсказкой остаётся 38 px.
         local visual_extent=boss.r*2.15
-        local title=scene:place_world_label(point(boss.pos.x,boss.pos.y-visual_extent-24*unit),attack.name,.83)
+        local title=scene:place_world_label(point(boss.pos.x,boss.pos.y-visual_extent-24*unit),attack_title,.83)
         local hint=scene:place_world_label(point(boss.pos.x,boss.pos.y-visual_extent-62*unit),attack.hint,.72)
         if title then
-            scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
-            scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
+            scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack_title,rgb("101421",1),.83)
+            scene:draw_number(title,attack_title,rgb(attack.color,1),.83)
         end
         if hint then
             scene:draw_number(point(hint.x+2*unit,hint.y+2*unit),attack.hint,rgb("101421",1),.72)
