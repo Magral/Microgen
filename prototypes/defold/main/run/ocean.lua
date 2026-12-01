@@ -1,5 +1,7 @@
 local Random = require "main.run.rng"
 local ScreenLayout = require "main.run.screen_layout"
+local WaterMotion = require "visual_core.water_motion"
+local Flora = require "main.run.ocean_flora"
 local Ocean = {}
 Ocean.__index = Ocean
 
@@ -27,21 +29,14 @@ local function place(n,x,y,w,h)
     gui.set_size(n,vmath.vector3(w,h,0))
 end
 
-local function flow(x,y,time)
-    return (math.sin(y*.0019+time*.23)+math.cos(x*.0011-y*.0008-time*.12))*12,
-        (math.cos(x*.0018-time*.18)-math.sin(y*.001+time*.11))*12
-end
-
-local function wrap(p,c,v)
-    return c+(p-c+v)%(v*2)-v
-end
+local flow,wrap=WaterMotion.flow,WaterMotion.wrap
 
 function Ocean.new(width,height,cx,cy)
     local background=node("water","liquid","liquid_flow")
     place(background,width*.5,height*.5,width,height)
     gui.set_material(background,"liquid")
     return setmetatable({width=width,height=height,cx=cx,cy=cy,background=background,
-        particles={},depths={},wakes={},wake_nodes={},tracking={},points={},time=0,tick=0},Ocean)
+        particles={},depths={},wakes={},wake_nodes={},tracking={},points={},flora=Flora.new(),time=0,tick=0},Ocean)
 end
 
 function Ocean:reset(seed,x,y,scale,elapsed)
@@ -129,7 +124,7 @@ function Ocean:begin(sim,x,y,scale)
     gui.set(self.background,fluid_view,vmath.vector4(
         x-(self.cx+extra_x)/scale,y-(self.height-self.cy+extra_y)/scale,
         cover_width/scale,cover_height/scale))
-    gui.set(self.background,fluid_stage,vmath.vector4(self.time,sim.world.boundary_phase,sim.world.w*sim.world.tile_size*.5,0))
+    gui.set(self.background,fluid_stage,vmath.vector4(self.time,sim.world.boundary_phase,sim.world.w*sim.world.tile_size*.5,(sim.world.seed_value%1021)/1021))
     return dt
 end
 
@@ -151,6 +146,7 @@ end
 function Ocean:draw(x,y,scale)
     local dt,tick,time=self.dt,self.tick,self.time
     local w,h=self.width,self.height
+    Flora.draw(self.flora,self.sim.world,x,y,scale,self.cx,self.cy,w,h,time)
     for _,item in ipairs(self.depths) do
         item.x=wrap(item.x,x,w*.80/(scale*.38))
         item.y=wrap(item.y,y,h*.85/(scale*.38))
@@ -203,6 +199,7 @@ function Ocean:draw(x,y,scale)
 end
 
 function Ocean:hide()
+    Flora.hide(self.flora)
     gui.set_enabled(self.background,false)
     self.points={}
     for _,item in ipairs(self.particles) do

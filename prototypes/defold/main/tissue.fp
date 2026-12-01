@@ -93,10 +93,12 @@ void main()
         // Влажный блик следует деформированной поверхности, не меняя альфа-контур.
         mediump float facing = max(0.0, dot(source / max(0.001,sqrt(radius2)), vec2(-0.53,0.85)));
         mediump float wet_rim = facing*facing*facing*rim;
+        // Плавное перетекание света вслед за внутренним движением ткани.
+        mediump float shimmer = 0.86 + 0.14 * clamp(0.5 + circulation * 4.0,0.0,1.0);
         rgba.rgb = min(rgba.rgb * (0.74 + 0.40 * lit - 0.12*deep_side)
             + rim_color * brightness * rim * rim_flow * 0.32
             + vec3(0.16,0.19,0.18)*brightness*inner_light*rgba.a
-            + vec3(0.09,0.13,0.11)*wet_rim*brightness*rgba.a, vec3(rgba.a));
+            + vec3(0.09,0.13,0.11)*wet_rim*brightness*rgba.a*shimmer, vec3(rgba.a));
     }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already

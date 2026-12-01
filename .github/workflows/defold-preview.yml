@@ -187,7 +187,103 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - name: Capture visual scenes from native Linux runtime
+        id: visual_capture
+        timeout-minutes: 8
+        working-directory: prototypes/defold
+        run: |
+          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null \
+              || ! command -v scrot >/dev/null || ! command -v convert >/dev/null \
+              || ! command -v identify >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool scrot imagemagick libglu1-mesa libopenal1
+          fi
+          mkdir -p "$RUNNER_TEMP/defold-smoke"
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
+            cd "$(dirname "$1")"
+            # Пять независимых сцен на четырёх разрешениях: общий забег,
+            # организм, гнёзда, колонии и телеграфия боссов. Всего ровно 20 PNG.
+            for scene in run organism nests colonies bosses; do
+              for profile in standard wide taller narrow; do
+                case "$profile" in
+                  standard) width=1230; height=540 ;;
+                  wide) width=1400; height=540 ;;
+                  taller) width=1200; height=600 ;;
+                  narrow) width=1000; height=540 ;;
+                esac
+                visual_home="$2/visual-home-$scene-$profile"
+                visual_log="$2/visual-$scene-$profile.log"
+                visual_root="$2/visual-root-$scene-$profile.png"
+                visual_image="$2/visual-$scene-$profile.png"
+                mkdir -p "$visual_home"
+                expected_width=$((width * 2))
+                expected_height=$((height * 2))
+                case "$scene" in
+                  run) expected_marker="MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4" ;;
+                  organism) expected_marker="MICROGEN VISUAL CAPTURE READY scene=organism seed=147 stage=4 level=41 organs=acid,enzymes,infection" ;;
+                  nests) expected_marker="MICROGEN VISUAL CAPTURE READY scene=nests seed=147 stage=4 level=41 nests=4" ;;
+                  colonies) expected_marker="MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4" ;;
+                  bosses) expected_marker="MICROGEN VISUAL CAPTURE READY scene=bosses seed=147 stage=4 level=41 boss=1 miniboss=1 spitter=1 telegraphs=ready" ;;
+                esac
+                HOME="$visual_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl --config=display.width=2460 --config=display.height=1080 --config=display.window_width="$width" --config=display.window_height="$height" --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$visual_log" 2>&1 &
+                pid=$!
+                dump_visual_failure() {
+                  status=$?
+                  if (( status != 0 )); then
+                    echo "Visual capture log for $scene/$profile:"
+                    cat "$visual_log" 2>/dev/null || true
+                  fi
+                  kill "$pid" 2>/dev/null || true
+                }
+                trap dump_visual_failure EXIT
+                ready=0
+                for attempt in {1..100}; do
+                  if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
+                  if grep -Fq "$expected_marker" "$visual_log"; then ready=1; break; fi
+                  kill -0 "$pid"
+                  sleep 0.2
+                done
+                test "$ready" -eq 1
+                window_id=$(xdotool search --onlyvisible --name "^Microgen Defold$" | head -n 1)
+                xdotool windowsize --sync "$window_id" "$expected_width" "$expected_height"
+                sleep 2
+                kill -0 "$pid"
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
+                eval "$(xdotool getwindowgeometry --shell "$window_id")"
+                test "$WIDTH" -eq "$expected_width" && test "$HEIGHT" -eq "$expected_height"
+                printf -v crop '%sx%s+%s+%s' "$WIDTH" "$HEIGHT" "$X" "$Y"
+                scrot "$visual_root"
+                convert "$visual_root" -crop "$crop" +repage "$visual_image"
+                dimensions=$(identify -format "%wx%h" "$visual_image")
+                printf -v expected_dimensions '%sx%s' "$expected_width" "$expected_height"
+                test "$dimensions" = "$expected_dimensions"
+                deviation=$(identify -format "%[standard-deviation]" "$visual_image")
+                awk -v value="$deviation" "BEGIN { exit !(value > 0.01) }"
+                printf "MICROGEN VISUAL IMAGE READY scene=%s profile=%s logical=%sx%s pixels=%s sha=%s\n" "$scene" "$profile" "$width" "$height" "$dimensions" "$(sha256sum "$visual_image" | cut -d" " -f1)" >> "$visual_log"
+                rm -f "$visual_root"
+                kill -KILL "$pid" 2>/dev/null || true
+                wait "$pid" 2>/dev/null || true
+                trap - EXIT
+                printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
+              done
+            done
+            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 20
+          ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
+
+      - name: Upload visual captures independently
+        if: ${{ !cancelled() && (steps.visual_capture.outcome == 'success' || steps.visual_capture.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-Defold-Visual-Captures
+          path: |
+            ${{ runner.temp }}/defold-smoke/visual-*.png
+            ${{ runner.temp }}/defold-smoke/visual-*.log
+          if-no-files-found: warn
+
       - name: Build and run native Linux smoke test
+        if: ${{ !cancelled() && (steps.visual_capture.outcome == 'success' || steps.visual_capture.outcome == 'failure') }}
         timeout-minutes: 22
         working-directory: prototypes/defold
         run: |
@@ -251,6 +347,8 @@ jobs:
               grep -Fq "MICROGEN MUTATION CARDS READY" "$log"
               grep -Fq "MICROGEN CYST CARDS READY" "$log"
               grep -Fq "MICROGEN RECOMMENDATIONS READY" "$log"
+              grep -Fq "MICROGEN VOLUME ORGAN ART READY" "$log"
+              grep -Fq "MICROGEN PROCEDURAL FLORA READY" "$log"
               grep -Fq "MICROGEN SYNERGY EFFECT CARDS READY" "$log"
               grep -Fq "MICROGEN SPITTER TELEGRAPH READY" "$log"
               grep -Fq "MICROGEN UPDATE PATH READY" "$log"
@@ -338,73 +436,6 @@ jobs:
               trap - EXIT
               printf "Passed %s profile (%sx%s)\\n" "$profile" "$width" "$height"
             done
-            # Пять независимых сцен на четырёх разрешениях: общий забег,
-            # организм, гнёзда, колонии и телеграфия боссов. Всего ровно 20 PNG.
-            for scene in run organism nests colonies bosses; do
-              for profile in standard wide taller narrow; do
-                case "$profile" in
-                  standard) width=1230; height=540 ;;
-                  wide) width=1400; height=540 ;;
-                  taller) width=1200; height=600 ;;
-                  narrow) width=1000; height=540 ;;
-                esac
-                visual_home="$2/visual-home-$scene-$profile"
-                visual_log="$2/visual-$scene-$profile.log"
-                visual_root="$2/visual-root-$scene-$profile.png"
-                visual_image="$2/visual-$scene-$profile.png"
-                mkdir -p "$visual_home"
-                expected_width=$((width * 2))
-                expected_height=$((height * 2))
-                case "$scene" in
-                  run) expected_marker="MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4" ;;
-                  organism) expected_marker="MICROGEN VISUAL CAPTURE READY scene=organism seed=147 stage=4 level=41 organs=acid,enzymes,infection" ;;
-                  nests) expected_marker="MICROGEN VISUAL CAPTURE READY scene=nests seed=147 stage=4 level=41 nests=4" ;;
-                  colonies) expected_marker="MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4" ;;
-                  bosses) expected_marker="MICROGEN VISUAL CAPTURE READY scene=bosses seed=147 stage=4 level=41 boss=1 miniboss=1 spitter=1 telegraphs=ready" ;;
-                esac
-                HOME="$visual_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl --config=display.width=2460 --config=display.height=1080 --config=display.window_width="$width" --config=display.window_height="$height" --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$visual_log" 2>&1 &
-                pid=$!
-                dump_visual_failure() {
-                  status=$?
-                  if (( status != 0 )); then
-                    echo "Visual capture log for $scene/$profile:"
-                    cat "$visual_log" 2>/dev/null || true
-                  fi
-                  kill "$pid" 2>/dev/null || true
-                }
-                trap dump_visual_failure EXIT
-                ready=0
-                for attempt in {1..100}; do
-                  if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
-                  if grep -Fq "$expected_marker" "$visual_log"; then ready=1; break; fi
-                  kill -0 "$pid"
-                  sleep 0.2
-                done
-                test "$ready" -eq 1
-                window_id=$(xdotool search --onlyvisible --name "^Microgen Defold$" | head -n 1)
-                xdotool windowsize --sync "$window_id" "$expected_width" "$expected_height"
-                sleep 2
-                kill -0 "$pid"
-                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
-                eval "$(xdotool getwindowgeometry --shell "$window_id")"
-                test "$WIDTH" -eq "$expected_width" && test "$HEIGHT" -eq "$expected_height"
-                printf -v crop '%sx%s+%s+%s' "$WIDTH" "$HEIGHT" "$X" "$Y"
-                scrot "$visual_root"
-                convert "$visual_root" -crop "$crop" +repage "$visual_image"
-                dimensions=$(identify -format "%wx%h" "$visual_image")
-                printf -v expected_dimensions '%sx%s' "$expected_width" "$expected_height"
-                test "$dimensions" = "$expected_dimensions"
-                deviation=$(identify -format "%[standard-deviation]" "$visual_image")
-                awk -v value="$deviation" "BEGIN { exit !(value > 0.01) }"
-                printf "MICROGEN VISUAL IMAGE READY scene=%s profile=%s logical=%sx%s pixels=%s sha=%s\n" "$scene" "$profile" "$width" "$height" "$dimensions" "$(sha256sum "$visual_image" | cut -d" " -f1)" >> "$visual_log"
-                rm -f "$visual_root"
-                kill -KILL "$pid" 2>/dev/null || true
-                wait "$pid" 2>/dev/null || true
-                trap - EXIT
-                printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
-              done
-            done
-            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 20
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
 
       # Внутренняя сборка для проверки на устройстве. Не создаёт тег или публичный релиз.

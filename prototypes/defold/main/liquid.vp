@@ -18,7 +18,7 @@ uniform fs_uniforms {
 void main() {
     var_uv = vec2(texcoord0.x,1.0-texcoord0.y);
     var_world = fluid_view.xy + var_uv*fluid_view.zw;
-    vec2 p = var_world*0.00072;
+    vec2 p = var_world*0.00072 + fluid_stage.w*vec2(0.73,0.41);
     float time = fluid_stage.x;
     var_optical = vec4(p + time*vec2(0.006,-0.003),p*1.73 + time*vec2(-0.004,0.005));
     gl_Position = view_proj * vec4(position, 1.0);
