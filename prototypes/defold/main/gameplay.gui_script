@@ -2632,11 +2632,12 @@ function init(self)
         app:draw_hud()
         assert(app.hud_has_barrier and gui.get_text(app.shield_metric):find("Щит готов",1,true))
         local vitals_position,vitals_size=gui.get_position(app.vitals),gui.get_size(app.vitals)
+        assert(vitals_size.x==VITALS_WIDTH and vitals_size.y==VITALS_HEIGHT,"Размер панели HUD должен соответствовать компактному макету")
         assert(math.abs(vitals_position.x-vitals_size.x/2)<0.01,
             "Gameplay vitals panel must touch the left scene edge")
         sim.cooldowns.barrier=4
         app:draw_hud()
-        assert(gui.get_size(app.shield).x==360 and gui.get_text(app.shield_metric):find("4.0",1,true))
+        assert(math.abs(gui.get_size(app.shield).x-VITALS_METER/2)<.01 and gui.get_text(app.shield_metric):find("4.0",1,true))
         sim.build.organs.barrier=nil
         app:draw_hud()
         assert(not app.hud_has_barrier and gui.get_size(app.vitals).y==VITALS_HEIGHT-60)
