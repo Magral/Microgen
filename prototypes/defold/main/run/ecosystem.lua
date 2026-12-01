@@ -13,7 +13,8 @@ end
 local function zone(world,i)
     local seed=(world.seed_value+i*193)%997
     return {food=70+seed%31,grazers=24+seed%17,scavengers=16+seed%11,
-        predators=5+seed%5,flow=0,caught=0,shortage=0,target="grazers"}
+        predators=5+seed%5,flow=0,caught=0,shortage=0,target="grazers",
+        detritus=12+seed%13,flows={grazers=0,scavengers=0,predators=0}}
 end
 function M.new(world)
     return {tick=0,clock=0,zones={zone(world,1),zone(world,2)},
@@ -35,6 +36,14 @@ function M.restore(world,saved)
             z.food=integer(src.food,0,RESOURCE_CAP,z.food)
             for _,key in ipairs(species) do z[key]=integer(src[key],0,CAP,z[key]) end
             z.flow=integer(src.flow,-3,3,0)
+            z.detritus=integer(src.detritus,0,RESOURCE_CAP,z.detritus)
+            if type(src.flows)=="table" then
+                for _,key in ipairs(species) do z.flows[key]=integer(src.flows[key],-1,1,0) end
+                z.flow=z.flows.grazers+z.flows.scavengers+z.flows.predators
+            else
+                -- Старый общий поток не содержит информации о видах.
+                z.flow=0
+            end
             z.caught=integer(src.caught,0,24,0)
             z.shortage=integer(src.shortage,0,23,0)
             z.target=src.target=="scavengers" and "scavengers" or "grazers"
@@ -50,6 +59,11 @@ local function cycle(state,world)
         z.food=min(RESOURCE_CAP,z.food+recharge)
         local demand_g=floor(z.grazers/7)
         local demand_s=floor(z.scavengers/9)
+        -- Сапрофаги перерабатывают остатки охоты, при нехватке
+        -- конкурируют с потребителями взвеси за общий ресурс.
+        local recycled=min(z.detritus,demand_s)
+        z.detritus=z.detritus-recycled
+        demand_s=demand_s-recycled
         -- Обе популяции используют общий ресурс. Очерёдность меняется,
         -- чтобы ни один вид не получал постоянное преимущество.
         local g,s
@@ -64,6 +78,7 @@ local function cycle(state,world)
         state.competition=state.competition+shortage
         z.grazers=max(0,z.grazers-(demand_g-g))
         z.scavengers=max(0,z.scavengers-(demand_s-s))
+        z.detritus=min(RESOURCE_CAP,z.detritus+shortage)
         if g==demand_g and z.food>=15 then z.grazers=min(CAP,z.grazers+1) end
         if s==demand_s and z.food>=12 and state.tick%2==0 then z.scavengers=min(CAP,z.scavengers+1) end
         -- Хищники охотятся на более многочисленный вид; поедание
@@ -73,6 +88,9 @@ local function cycle(state,world)
         z.target,z.caught=target,caught
         z[target]=z[target]-caught
         state.hunted=state.hunted+caught
+        z.detritus=min(RESOURCE_CAP,z.detritus+caught*2)
+        -- Разложение ограничивает накопление даже при отсутствии сапрофагов.
+        z.detritus=max(0,z.detritus-floor(z.detritus/20))
         if caught>0 and state.tick%3==0 then z.predators=min(CAP,z.predators+1)
         elseif caught==0 and state.tick%2==0 then z.predators=max(0,z.predators-1) end
         -- Фоновое заселение из глубины не даёт навсегда обнулить вид.
@@ -80,18 +98,21 @@ local function cycle(state,world)
             for _,key in ipairs(species) do z[key]=max(1,z[key]) end
         end
         z.flow=0
+        for _,key in ipairs(species) do z.flows[key]=0 end
     end
     local a,b=state.zones[1],state.zones[2]
     -- Один мигрант на вид и шаг: перенос сохраняет суммарную численность.
     for _,key in ipairs(species) do
         local delta=a[key]-b[key]
         local score=delta
-        if key~="predators" then score=score+(b.food-a.food)/4
+        if key=="grazers" then score=score+(b.food-a.food)/4
+        elseif key=="scavengers" then score=score+(b.food-a.food)/8+(b.detritus-a.detritus)/3
         else score=score+((b.grazers+b.scavengers)-(a.grazers+a.scavengers))/4 end
         local from,to,sign=a,b,1
         if score<0 then from,to,sign=b,a,-1 end
         if math.abs(score)>=5 and from[key]>1 and to[key]<CAP then
             from[key]=from[key]-1;to[key]=to[key]+1
+            a.flows[key]=sign;b.flows[key]=-sign
             a.flow=a.flow+sign;b.flow=b.flow-sign
             state.migrated=state.migrated+1
         end
@@ -118,18 +139,33 @@ function M.test(world)
         for z=1,2 do
             local x,y=a.zones[z],b.zones[z]
             assert(x.food==y.food and x.food>=0 and x.food<=RESOURCE_CAP and x.flow==y.flow and x.caught==y.caught
-                and x.shortage==y.shortage and x.target==y.target,"Resource bounds")
+                and x.shortage==y.shortage and x.target==y.target and x.detritus==y.detritus
+                and x.detritus>=0 and x.detritus<=RESOURCE_CAP,"Resource bounds")
             for _,key in ipairs(species) do
                 assert(x[key]==y[key] and x[key]>=0 and x[key]<=CAP,"Population bounds")
+                assert(x.flows[key]==y.flows[key] and math.abs(x.flows[key])<=1,"Species flow bounds")
             end
         end
         assert(a.zones[1].flow+a.zones[2].flow==0,"Migration conservation")
+        for _,key in ipairs(species) do
+            assert(a.zones[1].flows[key]+a.zones[2].flows[key]==0,"Species migration conservation")
+        end
     end
     assert(a.tick==300 and a.hunted>0 and a.migrated>0,"Ecology must actually evolve")
     local stressed=M.new(world)
-    stressed.zones[1].food=0;stressed.zones[1].grazers=CAP;stressed.zones[1].scavengers=CAP
+    stressed.zones[1].food=0;stressed.zones[1].detritus=0
+    stressed.zones[1].grazers=CAP;stressed.zones[1].scavengers=CAP
     M.update(stressed,world,2)
     assert(stressed.competition>0,"Competition must consume shared food")
+    local chain=M.new(world)
+    for _,z in ipairs(chain.zones) do
+        z.food=0;z.detritus=40;z.grazers=20;z.scavengers=27;z.predators=0
+    end
+    M.update(chain,world,2)
+    assert(chain.zones[1].detritus<40 and chain.zones[1].scavengers>=27,"Scavengers consume detritus")
+    local old=M.new(world)
+    old.zones[1].detritus=nil;old.zones[1].flows=nil
+    assert(M.restore(world,old).zones[1].detritus>=0,"Legacy ecosystem recovery")
     return a
 end
 return M

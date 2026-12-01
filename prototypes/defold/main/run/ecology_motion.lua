@@ -23,9 +23,10 @@ end
 function M.velocity(item,others,z,time,viscosity)
     local vx,vy=Water.flow(item.x,item.y,time)
     vx,vy=vx*.35,vy*.35
-    local migration=(item.ecology_zone==1 and z.flow or -z.flow)*8
-    vx=vx+migration
     local role=item.role
+    local flow=z.flows and (z.flows[role] or 0) or z.flow
+    local migration=(item.ecology_zone==1 and flow or -flow)*8
+    vx=vx+migration
     local best,distance=nil,600*600
     for _,other in ipairs(others) do
         if other~=item and other.ecology_zone==item.ecology_zone then
@@ -65,6 +66,11 @@ function M.test()
     assert(M.velocity(a,{a,b},z,0,0)<M.velocity(a,{a},z,0,0),"Competition separation")
     z.shortage=0;z.flow=3
     assert(M.velocity(a,{a},z,0,0)>M.velocity(a,{a},{flow=0,caught=0,shortage=0},0,0),"Migration drift")
+    -- Встречные потоки видов не исчезают при нулевом общем потоке.
+    z.flow=0;z.flows={grazers=-1,scavengers=1,predators=0}
+    local still={flow=0,caught=0,shortage=0}
+    assert(M.velocity(a,{a},z,0,0)>M.velocity(a,{a},still,0,0),"Scavenger migration")
+    assert(M.velocity(b,{b},z,0,0)<M.velocity(b,{b},still,0,0),"Opposite grazer migration")
     local x,y=M.velocity(a,{a,b},z,0,1)
     assert(x*x+y*y<=36*36+.001,"Viscous speed cap")
     assert(M.role({grazers=0,scavengers=0,predators=0},1)=="empty")
