@@ -29,7 +29,8 @@ function M.placements(world)
         p.depth=p.kind=="kelp" and .84 or .62
         p.condition=world.conditions[p.biome] or 0
         p.visual=BiomeVisual.profile(p.condition)
-        p.stretch=p.kind=="kelp" and 1.22 or .86
+        p.stretch=p.kind=="kelp" and p.visual.kelp_stretch or p.visual.coral_stretch
+        p.margin_factor=math.sqrt(p.stretch*p.stretch+1/(p.stretch*p.stretch))
     end
     return points
 end
@@ -70,7 +71,7 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
         local radius=math.max(30,math.min(160,115*p.scale*scale*p.visual.growth))
         local tx,ty=cx+(p.x-center_x-dx)*scale,cy-(p.y-center_y-dy)*scale
         -- Диагональ повёрнутого прямоугольника + максимальный сдвиг от Motion.sway.
-        local margin=radius*1.5+8
+        local margin=radius*p.margin_factor+8
         if tx>=-margin and tx<=w+margin and ty>=-margin and ty<=h+margin then
             local name=texture(state,p.variant)
             if name then
@@ -117,7 +118,7 @@ function M.test(world)
     assert(#a>0 and #a<=112 and #a==#b,"Flora count must be bounded")
     for i,p in ipairs(a) do
         assert(p.x==b[i].x and p.y==b[i].y and p.variant==b[i].variant and p.visual==b[i].visual,"Flora must follow the world seed")
-        assert(p.stretch>=.86 and p.stretch<=1.22 and p.visual.growth>0,"Bounded flora geometry")
+        assert(p.stretch>=.78 and p.stretch<=1.34 and p.margin_factor>=math.sqrt(2) and p.visual.growth>0,"Bounded flora geometry")
         assert(variants[p.variant] and p.x>=0 and p.y>=0 and p.x<=world.w*world.tile_size
             and p.y<=world.h*world.tile_size,"Flora placement must be within world")
     end

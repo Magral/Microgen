@@ -13,7 +13,7 @@ end
 local function zone(world,i)
     local seed=(world.seed_value+i*193)%997
     return {food=70+seed%31,grazers=24+seed%17,scavengers=16+seed%11,
-        predators=5+seed%5,flow=0}
+        predators=5+seed%5,flow=0,caught=0,shortage=0,target="grazers"}
 end
 function M.new(world)
     return {tick=0,clock=0,zones={zone(world,1),zone(world,2)},
@@ -35,6 +35,9 @@ function M.restore(world,saved)
             z.food=integer(src.food,0,RESOURCE_CAP,z.food)
             for _,key in ipairs(species) do z[key]=integer(src[key],0,CAP,z[key]) end
             z.flow=integer(src.flow,-3,3,0)
+            z.caught=integer(src.caught,0,24,0)
+            z.shortage=integer(src.shortage,0,23,0)
+            z.target=src.target=="scavengers" and "scavengers" or "grazers"
         end
     end
     return state
@@ -57,6 +60,7 @@ local function cycle(state,world)
         end
         z.food=z.food-g-s
         local shortage=demand_g+demand_s-g-s
+        z.shortage=shortage
         state.competition=state.competition+shortage
         z.grazers=max(0,z.grazers-(demand_g-g))
         z.scavengers=max(0,z.scavengers-(demand_s-s))
@@ -66,6 +70,7 @@ local function cycle(state,world)
         -- ограничено количеством добычи и численностью хищников.
         local target=z.grazers>=z.scavengers and "grazers" or "scavengers"
         local caught=min(z[target],floor(z.predators/4))
+        z.target,z.caught=target,caught
         z[target]=z[target]-caught
         state.hunted=state.hunted+caught
         if caught>0 and state.tick%3==0 then z.predators=min(CAP,z.predators+1)
@@ -112,7 +117,8 @@ function M.test(world)
             and a.migrated==b.migrated and a.competition==b.competition,"Ecology determinism")
         for z=1,2 do
             local x,y=a.zones[z],b.zones[z]
-            assert(x.food==y.food and x.food>=0 and x.food<=RESOURCE_CAP and x.flow==y.flow,"Resource bounds")
+            assert(x.food==y.food and x.food>=0 and x.food<=RESOURCE_CAP and x.flow==y.flow and x.caught==y.caught
+                and x.shortage==y.shortage and x.target==y.target,"Resource bounds")
             for _,key in ipairs(species) do
                 assert(x[key]==y[key] and x[key]>=0 and x[key]<=CAP,"Population bounds")
             end

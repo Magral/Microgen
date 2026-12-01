@@ -370,6 +370,7 @@ jobs:
               grep -Fq "MICROGEN RECOMMENDATIONS READY" "$log"
               grep -Fq "MICROGEN MG12 SUPPORT HINT READY" "$log"
               grep -Fq "MICROGEN MG13 ECOLOGY READY seeds=8 ticks=300 checkpoint=1" "$log"
+              grep -Fq "MICROGEN MG13 ECOLOGY MOTION READY" "$log"
               grep -Fq "MICROGEN VOLUME ORGAN ART READY textures=30 deterministic=1" "$log"
               grep -Fq "MICROGEN EVOLUTION ART READY results=9" "$log"
               grep -Fq "MICROGEN PROCEDURAL FLORA READY" "$log"

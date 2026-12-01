@@ -61,6 +61,8 @@ local function check_transition_debounce(seed)
 end
 
 function M.run()
+    require("main.run.ecology_motion").test()
+    print("MICROGEN MG13 ECOLOGY MOTION READY")
     local seeds = {147, 347, 497, 697, 947, 1347, 2347, 3347}
     for _, seed in ipairs(seeds) do
         local world = World.generate(seed)

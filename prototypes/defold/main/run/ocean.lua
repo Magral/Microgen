@@ -3,6 +3,7 @@ local ScreenLayout = require "main.run.screen_layout"
 local WaterMotion = require "visual_core.water_motion"
 local Flora = require "main.run.ocean_flora"
 local BiomeVisual = require "main.run.biome_visual"
+local EcologyMotion = require "main.run.ecology_motion"
 local Ocean = {}
 Ocean.__index = Ocean
 
@@ -83,7 +84,8 @@ function Ocean:reset(seed,x,y,scale,elapsed)
         item.x=x+random:randf_range(-self.width,self.width)/(scale*.38)
         item.y=y+random:randf_range(-self.height,self.height)/(scale*.38)
         item.r=random:randf_range(60,150)
-        item.ecology_tick=nil;item.ecology_zone=nil;item.drift=0;item.density=1
+        item.ecology_tick=nil;item.ecology_zone=nil;item.density=1
+        item.role="grazers";item.vx,item.vy=0,0;item.target_vx,item.target_vy=0,0
     end
 end
 
@@ -156,31 +158,48 @@ function Ocean:draw(x,y,scale)
     local w,h=self.width,self.height
     Flora.draw(self.flora,self.sim.world,x,y,scale,self.cx,self.cy,w,h,time)
     local ecosystem=self.sim.ecosystem
+    -- Обновляем роли до расчёта движения, чтобы соседние слоты видели один снимок.
     for i,item in ipairs(self.depths) do
-        -- Те же восемь узлов дальнего плана отражают численность и миграцию.
+        item.x=wrap(item.x,x,w*.80/(scale*.38))
+        item.y=wrap(item.y,y,h*.85/(scale*.38))
         if ecosystem then
             local zone=self.sim.world:biome(item.x,item.y)
             if item.ecology_tick~=ecosystem.tick or item.ecology_zone~=zone then
                 local z=ecosystem.zones[zone]
                 local population=z.grazers+z.scavengers+z.predators
-                local role=i%8
-                local predator=role<math.min(3,math.ceil(8*z.predators/math.max(1,population)))
-                local scavenger=not predator and role<math.min(7,math.ceil(8*(z.predators+z.scavengers)/math.max(1,population)))
+                item.role=EcologyMotion.role(z,i)
                 local alpha=math.min(.34,.10+population/400)
-                gui.set_color(item.node,predator and vmath.vector4(.15,.055,.10,alpha)
-                    or scavenger and vmath.vector4(.10,.12,.055,alpha) or vmath.vector4(.015,.085,.11,alpha))
+                gui.set_color(item.node,item.role=="predators" and vmath.vector4(.23,.075,.14,alpha)
+                    or item.role=="scavengers" and vmath.vector4(.15,.16,.075,alpha)
+                    or vmath.vector4(.025,.12,.14,item.role=="empty" and 0 or alpha))
                 item.density=.75+math.min(.35,population/250)
-                item.drift=(zone==1 and z.flow or -z.flow)*3
                 item.ecology_tick,item.ecology_zone=ecosystem.tick,zone
             end
         end
-        item.x=wrap(item.x+(item.drift or 0)*dt,x,w*.80/(scale*.38))
-        item.y=wrap(item.y,y,h*.85/(scale*.38))
+    end
+    -- Максимум 8×7 сравнений на 6 кадров, без новых узлов, частиц и текстур.
+    if ecosystem and tick%CURRENT_DIVISOR==0 then
+        for _,item in ipairs(self.depths) do
+            local zone=item.ecology_zone
+            item.target_vx,item.target_vy=EcologyMotion.velocity(item,self.depths,ecosystem.zones[zone],
+                time,self.sim.world.conditions[zone])
+        end
+    end
+    for _,item in ipairs(self.depths) do
+        local blend=1-math.exp(-dt*3)
+        item.vx=item.vx+(item.target_vx-item.vx)*blend
+        item.vy=item.vy+(item.target_vy-item.vy)*blend
+        item.x=item.x+item.vx*dt
+        item.y=item.y+item.vy*dt
         local tx,ty=self.cx+(item.x-x)*scale*.38,self.cy-(item.y-y)*scale*.38
         local radius=item.r*(item.density or 1)*(.90+math.sin(time*.12+item.phase)*.06)
         if show_point(self.points,item.node,tx,ty,w,h,radius*1.6) then
-            gui.set_rotation(item.node,vmath.vector3(0,0,math.deg(item.phase+math.sin(time*.07+item.phase)*.05)))
-            gui.set_size(item.node,vmath.vector3(radius*2,radius*1.4,0))
+            local role=item.role
+            local stretch=role=="predators" and 1.30 or role=="scavengers" and .85 or 1
+            local angle=item.phase+math.sin(time*.07+item.phase)*.05
+            if item.vx*item.vx+item.vy*item.vy>4 then angle=-math.atan2(item.vy,item.vx) end
+            gui.set_rotation(item.node,vmath.vector3(0,0,math.deg(angle)))
+            gui.set_size(item.node,vmath.vector3(radius*2*stretch,radius*1.4/stretch,0))
         end
     end
     for i,item in ipairs(self.particles) do
