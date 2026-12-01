@@ -93,7 +93,12 @@ void main() {
         + dot(p,vec2(-0.28,0.34)),0.12,1.0);
     float alive = 1.0-used*0.48;
     float texture_depth=value_noise(p*5.2+vec2(phase,phase*.6));
-    vec3 flesh = mix(vec3(0.035,0.065,0.09),tint,clamp(0.22+light*0.65+texture_depth*.14,0.0,1.0));
+    // Плотность матрикса меняется внутри тела, а наружная мембрана
+    // пропускает свет мягче. Один уже существующий шумовой образец.
+    float matrix=smoothstep(.26,.74,texture_depth);
+    float shallow=smoothstep(.70,.96,edge)*body;
+    vec3 flesh = mix(vec3(0.026,0.048,0.065),tint,clamp(0.15+light*0.69+matrix*.22,0.0,1.0));
+    flesh=mix(flesh,core*.64,shallow*.19*light);
     result = over(result,tint*0.58,(1.0-smoothstep(0.9,1.29,edge))*0.23*alive);
     result = over(result,flesh,body*(0.90+0.10*alive));
     if (parasite) {
@@ -112,14 +117,18 @@ void main() {
     vec2 capsule_size = colony ? vec2(0.20,0.18)*colony_shape*(1.0+0.18*sin(sector*2.0-phase))
         : kind < 1.5 ? vec2(0.17,0.15) : vec2(0.20,0.18);
     capsule_size *= 0.83+0.24*(0.5+0.5*sin(sector*2.7+phase));
-    float vesicle = length((p-anchor)/capsule_size);
+    vec2 cell_local=(p-anchor)/capsule_size;
+    float vesicle = length(cell_local);
     float capsule = (1.0-smoothstep(0.76,1.05,vesicle))*body;
-    float capsuleLight = 1.0-smoothstep(0.02,0.79,length((p-anchor+vec2(0.035,-0.04))/capsule_size));
-    result = over(result,tint*0.35,capsule*0.70*alive);
-    result = over(result,mix(tint,core,0.26),capsuleLight*capsule*0.87*alive);
-    result = over(result,core,band(vesicle,0.78,0.055,0.11)*body*0.43*alive);
-    float glint = 1.0-smoothstep(0.025,0.062,length(p-anchor+vec2(0.055,-0.055)));
-    result = over(result,vec3(0.98,1.0,0.96),glint*body*0.55*alive);
+    float capsuleLight = 1.0-smoothstep(0.02,0.94,length(cell_local+vec2(0.25,-0.30)));
+    float dome=sqrt(max(0.0,1.0-vesicle*vesicle));
+    float inner_shadow=smoothstep(.30,.88,vesicle)*capsule;
+    result = over(result,tint*0.21,capsule*0.79*alive);
+    result = over(result,mix(tint,core,0.30),capsuleLight*capsule*(.52+.32*dome)*alive);
+    result = over(result,tint*.34,inner_shadow*.26*alive);
+    result = over(result,core,band(vesicle,0.84,0.045,0.10)*body*(.20+.28*capsuleLight)*alive);
+    float glint = 1.0-smoothstep(0.025,0.080,length(p-anchor+vec2(0.055,-0.055)));
+    result = over(result,vec3(0.98,1.0,0.96),glint*body*0.34*alive);
     if (colony) {
         // Каждая периферическая клетка получает собственное тёмное ядро.
         float satellite = length((p-anchor+vec2(0.014,-0.020))/capsule_size);

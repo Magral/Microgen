@@ -110,12 +110,18 @@ void main()
             grain = value_noise(grain_uv+vec2(coarse*0.7,-coarse*0.5));
         mediump float interior = 1.0-smoothstep(0.52,0.95,radius2);
         mediump float depth_shade = 0.84 + 0.29*lit - 0.17*deep_side;
-        depth_shade += (coarse-0.5)*0.12*interior+(grain-0.5)*0.09;
+        // Мягкие складки и неодинаковая плотность цитоплазмы. Используем уже
+        // вычисленный шум: дополнительные выборки и периодическая сетка не нужны.
+        mediump float folds = smoothstep(0.35,0.70,coarse);
+        mediump float density = smoothstep(0.28,0.78,grain);
+        depth_shade += (coarse-0.5)*0.22*interior+(grain-0.5)*0.14;
+        depth_shade -= folds*deep_side*interior*0.09;
+        mediump float scatter = (1.0-density)*inner_light*interior;
         mediump vec3 water_tint=mix(vec3(0.11,0.20,0.25),vec3(0.20,0.22,0.09),tissue_light.w);
         mediump vec3 glow_tint = mix(water_tint,tissue_pigment.rgb*0.20,0.36);
         rgba.rgb = min(max(vec3(0.0),rgba.rgb * depth_shade
             + rim_color * brightness * rim * rim_flow * 0.38
-            + glow_tint*brightness*inner_light*rgba.a*1.35*tissue_light.z
+            + glow_tint*brightness*(inner_light*1.35+scatter*0.42)*rgba.a*tissue_light.z
             + vec3(0.12,0.16,0.14)*wet_rim*brightness*rgba.a*shimmer*tissue_light.z), vec3(rgba.a));
     }
     // Фенотипы врагов: структуры остаются внутри исходной альфа-мембраны.
@@ -126,34 +132,52 @@ void main()
         float inner=1.0-smoothstep(0.50,0.82,radius2);
         float chamber=0.0;
         float lumen=0.0;
+        float chamber_edge=0.0;
+        float duct=0.0;
         vec3 organ_tint=vec3(.76,.49,.30);
         if (role < 1.5) {
             // Парные продолговатые пищеварительные камеры охотника.
             vec2 v=vec2(q.x+0.12,abs(q.y)-0.25)/vec2(.34,.18);
-            chamber=1.0-smoothstep(.70,1.08,length(v));
+            float d=length(v);
+            chamber=1.0-smoothstep(.70,1.08,d);
+            chamber_edge=1.0-smoothstep(.08,.20,abs(d-.82));
             lumen=1.0-smoothstep(.10,.62,length(v+vec2(.12,-.16)));
         } else if (role < 2.5) {
             // Секреторный резервуар и канал в передней части плюющей амёбы.
             vec2 v=(q-vec2(.32,0.0))/vec2(.25,.30);
-            chamber=1.0-smoothstep(.66,1.05,length(v));
+            float d=length(v);
+            chamber=1.0-smoothstep(.66,1.05,d);
+            chamber_edge=1.0-smoothstep(.08,.20,abs(d-.82));
             lumen=1.0-smoothstep(.12,.65,length(v+vec2(.14,.08)));
+            duct=(1.0-smoothstep(.035,.075,abs(q.y-.05*sin(q.x*9.0))))
+                *smoothstep(.40,.50,q.x)*(1.0-smoothstep(.73,.84,q.x));
             organ_tint=vec3(.72,.86,.35);
         } else {
             // Крупные враги: несколько неодинаковых долей вокруг центральной ткани.
             float theta=atan(q.y,q.x+0.00001);
             float n=role>3.5?5.0:3.0;
             float sector=floor(theta*n/6.2831853+0.5)*6.2831853/n;
-            float offset=.30+.065*sin(sector*2.7+tissue_wounds.x);
-            vec2 center=vec2(cos(sector),sin(sector))*offset;
-            vec2 v=(q-center)/vec2(.21,.17);
-            chamber=1.0-smoothstep(.66,1.07,length(v));
-            lumen=1.0-smoothstep(.10,.55,length(v+tissue_light.xy*.18));
+            float offset=.41+.065*sin(sector*2.7+tissue_wounds.x);
+            vec2 axis=vec2(cos(sector),sin(sector));
+            vec2 tangent=vec2(-axis.y,axis.x);
+            vec2 delta=q-axis*offset;
+            vec2 v=vec2(dot(delta,axis),dot(delta,tangent))/vec2(.27,.18);
+            float d=length(v);
+            chamber=1.0-smoothstep(.66,1.07,d);
+            chamber_edge=1.0-smoothstep(.06,.19,abs(d-.85));
+            lumen=1.0-smoothstep(.10,.62,length(v-vec2(dot(tissue_light.xy,axis),dot(tissue_light.xy,tangent))*.22));
+            // Питающие каналы от центрального ядра к неодинаковым долям.
+            float along=dot(q,axis);
+            duct=(1.0-smoothstep(.025,.065,abs(dot(q,tangent)-.035*sin(along*11.0+sector))))
+                *smoothstep(.14,.24,along)*(1.0-smoothstep(.54,.65,along));
             organ_tint=role>3.5?vec3(.66,.84,.71):vec3(.64,.49,.80);
         }
         float opacity=inner*rgba.a;
-        float pulse=.84+.16*tissue_flow.w;
-        rgba.rgb=mix(rgba.rgb,rgba.rgb*.52,chamber*inner*.40);
-        rgba.rgb=min(rgba.rgb+organ_tint*lumen*opacity*.16*pulse,vec3(rgba.a));
+        float pulse=.84+.16*clamp(tissue_flow.w,0.0,1.0);
+        // Плотные перегородки и подсвеченная жидкость различимы даже в общем плане.
+        // RGB ограничен исходной альфой, контур и фрагменты ткани не меняются.
+        rgba.rgb=mix(rgba.rgb,rgba.rgb*.40,chamber*inner*.62);
+        rgba.rgb=min(rgba.rgb+organ_tint*opacity*(lumen*.26*pulse+chamber_edge*.12+duct*.075),vec3(rgba.a));
     }
     // Компактный LOD получает только дешёвую цветовую светотень: мелкая
     // добыча и противники не сливаются с водой, без шума и новых выборок.

@@ -88,6 +88,9 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
         : kind < 1.5 ? vec2(1.30,0.64) : vec2(0.86,1.13);
     body /= proportion;
     float r = length(body);
+    // Даже у парной железы organic <= 1.27, её ореол заканчивается
+    // при edge=1.35. Вне r=1.80 все вклады строго нулевые.
+    if (r > 1.80) return base;
     float theta = atan(body.y, body.x+0.00001);
     float organic = 1.0 + 0.065 * sin(theta * 3.0 + anchor * 1.7)
         + 0.035 * sin(theta * 5.0 - anchor * 1.1);
@@ -115,7 +118,7 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     vec3 light = normalize(vec3(gland_light*0.78, 0.82));
     float diffuse = 0.35 + 0.65 * max(0.0, dot(surface_normal, light));
     float specular = pow(max(0.0, dot(surface_normal, normalize(light + vec3(0.0,0.0,1.0)))), 12.0);
-    float glint = 1.0 - smoothstep(0.015, 0.16, length(body + vec2(0.27, -0.32)));
+    float glint = 1.0 - smoothstep(0.025, 0.20, length(body-gland_light*.34));
     float vessel = line_mask(body.y - 0.11 * sin(body.x * 2.7 + anchor), 0.036, 0.022)
         * smoothstep(0.16, 0.38, edge) * (1.0 - smoothstep(0.70, 0.91, edge));
     float capillary = line_mask(body.x - 0.10 * sin(body.y * 2.6 - anchor * 1.3),0.024,0.016)
@@ -125,7 +128,10 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     float perfusion = 0.64+0.36*sin(time*2.6-body.x*4.2+anchor);
     float halo = 1.0 - smoothstep(1.0, 1.35, edge);
     base = layer(base, pigment * 0.28, halo * 0.24);
-    base = layer(base, pigment * (0.32 + diffuse * 0.42), volume * 0.83);
+    // Тёмная толща и мягкая полупрозрачная кромка секреторного мешка.
+    float transmission=(1.0-smoothstep(.55,1.02,edge))*smoothstep(.12,.85,edge);
+    base = layer(base, pigment * (0.27 + diffuse * 0.46), volume * 0.86);
+    base = layer(base,mix(pigment,vec3(.86,.95,.81),.22),transmission*.18*diffuse);
     base = layer(base, pigment * 0.16, shadow * 0.20 * volume);
     base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.32 * tissue_light.z);
     base = layer(base, pigment * 0.24, nucleus * 0.88);
@@ -222,19 +228,21 @@ void main()
         interior*(plasma_a*0.16+plasma_b*0.08));
     // Три небольшие полупрозрачные вакуоли с освещённым краем и тёмным объёмом.
     // Держим их под железами, не вводим новый игровой орган или отдельный узел.
-    for (int i=0; i<3; ++i) {
+    if (interior > 0.0) for (int i=0; i<3; ++i) {
         float fi=float(i);
         float phase=fi*2.39+time*0.19;
         vec2 center=vec2(cos(fi*2.39+0.8),sin(fi*2.39+0.8))*0.28
             + vec2(cos(phase),sin(phase))*0.033;
-        float radius=0.105+fi*0.014;
+        float radius=0.098+fi*0.023;
         vec2 q=(p-center)/radius;
+        q*=vec2(1.0+.12*sin(fi*2.39),1.0-.12*sin(fi*2.39));
+        if (dot(q,q)>1.21) continue;
         float d=length(q);
         float fill=(1.0-smoothstep(0.70,1.0,d))*interior;
         float edge=line_mask(d-0.82,0.06,0.12)*interior;
         float highlight=(1.0-smoothstep(0.06,0.38,length(q-tissue_light.xy*.36)))*fill;
-        result=layer(result,anatomy_body.rgb*0.31,fill*0.22);
-        result=layer(result,anatomy_edge.rgb,edge*0.23);
+        result=layer(result,anatomy_body.rgb*0.22,fill*0.31);
+        result=layer(result,anatomy_edge.rgb,edge*0.27);
         result=layer(result,mix(anatomy_edge.rgb,vec3(0.92,1.0,0.95),0.45),highlight*0.28);
     }
 
