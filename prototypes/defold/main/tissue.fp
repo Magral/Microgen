@@ -14,6 +14,7 @@ uniform fs_uniforms
     mediump vec4 tissue_waves;   // Phase and amplitude of the three- and five-lobed waves.
     mediump vec4 tissue_flow;    // Cytoplasm drift, breathing, and membrane curl.
     mediump vec4 tissue_contact; // Feeding direction, strength, and chewing wave.
+    mediump vec4 tissue_light;
     mediump vec4 tissue_wounds;  // Wound phase, severity, and circulation.
     mediump vec4 tissue_pigment; // Absorbed color and its concentration.
     highp vec4 tissue_fragment;  // Enabled, start, end, and shared tear phase.
@@ -84,15 +85,16 @@ void main()
         mediump vec3 rim_color = mix(vec3(0.10, 0.18, 0.22), tissue_pigment.rgb, 0.32);
         // Directional volume on large bodies, preserving the original contour and alpha.
         mediump float dome = sqrt(max(0.0, 1.0 - min(1.0, radius2)));
-        mediump float lit = clamp(0.58 + 0.40 * dome + dot(source, vec2(-0.15, 0.22)), 0.48, 1.18);
+        mediump vec2 light_dir = tissue_light.xy;
+        mediump float lit = clamp(0.58 + 0.40 * dome + dot(source, light_dir)*0.27, 0.48, 1.18);
         // Локальное рассеянное освещение: широкое пятно и более глубокая
         // противоположная сторона; без повторяющейся сетки и новых текстур.
-        mediump vec2 highlight_pos = vec2(-0.31,0.32)+tissue_flow.xy*0.35;
+        mediump vec2 highlight_pos = light_dir*0.44+tissue_flow.xy*0.35;
         mediump float soft_light = 1.0-smoothstep(0.04,0.72,length(source-highlight_pos));
-        mediump float deep_side = smoothstep(0.0,0.85,dot(source,vec2(0.72,-0.69)));
+        mediump float deep_side = smoothstep(0.0,0.85,dot(source,-light_dir));
         mediump float inner_light = soft_light*(1.0-smoothstep(0.74,1.10,radius2));
         // Влажный блик следует деформированной поверхности, не меняя альфа-контур.
-        mediump float facing = max(0.0, dot(source / max(0.001,sqrt(radius2)), vec2(-0.53,0.85)));
+        mediump float facing = max(0.0, dot(source / max(0.001,sqrt(radius2)), light_dir));
         mediump float wet_rim = facing*facing*facing*rim;
         // Плавное перетекание света вслед за внутренним движением ткани.
         mediump float shimmer = 0.86 + 0.14 * clamp(0.5 + circulation * 4.0,0.0,1.0);
@@ -104,11 +106,19 @@ void main()
         mediump float interior = 1.0-smoothstep(0.52,0.95,radius2);
         mediump float depth_shade = 0.84 + 0.29*lit - 0.17*deep_side;
         depth_shade += (coarse-0.5)*0.12*interior+(grain-0.5)*0.09;
-        mediump vec3 glow_tint = mix(vec3(0.13,0.19,0.18),tissue_pigment.rgb*0.20,0.36);
+        mediump vec3 water_tint=mix(vec3(0.11,0.20,0.25),vec3(0.20,0.22,0.09),tissue_light.w);
+        mediump vec3 glow_tint = mix(water_tint,tissue_pigment.rgb*0.20,0.36);
         rgba.rgb = min(max(vec3(0.0),rgba.rgb * depth_shade
             + rim_color * brightness * rim * rim_flow * 0.38
-            + glow_tint*brightness*inner_light*rgba.a*1.35
-            + vec3(0.12,0.16,0.14)*wet_rim*brightness*rgba.a*shimmer), vec3(rgba.a));
+            + glow_tint*brightness*inner_light*rgba.a*1.35*tissue_light.z
+            + vec3(0.12,0.16,0.14)*wet_rim*brightness*rgba.a*shimmer*tissue_light.z), vec3(rgba.a));
+    }
+    // Компактный LOD получает только дешёвую цветовую светотень: мелкая
+    // добыча и противники не сливаются с водой, без шума и новых выборок.
+    if (tissue_size.z > 0.5) {
+        mediump float side=clamp(dot(source,tissue_light.xy)*0.18,-0.16,0.16);
+        mediump vec3 water=mix(vec3(.12,.22,.28),vec3(.24,.25,.10),tissue_light.w);
+        rgba.rgb=min(max(vec3(0.0),rgba.rgb*(1.0+side)+water*brightness*rgba.a*max(0.0,side)),vec3(rgba.a));
     }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already

@@ -5,7 +5,7 @@ local Motion = require "visual_core.vegetation_motion"
 local Parallax = require "visual_core.parallax"
 local Texture = require "visual_core.dynamic_texture"
 local M = {}
-local MAX_VISIBLE, SIZE, DEPTH = 24, 96, .72
+local MAX_VISIBLE, SIZE = 24, 96
 local variants = {
     kelp_ocean={kind="kelp",palette="ocean",seed=29},
     coral_ocean={kind="coral",palette="ocean",seed=47},
@@ -24,6 +24,9 @@ function M.placements(world)
     for _,p in ipairs(points) do
         p.biome=world:biome(p.x,p.y)
         p.variant=p.kind..(p.biome==2 and "_toxic" or "_ocean")
+        -- Две глубины и различная морфология по условиям биома, без новых текстур.
+        p.depth=p.kind=="kelp" and .84 or .62
+        p.condition=world.conditions[p.biome] or 0
     end
     return points
 end
@@ -51,12 +54,14 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
         M.hide(state)
     end
     local center_x,center_y=world.w*world.tile_size*.5,world.h*world.tile_size*.5
-    local dx,dy=Parallax.offset(x,y,center_x,center_y,DEPTH)
-    local camera_x,camera_y=center_x+dx,center_y+dy
+    local kx,ky=Parallax.offset(x,y,center_x,center_y,.84)
+    local cx_far,cy_far=Parallax.offset(x,y,center_x,center_y,.62)
     local count=0
     for _,p in ipairs(state.points) do
-        local radius=math.max(30,math.min(160,115*p.scale*scale))
-        local tx,ty=cx+(p.x-camera_x)*scale,cy-(p.y-camera_y)*scale
+        local dx,dy=kx,ky
+        if p.depth==.62 then dx,dy=cx_far,cy_far end
+        local radius=math.max(30,math.min(160,115*p.scale*scale*(p.condition==0 and 1.16 or 1)))
+        local tx,ty=cx+(p.x-center_x-dx)*scale,cy-(p.y-center_y-dy)*scale
         if tx>=-radius and tx<=w+radius and ty>=-radius and ty<=h+radius then
             local name=texture(state,p.variant)
             if name then
@@ -70,12 +75,13 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
                 end
                 local n=slot.node
                 if slot.texture~=name then gui.set_texture(n,name);slot.texture=name end
-                local sway,rotation=Motion.sway(time,.65,.65,p.phase,.8)
+                local sway,rotation=Motion.sway(time,p.condition==1 and .40 or .65,.65,p.phase,.8)
                 gui.set_enabled(n,true)
                 gui.set_position(n,vmath.vector3(tx+sway,ty,0))
-                gui.set_size(n,vmath.vector3(radius*2,radius*2,0))
+                local stretch=p.kind=="kelp" and 1.22 or .86
+                gui.set_size(n,vmath.vector3(radius*2/stretch,radius*2*stretch,0))
                 gui.set_rotation(n,vmath.vector3(0,0,p.rotation+rotation))
-                local pulse=.5+.5*math.sin(time*1.25+p.phase)
+                local pulse=.5+.5*math.sin(time*(p.condition==2 and 1.8 or 1.25)+p.phase)
                 -- Слабая пульсация яркости, не отдельный световой проход.
                 local tint=p.biome==2 and vmath.vector4(.94,.96,.65,.31+.09*pulse)
                     or vmath.vector4(.74,.97,1,.32+.10*pulse)

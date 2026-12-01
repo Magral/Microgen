@@ -9,12 +9,14 @@ local waves_property = hash("tissue_waves")
 local flow_property = hash("tissue_flow")
 local contact_property = hash("tissue_contact")
 local wounds_property = hash("tissue_wounds")
+local light_property = hash("tissue_light")
 local pigment_property = hash("tissue_pigment")
 local fragment_property = hash("tissue_fragment")
 local TAU = 2 * math.pi
 local atan2 = math.atan2 or math.atan
 local zero = vmath.vector4()
 local rest_flow = vmath.vector4(0, 0, 1, 0)
+local rest_light = vmath.vector4(-.56,.83,1,0)
 
 local function region(geometry, texture)
     -- The resource API gives pixel coordinates measured from the top left.
@@ -129,10 +131,11 @@ function tissue.apply_deformation(node, state)
     gui.set(node, flow_property, state and state.flow or rest_flow)
     gui.set(node, contact_property, state and state.contact or zero)
     gui.set(node, wounds_property, state and state.wounds or zero)
+    gui.set(node, light_property, state and state.light or rest_light)
 end
 
 function tissue.update(state, motion, time, angle, half_width, half_height, contact_x, contact_y, bite, pigment, pigment_hex,
-        health_ratio, reaction, impact_x, impact_y, impact_strength, compact)
+        health_ratio, reaction, impact_x, impact_y, impact_strength, compact, light)
     if not state then return end
     local node = state.node
     contact_x, contact_y = bounded_direction(contact_x or 0, contact_y or 0)
@@ -170,6 +173,7 @@ function tissue.update(state, motion, time, angle, half_width, half_height, cont
 
     local distress = smoothstep(0.04, 1, 1 - (health_ratio == nil and 1 or unit(health_ratio)))
     state.wounds = distress > 0 and vmath.vector4(motion.wound_phase, distress, math.sin(time * 7 + phase), 0) or zero
+    state.light = light or rest_light
     tissue.apply_deformation(node, state)
 
     pigment = unit(pigment)

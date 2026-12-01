@@ -5,6 +5,7 @@ local Anatomy = require "main.anatomy"
 local Fixture = require "main.arena_data"
 local Genome = require "main.run.genome"
 local Ocean = require "main.run.ocean"
+local OceanLight = require "main.run.ocean_light"
 local Effects = require "main.run.effects_view"
 local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
@@ -521,10 +522,12 @@ function Scene:draw_body(sim, actor, is_player, serial)
         tint=vmath.vector4(1-haze*.72,1-haze*.62,1-haze*.53,opacity*(1-haze*.30))
     end
     gui.set_color(slot.node,tint)
+    local lx,ly,energy,biome=OceanLight.sample(sim.world,body_position.x,body_position.y,phase,angle,is_player and "player" or actor.kind)
     Tissue.update(slot.pose,motion,phase,angle,dimensions[1]/(2*source_radius),dimensions[2]/(2*source_radius),
         cx,cy,bite,infected and .55 or (is_player and .67 or .4),pigment,health,is_player and self.reaction or 0,
         is_player and self.impact_x or 0,is_player and self.impact_y or 0,
-        is_player and self.impact_strength or 0,not is_player and radius*self.scale<32)
+        is_player and self.impact_strength or 0,not is_player and radius*self.scale<32,
+        vmath.vector4(lx,ly,energy,biome))
     if not is_player and actor.id and slot.pose then
         local look=slot.body_look or {}
         slot.body_look=look

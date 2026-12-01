@@ -2214,6 +2214,8 @@ function init(self)
         print("MICROGEN RECOMMENDATIONS READY")
         local sim=app.sim
         require("main.run.ocean_flora").test(sim.world)
+        require("main.run.ocean_light").test(sim.world)
+        print("MICROGEN OCEAN LIGHT READY")
         print("MICROGEN PROCEDURAL FLORA READY")
         local breath_peak=Scene.breathing_scale(math.pi/(2*2.1),1,.014)
         local breath_trough=Scene.breathing_scale(3*math.pi/(2*2.1),1,.014)

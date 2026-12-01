@@ -20,6 +20,7 @@ uniform fs_uniforms
     mediump vec4 tissue_waves;
     mediump vec4 tissue_flow;
     mediump vec4 tissue_contact;
+    mediump vec4 tissue_light;
     mediump vec4 tissue_wounds;
     mediump vec4 anatomy_shape_12;
     mediump vec4 anatomy_shape_34;
@@ -108,7 +109,8 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     vec2 surface = body / max(1.0, edge);
     float dome = sqrt(max(0.0, 1.0 - min(1.0, dot(surface, surface))));
     vec3 surface_normal = normalize(vec3(surface, max(0.05, dome)));
-    vec3 light = normalize(vec3(-0.45, -0.58, 0.82));
+    vec2 gland_light=vec2(dot(tissue_light.xy,normal),dot(tissue_light.xy,vec2(-normal.y,normal.x)));
+    vec3 light = normalize(vec3(gland_light*0.78, 0.82));
     float diffuse = 0.35 + 0.65 * max(0.0, dot(surface_normal, light));
     float specular = pow(max(0.0, dot(surface_normal, normalize(light + vec3(0.0,0.0,1.0)))), 12.0);
     float glint = 1.0 - smoothstep(0.015, 0.16, length(body + vec2(0.27, -0.32)));
@@ -123,7 +125,7 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     base = layer(base, pigment * 0.28, halo * 0.24);
     base = layer(base, pigment * (0.32 + diffuse * 0.42), volume * 0.83);
     base = layer(base, pigment * 0.16, shadow * 0.20 * volume);
-    base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.32);
+    base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.32 * tissue_light.z);
     base = layer(base, pigment * 0.24, nucleus * 0.88);
     base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.94);
     // Внутреннее свечение следует пульсации железы; внешняя граница остаётся мягкой.
@@ -285,10 +287,12 @@ void main()
         float count = min(15.0,8.0+anatomy_ranks.x);
         vec2 sector = radial_cell(angle-anatomy_action.z,count);
         // Панцирь читается как ряд выпуклых пластинок с собственным объёмом.
-        vec2 plate_uv = vec2((membrane+0.055)*8.5,sector.x*4.2);
+        float irregular=0.92+0.08*cos(sector.y*2.39+anatomy_action.z);
+        vec2 plate_uv = vec2((membrane+0.055)*8.5,sector.x*4.2*irregular);
         float plate = length(plate_uv);
         float shell = 1.0-smoothstep(0.78,1.04,plate);
-        float dome = 1.0-smoothstep(0.12,0.92,length(plate_uv+vec2(0.16,0.19)));
+        vec2 plate_light=vec2(dot(tissue_light.xy,normal),dot(tissue_light.xy,vec2(-normal.y,normal.x)));
+        float dome = 1.0-smoothstep(0.12,0.92,length(plate_uv-plate_light*0.24));
         float ridge = line_mask(plate-0.84,0.09,0.09);
         result = layer(result, anatomy_body.rgb*0.25, shell*0.78);
         result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.65), dome*shell*0.66);
@@ -372,16 +376,16 @@ void main()
     // Слабая интенсивность сохраняет читаемость исходной текстуры и органов.
     float body_inside = 1.0 - smoothstep(-feather, feather, membrane);
     float body_edge = smoothstep(-0.25, -0.015, membrane) * body_inside;
-    vec2 light_dir = normalize(vec2(-0.56, 0.83));
+    vec2 light_dir = tissue_light.xy;
     float light_facing = max(0.0, dot(normal, light_dir));
     float core = 1.0 - smoothstep(0.12, 0.96, r / max(0.01, contour));
-    float soft_shadow = smoothstep(-0.62, 0.34, dot(normal, vec2(0.46, -0.89)));
+    float soft_shadow = smoothstep(-0.62, 0.34, dot(normal, -light_dir));
     float broad_glow = pow(light_facing, 1.7) * (0.35 + 0.65 * core);
     float wet_glint = pow(light_facing, 8.0) * body_edge;
     float underside = soft_shadow * (0.30 + 0.70 * body_edge);
     // Свет следует пигменту семейства; не перекрашивает все формы в зелёный.
     result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.38), body_inside * (0.018 + broad_glow * 0.055));
     result = layer(result, anatomy_body.rgb*0.22, body_inside * underside * 0.065);
-    result = layer(result, mix(anatomy_edge.rgb,vec3(0.94,1.0,0.96),0.45), wet_glint * 0.16);
+    result = layer(result, mix(anatomy_edge.rgb,vec3(0.94,1.0,0.96),0.45), wet_glint * 0.16 * tissue_light.z);
     out_fragColor = result * var_color;
 }
