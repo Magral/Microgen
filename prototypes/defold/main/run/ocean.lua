@@ -103,13 +103,13 @@ function Ocean:track(key,p,radius)
     self.wakes[#self.wakes+1]={x=p.x,y=p.y,r=radius,age=0,angle=-math.deg(math.atan2(dy,dx)),vx=vx,vy=vy}
 end
 
-function Ocean:begin(sim,x,y,scale)
+function Ocean:begin(sim,x,y,scale,visual_step)
     local elapsed=sim.elapsed or 0
     if self.sim~=sim or self.seed~=sim.world.seed_value then
         self:reset(sim.world.seed_value,x,y,scale,elapsed)
         self.sim=sim
     end
-    local dt=math.min(.1,math.max(0,elapsed-self.elapsed))
+    local dt=math.min(.1,math.max(0,visual_step or elapsed-self.elapsed))
     self.elapsed,self.dt=elapsed,dt
     self.time,self.tick=self.time+dt,self.tick+1
     gui.set_enabled(self.background,true)

@@ -61,14 +61,38 @@ function M.combine(state, incoming)
     state.mass = mass + weight
 end
 
+-- Отдельный слабый кэш: не меняет формат сохранения или модель пигмента.
+-- Масса ограничена 80, но плотность продолжает изменяться при ассимиляции.
+local pigment_cache=setmetatable({},{__mode="k"})
 function M.pigment_color(state)
+    local density=state.density
+    local saved=pigment_cache[state]
+    if saved and saved[1]==density[1] and saved[2]==density[2] and saved[3]==density[3] then
+        return saved.color
+    end
     local channels = {}
     for i = 1, 3 do
         local n = math.exp(-state.density[i])
         local srgb = n <= 0.0031308 and n * 12.92 or 1.055 * n^(1 / 2.4) - 0.055
         channels[i] = math.floor(srgb * 255 + 0.5)
     end
-    return string.format("%02x%02x%02x", channels[1], channels[2], channels[3])
+    local color=string.format("%02x%02x%02x", channels[1], channels[2], channels[3])
+    saved=saved or {}
+    saved[1],saved[2],saved[3],saved.color=density[1],density[2],density[3],color
+    pigment_cache[state]=saved
+    return color
+end
+
+function M.test_pigment_cache()
+    local state=M.pigment("ff3333",80)
+    local before=M.pigment_color(state)
+    assert(before==M.pigment_color(state),"Stable pigment cache")
+    M.combine(state,M.pigment("2266ff",30))
+    state.mass=80
+    local after=M.pigment_color(state)
+    assert(after~=before and after==M.pigment_color(state),"Saturated pigment must continue changing color")
+    assert(after==M.pigment_color({density={state.density[1],state.density[2],state.density[3]},mass=80}),
+        "Cached and uncached pigment must match")
 end
 
 return M

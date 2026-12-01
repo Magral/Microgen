@@ -244,8 +244,13 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     local acid, enzymes, infection = build:rank("acid"), build:rank("enzymes"), build:rank("infection")
     local barrier, tentacle, cilia = build:rank("barrier"), build:rank("tentacle"), build:rank("cilia")
     local evolved_tentacle=build:evolved("tentacle")
-    local body = hex_color(sim:body_color())
-    local edge = blend(body, WHITE, 0.38)
+    local pigment=sim:body_color()
+    if state.pigment~=pigment then
+        state.pigment=pigment
+        state.body_color=hex_color(pigment)
+        state.edge_color=blend(state.body_color,WHITE,.38)
+    end
+    local body,edge=state.body_color,state.edge_color
     local bite = math.max(unit(sim.bite_flash or 0), front_feeding(sim.enemies, facing, "engulf"),
         front_feeding(sim.pickups, facing, "progress"), front_feeding(sim.remains, facing, "progress"))
     local mantle, block = 0, 0

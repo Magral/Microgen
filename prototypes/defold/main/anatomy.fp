@@ -79,7 +79,10 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     float anchor = sector.y * TAU / count + offset;
     vec2 normal = vec2(cos(anchor), sin(anchor));
     vec2 origin = radius * silhouette(normal) * normal;
-    float pulse = 1.0 + 0.10 * sin(time * 2.7 + anchor * 1.9);
+    // Секреторные органы не сокращаются синхронно: разные скорости и фазы.
+    float rate=kind<.5?2.3:kind<1.5?3.15:1.75;
+    float activation=kind<.5?anatomy_action.w:kind<1.5?anatomy_process.x:min(1.0,anatomy_barrier.w/3.0);
+    float pulse=1.0+(0.075+0.055*activation)*sin(time*rate+anchor*1.9+kind*1.3);
     // Локальные оси железы привязаны к мембране, а не к экрану.
     vec2 delta = (p - origin) / (size * pulse);
     vec2 body = vec2(dot(delta,normal),dot(delta,vec2(-normal.y,normal.x)));
@@ -137,7 +140,7 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     base = layer(base, pigment * 0.24, nucleus * 0.88);
     base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.94);
     // Внутреннее свечение следует пульсации железы; внешняя граница остаётся мягкой.
-    float living_light = 0.65 + 0.35 * sin(time * 2.2 + anchor * 2.1);
+    float living_light=0.65+0.35*sin(time*rate+anchor*2.1+kind*1.3);
     float core_halo = (1.0-smoothstep(0.20,0.92,edge))*volume;
     base = layer(base, mix(pigment,vec3(0.93,1.0,0.86),0.20), core_halo * living_light * 0.17);
     base = layer(base, pigment * 1.08, rim * (0.53 + 0.20 * living_light));
@@ -225,7 +228,17 @@ void main()
     float plasma_b = 1.0-smoothstep(0.05,0.32,length((p-vec2(0.27,0.19)-drift)*vec2(1.2,0.83)));
     result = layer(result, anatomy_body.rgb*0.25, interior*plasma_b*0.12);
     result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.46),
-        interior*(plasma_a*0.16+plasma_b*0.08));
+        interior*(plasma_a*0.20+plasma_b*0.10));
+    // Медленные токи цитоплазмы. Две изгибающиеся области разной плотности;
+    // их рисунок прерывается по мере удаления от ядра, а не образует сетку.
+    if (interior>0.0) {
+        float stream_y=.16*sin(p.x*3.1-time*.64)+.07*sin(p.x*6.1+time*.42);
+        float stream=line_mask(p.y-stream_y,.052,.082)*(1.0-smoothstep(.22,.62,abs(p.x)));
+        float counter=line_mask(p.y+stream_y+.22,.036,.065)*(1.0-smoothstep(.15,.55,abs(p.x+.12)));
+        float moving=.55+.45*sin(p.x*7.0-time*1.5);
+        result=layer(result,anatomy_body.rgb*.25,counter*interior*.16);
+        result=layer(result,mix(anatomy_body.rgb,anatomy_edge.rgb,.65),stream*interior*(.10+.08*moving));
+    }
     // Три небольшие полупрозрачные вакуоли с освещённым краем и тёмным объёмом.
     // Держим их под железами, не вводим новый игровой орган или отдельный узел.
     if (interior > 0.0) for (int i=0; i<3; ++i) {
@@ -381,9 +394,9 @@ void main()
         // Ярость: горячие мышечные волокна, ориентированные к пасти.
         float folds=.40+.60*pow(max(0.0,cos(angle*4.0-time*4.0)),3.0);
         float forward=.45+.55*smoothstep(-.4,.8,normal.x);
-        float fiber=line_mask(membrane+.16+.04*sin(angle*5.0-time*3.0),.035,.04);
-        result=layer(result,vec3(.42,.12,.08),fiber*folds*anatomy_ultimate.x*.35);
-        result=layer(result,vec3(.99,.52,.30),line_mask(membrane+.10,.034,.045)*folds*forward*anatomy_ultimate.x*.76);
+        float fiber=line_mask(membrane+.21+.045*sin(angle*5.0-time*3.0),.046,.048);
+        result=layer(result,vec3(.55,.14,.08),fiber*folds*anatomy_ultimate.x*.44);
+        result=layer(result,vec3(1.0,.62,.34),line_mask(membrane+.035,.038,.045)*folds*forward*anatomy_ultimate.x*.88);
     }
     if (anatomy_ultimate.y > 0.0) {
         // Осмотический кокон: плотный внешний и мягкий внутренний слои.

@@ -499,11 +499,10 @@ function Scene:draw_body(sim, actor, is_player, serial)
     if is_player then cx,cy,bite=feeding_contact(sim) end
     local infected = (actor.infection_time or actor.infect or 0)>0
     if is_player then
-        local state=sim.tissue_pigment
-        local stamp=state.mass
-        if self.pigment_state~=state or self.pigment_stamp~=stamp then
-            self.pigment_state,self.pigment_stamp=state,stamp
-            self.player_pigment="#"..sim:body_color()
+        local pigment_color=sim:body_color()
+        if self.pigment_color~=pigment_color then
+            self.pigment_color=pigment_color
+            self.player_pigment="#"..pigment_color
         end
     elseif slot.pigment_genome~=genome then
         slot.pigment_genome=genome
@@ -633,7 +632,9 @@ function Scene:render(sim, breakup_time, camera)
         self.fragment_looks=setmetatable({},{__mode="k"})
     end
     for id in pairs(self.next_body_looks) do self.next_body_looks[id]=nil end
-    local dt=math.min(.1,math.max(0,sim.elapsed-self.elapsed))
+    -- Камера визуальной фикстуры может задавать независимый шаг анимации.
+    -- В обычном забеге единственный источник времени — симуляция.
+    local dt=math.min(.1,math.max(0,camera and camera.visual_step or sim.elapsed-self.elapsed))
     self.elapsed,self.dt=sim.elapsed,dt
     self.visual_time=self.visual_time+dt
     if camera then
@@ -649,7 +650,7 @@ function Scene:render(sim, breakup_time, camera)
             self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
         end
     end
-    self.ocean:begin(sim,self.x,self.y,self.scale)
+    self.ocean:begin(sim,self.x,self.y,self.scale,camera and camera.visual_step)
     -- Резервируем экранное место под объекты до размещения их подписей.
     for _,nest in ipairs(sim.world.nests or {}) do
         self:reserve_world_label_obstacle(nest.pos,116,116)

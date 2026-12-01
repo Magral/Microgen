@@ -2045,6 +2045,12 @@ local function prepare_visual_capture(app,scene_name)
     app.capture_scene=scene_name
     app.capture_camera=camera
     app.capture_ready=false
+    -- Фиксированный визуальный прогрев для крупных планов. Симуляция и
+    -- таймеры способностей остаются неизменными. Можно снять другую фазу.
+    local animate=scene_name=="organism" or ultimate_form~=nil
+    local phase=tonumber(sys.get_config_string("microgen.visual_capture_phase",animate and "0.60" or "0")) or 0
+    app.capture_phase=math.max(0,math.min(2,phase))
+    camera.visual_step=app.capture_phase>0 and .05 or 0
     app.show_metrics=false
     app.audio_enabled=false
     app:show_run()
@@ -2284,6 +2290,8 @@ function init(self)
             "A temporary mutation already at maximum must not be recommended")
         print("MICROGEN RECOMMENDATIONS READY")
         local sim=app.sim
+        CombatMath.test_pigment_cache()
+        print("MICROGEN PIGMENT CACHE READY")
         require("main.run.biome_visual").test()
         print("MICROGEN BIOME VISUAL READY")
         require("main.run.ocean_flora").test(sim.world)
@@ -3038,6 +3046,12 @@ function update(self,dt)
     local app=self.app
     if app.visual_capture then
         app.scene:render(app.sim,nil,app.capture_camera)
+        if app.capture_camera.visual_step>0 then
+            if app.scene.visual_time+0.00001<app.capture_phase then return end
+            app.capture_camera.visual_step=0
+            assert(app.sim.elapsed==600,"Visual animation must not advance simulation")
+            print(string.format("MICROGEN TISSUE PHASE READY scene=%s time=%.2f",app.capture_scene,app.scene.visual_time))
+        end
         app.modal:update_art(dt)
         if #app.modal.art_pending>0 then return end
         if not app.capture_ready then

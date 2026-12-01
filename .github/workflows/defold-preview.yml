@@ -262,6 +262,10 @@ jobs:
                   sleep 0.2
                 done
                 test "$ready" -eq 1
+                case "$scene" in
+                  organism|ultimate_predator|ultimate_toxic|ultimate_colony)
+                    grep -Fq "MICROGEN TISSUE PHASE READY scene=$scene time=0.60" "$visual_log" ;;
+                esac
                 window_id=$(xdotool search --onlyvisible --name "^Microgen Defold$" | head -n 1)
                 xdotool windowsize --sync "$window_id" "$expected_width" "$expected_height"
                 sleep 2
@@ -365,6 +369,7 @@ jobs:
               grep -Fq "MICROGEN RECOMMENDATIONS READY" "$log"
               grep -Fq "MICROGEN VOLUME ORGAN ART READY" "$log"
               grep -Fq "MICROGEN PROCEDURAL FLORA READY" "$log"
+          grep -Fq "MICROGEN PIGMENT CACHE READY" "$log"
           grep -Fq "MICROGEN BIOME VISUAL READY" "$log"
           grep -Fq "MICROGEN OCEAN LIGHT READY" "$log"
               grep -Fq "MICROGEN TISSUE PHENOTYPES READY" "$log"
