@@ -1912,7 +1912,8 @@ local function prepare_visual_capture(app,scene_name)
     assert(scene_name=="run" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
-        or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony",
+        or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
+        or scene_name=="ecology",
         "Неизвестная сцена визуального захвата")
     local ultimate_form=({ultimate_predator="predator",ultimate_toxic="toxic",ultimate_colony="colony"})[scene_name]
     local form=ultimate_form or "predator"
@@ -2031,6 +2032,13 @@ local function prepare_visual_capture(app,scene_name)
             sim.world.conditions={2,0}
         end
         camera={x=center,y=y,scale=2.85}
+    elseif scene_name=="ecology" then
+        park_landmarks()
+        sim.world.conditions={0,1}
+        require("main.run.ecosystem").update(sim.ecosystem,sim.world,2)
+        assert(sim.ecosystem.tick==1 and sim.ecosystem.hunted>0,"Нужен реальный шаг пищевой цепочки")
+        sim.ecology_capture=true
+        camera={x=center,y=y,scale=1.5,hide_player=true}
     elseif scene_name=="organism" then
         park_landmarks()
         sim.build.organs.armor=6;sim.build.organs.spikes=5;sim.build.organs.devour=5
@@ -2065,7 +2073,7 @@ local function prepare_visual_capture(app,scene_name)
     app.capture_ready=false
     -- Фиксированный визуальный прогрев для крупных планов. Симуляция и
     -- таймеры способностей остаются неизменными. Можно снять другую фазу.
-    local animate=scene_name=="organism" or ultimate_form~=nil
+    local animate=scene_name=="organism" or scene_name=="ecology" or ultimate_form~=nil
     local phase=tonumber(sys.get_config_string("microgen.visual_capture_phase",animate and "0.60" or "0")) or 0
     app.capture_phase=math.max(0,math.min(2,phase))
     camera.visual_step=app.capture_phase>0 and .05 or 0
@@ -3128,6 +3136,20 @@ function update(self,dt)
                 elseif app.capture_scene=="ultimate_toxic" then assert(u[1]==0 and u[2]==1 and u[3]==0)
                 else assert(u[1]==0 and u[2]==0 and u[3]==1 and u[4]==-1) end
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4 level=41 ultimate=ready")
+            elseif app.capture_scene=="ecology" then
+                local ocean=app.scene.ocean
+                local roles,visible,zones={},0,{}
+                assert(counts.organisms==0 and counts.nests==0 and counts.colonies==0,
+                    "Экосистема не должна скрываться за боевыми объектами")
+                for _,item in ipairs(ocean.depths) do
+                    local state=ocean.points[item.node]
+                    if state and state.visible then
+                        visible=visible+1;roles[item.role]=true;zones[item.ecology_zone]=true
+                    end
+                end
+                assert(#ocean.depths==8 and visible==8 and roles.grazers and roles.scavengers
+                    and roles.predators and zones[1] and zones[2],"Нужны восемь видимых представителей двух зон")
+                print("MICROGEN VISUAL CAPTURE READY scene=ecology seed=147 stage=4 level=41 representatives=8 roles=3 zones=2")
             elseif app.capture_scene=="organism" then
                 assert(counts.organisms==1 and counts.nests==0 and counts.colonies==0,
                     "Крупный план должен содержать только организм и его анатомию")

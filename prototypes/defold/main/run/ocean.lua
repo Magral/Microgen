@@ -111,6 +111,17 @@ function Ocean:begin(sim,x,y,scale,visual_step)
     if self.sim~=sim or self.seed~=sim.world.seed_value then
         self:reset(sim.world.seed_value,x,y,scale,elapsed)
         self.sim=sim
+        if sim.ecology_capture then
+            -- Только визуальная фикстура: четыре представителя на зону,
+            -- штатные роли, цвета и движение рассчитываются ниже.
+            for i,item in ipairs(self.depths) do
+                local side=i<=4 and -1 or 1
+                local slot=(i-1)%4
+                item.x=x+side*self.width*(.13+.10*(slot%2))/(scale*.38)
+                item.y=y+self.height*(slot<2 and -.17 or .17)/(scale*.38)
+                item.r=112
+            end
+        end
     end
     local dt=math.min(.1,math.max(0,visual_step or elapsed-self.elapsed))
     self.elapsed,self.dt=elapsed,dt
@@ -158,22 +169,38 @@ function Ocean:draw(x,y,scale)
     local w,h=self.width,self.height
     Flora.draw(self.flora,self.sim.world,x,y,scale,self.cx,self.cy,w,h,time)
     local ecosystem=self.sim.ecosystem
-    -- Обновляем роли до расчёта движения, чтобы соседние слоты видели один снимок.
-    for i,item in ipairs(self.depths) do
+    -- Два линейных прохода по восьми слотам. Локальное распределение
+    -- видов не зависит от того, какие глобальные индексы попали в биом.
+    local count_a,count_b=0,0
+    for _,item in ipairs(self.depths) do
         item.x=wrap(item.x,x,w*.80/(scale*.38))
         item.y=wrap(item.y,y,h*.85/(scale*.38))
         if ecosystem then
-            local zone=self.sim.world:biome(item.x,item.y)
-            if item.ecology_tick~=ecosystem.tick or item.ecology_zone~=zone then
+            item.next_zone=self.sim.world:biome(item.x,item.y)
+            if item.next_zone==1 then count_a=count_a+1 else count_b=count_b+1 end
+        end
+    end
+    local index_a,index_b=0,0
+    for _,item in ipairs(self.depths) do
+        if ecosystem then
+            local zone=item.next_zone
+            local index,count
+            if zone==1 then index_a=index_a+1;index,count=index_a,count_a
+            else index_b=index_b+1;index,count=index_b,count_b end
+            if item.ecology_tick~=ecosystem.tick or item.ecology_zone~=zone
+                or item.ecology_index~=index or item.ecology_count~=count then
                 local z=ecosystem.zones[zone]
                 local population=z.grazers+z.scavengers+z.predators
-                item.role=EcologyMotion.role(z,i)
-                local alpha=math.min(.34,.10+population/400)
-                gui.set_color(item.node,item.role=="predators" and vmath.vector4(.23,.075,.14,alpha)
-                    or item.role=="scavengers" and vmath.vector4(.15,.16,.075,alpha)
-                    or vmath.vector4(.025,.12,.14,item.role=="empty" and 0 or alpha))
+                item.role=EcologyMotion.role(z,index,count)
+                -- Сдержанные, но различимые силуэты глубины: не похожи
+                -- на интерактивных противников переднего плана.
+                local alpha=math.min(.42,.14+population/380)
+                gui.set_color(item.node,item.role=="predators" and vmath.vector4(.48,.16,.28,alpha)
+                    or item.role=="scavengers" and vmath.vector4(.36,.39,.14,alpha)
+                    or vmath.vector4(.12,.34,.38,item.role=="empty" and 0 or alpha))
                 item.density=.75+math.min(.35,population/250)
                 item.ecology_tick,item.ecology_zone=ecosystem.tick,zone
+                item.ecology_index,item.ecology_count=index,count
             end
         end
     end

@@ -9,13 +9,13 @@ import zipfile
 SCENES = (
     "run", "organism", "nests", "colonies", "bosses", "mutations",
     "body_menu", "inventory", "colony_menu", "evolution",
-    "ultimate_predator", "ultimate_toxic", "ultimate_colony",
+    "ultimate_predator", "ultimate_toxic", "ultimate_colony", "ecology",
 )
 PROFILES = {
     "standard": (2460, 1080), "wide": (2800, 1080),
     "taller": (2400, 1200), "narrow": (2000, 1080),
 }
-PHASE_SCENES = {"organism", "ultimate_predator", "ultimate_toxic", "ultimate_colony"}
+PHASE_SCENES = {"organism", "ultimate_predator", "ultimate_toxic", "ultimate_colony", "ecology"}
 ERROR = re.compile(r"ERROR:(?:SCRIPT|GAMESYS|RENDER|GAMEOBJECT)|FATAL")
 
 
@@ -24,11 +24,12 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify(names, read, evolution_textures):
-    expected = {f"visual-{scene}-{profile}" for scene in SCENES for profile in PROFILES}
+def verify(names, read, evolution_textures, legacy=False):
+    scenes = tuple(scene for scene in SCENES if not legacy or scene != "ecology")
+    expected = {f"visual-{scene}-{profile}" for scene in scenes for profile in PROFILES}
     actual = {Path(name).stem for name in names if name.startswith("visual-") and name.endswith(".png")}
     require(actual == expected, f"Неверный набор PNG: отсутствуют {sorted(expected - actual)}, лишние {sorted(actual - expected)}")
-    for scene in SCENES:
+    for scene in scenes:
         for profile, (width, height) in PROFILES.items():
             stem = f"visual-{scene}-{profile}"
             image = read(stem + ".png")
@@ -46,6 +47,9 @@ def verify(names, read, evolution_textures):
             if scene in PHASE_SCENES:
                 require(f"MICROGEN TISSUE PHASE READY scene={scene} time=0.60" in log,
                         f"{stem}: фаза ткани не зафиксирована")
+            if scene == "ecology":
+                require("representatives=8 roles=3 zones=2" in log,
+                        f"{stem}: нет подтверждения видимости экосистемы")
             if scene == "evolution":
                 match = re.search(r"MICROGEN MENU PROFILE scene=evolution .*?builds=(\d+)\b", log)
                 require(match and int(match.group(1)) == evolution_textures,
@@ -58,15 +62,16 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("--evolution-textures", type=int, choices=(2, 3), default=3,
                         help="2 — исторический архив до добавления результата; 3 — текущая приёмка")
+    parser.add_argument("--legacy-52", action="store_true", help="Историческая матрица MG-11 без экосистемы")
     args = parser.parse_args()
     if args.source.is_dir():
         verify([entry.name for entry in args.source.iterdir() if entry.is_file()],
-               lambda name: (args.source / name).read_bytes(), args.evolution_textures)
+               lambda name: (args.source / name).read_bytes(), args.evolution_textures, args.legacy_52)
     else:
         with zipfile.ZipFile(args.source) as archive:
             names = archive.namelist()
             require(len(names) == len(set(names)), "Повторяющиеся имена в архиве")
-            verify(names, archive.read, args.evolution_textures)
+            verify(names, archive.read, args.evolution_textures, args.legacy_52)
 
 
 if __name__ == "__main__":

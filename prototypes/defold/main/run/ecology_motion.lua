@@ -7,14 +7,17 @@ local function unit(x,y)
     if l<.001 then return 0,0 end
     return x/l,y/l
 end
-function M.role(z,index)
+function M.role(z,index,count)
     local total=z.grazers+z.scavengers+z.predators
     if total==0 then return "empty" end
-    -- Стабильный порядок слотов; хотя бы один представитель живого вида.
-    local pred=z.predators>0 and min(3,math.ceil(8*z.predators/total)) or 0
-    local scav=z.scavengers>0 and min(8-pred,math.ceil(8*z.scavengers/total)) or 0
-    if z.grazers>0 then scav=min(scav,7-pred) end
-    local role=(index-1)%8
+    count=count or 8
+    -- Распределяем представителей внутри каждой зоны, а не по общему
+    -- индексу пула. При достаточном количестве слотов вид не исчезает.
+    local reserve=(z.grazers>0 and 1 or 0)+(z.scavengers>0 and 1 or 0)
+    local pred=z.predators>0 and min(max(1,count-reserve),3,math.ceil(count*z.predators/total)) or 0
+    local scav=z.scavengers>0 and min(count-pred,math.ceil(count*z.scavengers/total)) or 0
+    if z.grazers>0 and count-pred>1 then scav=min(scav,count-1-pred) end
+    local role=(index-1)%count
     if role<pred then return "predators" end
     if role<pred+scav then return "scavengers" end
     if z.grazers>0 then return "grazers" end
@@ -75,5 +78,11 @@ function M.test()
     assert(x*x+y*y<=36*36+.001,"Viscous speed cap")
     assert(M.role({grazers=0,scavengers=0,predators=0},1)=="empty")
     assert(M.role({grazers=0,scavengers=0,predators=4},8)=="predators")
+    local roles={}
+    for i=1,4 do roles[M.role({grazers=20,scavengers=10,predators=8},i,4)]=true end
+    assert(roles.grazers and roles.scavengers and roles.predators,"All living roles in four local slots")
+    for n=1,8 do
+        for i=1,n do assert(M.role({grazers=0,scavengers=0,predators=4},i,n)=="predators") end
+    end
 end
 return M

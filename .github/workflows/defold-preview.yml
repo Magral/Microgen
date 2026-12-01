@@ -216,9 +216,9 @@ jobs:
           test "${#executables[@]}" -eq 1
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
             cd "$(dirname "$1")"
-            # Тринадцать независимых сцен на четырёх разрешениях, включая высшие формы.
-            # Всего 52 PNG; балансная проверка остаётся отдельной.
-            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony; do
+            # Четырнадцать сцен на четырёх разрешениях, включая экосистему.
+            # Всего 56 PNG; балансная проверка остаётся отдельной.
+            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology; do
               for profile in standard wide taller narrow; do
                 case "$profile" in
                   standard) width=1230; height=540 ;;
@@ -234,6 +234,7 @@ jobs:
                 expected_width=$((width * 2))
                 expected_height=$((height * 2))
                 case "$scene" in
+                  ecology) expected_marker="MICROGEN VISUAL CAPTURE READY scene=ecology seed=147 stage=4 level=41 representatives=8 roles=3 zones=2" ;;
                   run) expected_marker="MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4" ;;
                   organism) expected_marker="MICROGEN VISUAL CAPTURE READY scene=organism seed=147 stage=4 level=41 organs=acid,enzymes,infection" ;;
                   nests) expected_marker="MICROGEN VISUAL CAPTURE READY scene=nests seed=147 stage=4 level=41 nests=4" ;;
@@ -263,7 +264,7 @@ jobs:
                 done
                 test "$ready" -eq 1
                 case "$scene" in
-                  organism|ultimate_predator|ultimate_toxic|ultimate_colony)
+                  organism|ultimate_predator|ultimate_toxic|ultimate_colony|ecology)
                     grep -Fq "MICROGEN TISSUE PHASE READY scene=$scene time=0.60" "$visual_log" ;;
                 esac
                 window_id=$(xdotool search --onlyvisible --name "^Microgen Defold$" | head -n 1)
@@ -289,7 +290,7 @@ jobs:
                 printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
               done
             done
-            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 52
+            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 56
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
           python3 tools/verify_visual_captures.py "$RUNNER_TEMP/defold-smoke"
 
