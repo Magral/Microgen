@@ -2563,11 +2563,15 @@ function M.run()
     EnemyPressureSmoke.run()
     local active_form_results={}
     local form_ability_counters={}
+    local survival_baseline=require("main.run.survival_baseline")
+    local survival_controls=0
     for _,scenario in ipairs(BRANCHES) do
         local seconds,levels,kills,absorbed,dealt,damage,stages,survivors=0,0,0,0,0,0,0,0
         local paired={}
         for _,seed in ipairs(SEEDS) do
             local result=run(seed,scenario)
+            survival_baseline.check(scenario.form,seed,result)
+            survival_controls=survival_controls+1
             paired[seed]=result
             seconds,levels,kills,absorbed,dealt,damage,stages=seconds+result.seconds,levels+result.level,
                 kills+result.kills,absorbed+result.absorbed,dealt+result.damage_dealt,
@@ -2580,6 +2584,8 @@ function M.run()
             scenario.form,#SEEDS,seconds/#SEEDS,stages/#SEEDS,levels/#SEEDS,kills/#SEEDS,
             absorbed/#SEEDS,dealt/#SEEDS,damage/#SEEDS,survivors))
     end
+    assert(survival_controls==18,"All survival controls must be checked")
+    print("MICROGEN MG12 SURVIVAL CONTROL READY forms=3 seeds=6 exact_outcomes=18")
     -- BRANCHES — контрольные базовые забеги без высшей эволюции; обе способности закрыты.
     for _,scenario in ipairs(HYBRID_SCENARIOS) do
         local active=run_batch("MICROGEN HYBRID BALANCE RUN",scenario,HYBRID_SEEDS)
