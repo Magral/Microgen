@@ -2517,7 +2517,15 @@ function init(self)
         local label_b=label_fixture:place_world_label({x=0,y=0},"Останься между лучами",.72)
         local ax,ay=label_fixture:project(label_a)
         local bx,by=label_fixture:project(label_b)
-        assert(ax>=900 and bx>=900 and by<ay-20,
+        local label_boxes=label_fixture.world_label_positions
+        local function clear_of_hud(box)
+            return box.x-box.width*.5>=900 or box.y+box.height*.5<=HEIGHT-374
+        end
+        local first_box,second_box=label_boxes[1],label_boxes[2]
+        local separate=math.abs(first_box.x-second_box.x)>=(first_box.width+second_box.width)*.5+10
+            or math.abs(first_box.y-second_box.y)>=(first_box.height+second_box.height)*.5+10
+        assert(clear_of_hud(first_box) and clear_of_hud(second_box) and separate
+            and (math.abs(ax-bx)>20 or math.abs(ay-by)>20),
             "World labels must avoid the HUD and separate overlapping callouts")
         label_fixture.hud_visible=false
         label_fixture.world_label_positions={}
