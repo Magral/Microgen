@@ -2289,6 +2289,34 @@ local function validate_form_evolutions_and_synergies()
         family.adaptations[adapt]=3
         assert(family:evolved(id),"Restored evolution activates again when its requirement is met")
     end
+    -- Два готовых обычных рецепта и высшая форма: в редкой награде
+    -- возможен альтернативный выбор, но нельзя получить две награды.
+    local choice=fresh("predator")
+    choice.build.organs.chemoreceptor_ridge=6
+    choice.build.organs.tentacle=6
+    choice.build.organs.acid=6
+    choice.build.adaptations.magnet=3
+    choice.build.adaptations.armor=3
+    choice.reward_queue={{tier=3,token="mg12-evolution-choice"}}
+    choice.reward_options={}
+    local options=choice:prepare_reward()
+    assert(#options==3 and options[1].kind=="evolution" and options[1].id=="chemoreceptor_ridge"
+        and options[2].kind=="evolution" and options[2].id=="tentacle" and options[3].kind=="temporary",
+        "Rare reward must offer a second eligible evolution and preserve temporary mutation")
+    local restored=assert(Simulation.restore(choice:snapshot()))
+    local restored_options=restored:prepare_reward()
+    assert(#restored_options==3 and restored_options[1].id==options[1].id
+        and restored_options[2].id==options[2].id and restored_options[3].id==options[3].id,
+        "Evolution choices must survive checkpoint restore")
+    assert(restored:claim_reward(2) and restored.build:evolved("tentacle")
+        and not restored.build:evolved("chemoreceptor_ridge") and not restored:claim_reward(1),
+        "Alternative evolution consumes exactly one reward")
+    choice.reward_queue={{tier=2,token="mg12-normal-choice"}}
+    choice.reward_options={}
+    options=choice:prepare_reward()
+    assert(options[1].id=="chemoreceptor_ridge" and options[2].kind=="temporary",
+        "Tier two preserves the existing reward structure")
+    print("MICROGEN MG12 EVOLUTION CHOICE READY")
     local pred=fresh("predator")
     pred.build.branch="toxic"
     evolve(pred,"chemoreceptor_ridge","magnet")

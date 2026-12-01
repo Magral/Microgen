@@ -1112,7 +1112,19 @@ function Simulation:prepare_reward()
         local signature=Catalog.signature_organ(self.run_loadout.form)
         -- Своя высшая эволюция получает приоритет, старые рецепты остаются доступны.
         local id=contains(candidates,signature) and signature or candidates[1]
-        if id then options[#options + 1] = { kind = "evolution", id = id, quality = build:quality(id) } end
+        if id then
+            options[#options + 1] = { kind = "evolution", id = id, quality = build:quality(id) }
+            -- Редкая награда позволяет выбрать другой готовый рецепт, а не
+            -- навязывает первый в каталоге. Условия и стоимость эволюций прежние.
+            if tier == 3 then
+                for _, other in ipairs(candidates) do
+                    if other ~= id then
+                        options[#options + 1] = { kind = "evolution", id = other, quality = build:quality(other) }
+                        break
+                    end
+                end
+            end
+        end
     end
     local temporary = {}
     for _, id in ipairs(Catalog.TEMP_MUTATION_IDS) do
