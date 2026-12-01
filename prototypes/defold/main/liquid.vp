@@ -13,6 +13,7 @@ uniform vs_uniforms {
 uniform fs_uniforms {
     highp vec4 fluid_view;
     highp vec4 fluid_stage;
+    mediump vec4 fluid_conditions;
 };
 
 void main() {
