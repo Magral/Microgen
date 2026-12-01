@@ -301,7 +301,14 @@ function Effects.draw_spitter(scene, sim, enemy, time)
     local root = offset(enemy.pos, angle, enemy.r * 0.8)
     local tip = offset(enemy.pos, angle, length)
     local pulse = 0.5 + 0.5 * sin(time * 18)
-    filament(scene, "beam", root, tip, 8 + charge * 5, "d8ef8b", 0.38 + charge * 0.42)
+    local pulse_pos = mix(root,tip,0.24+charge*0.56+sin(time*12)*0.035)
+    -- Контрастный контур отделяет линию прицеливания от биома, а импульс
+    -- движется по ней к игроку и показывает направление будущего выстрела.
+    filament(scene,"beam",root,tip,22+charge*6,"202719",0.48+charge*0.20)
+    filament(scene,"beam",root,tip,7+charge*5,"d8ef8b",0.88)
+    wave(scene,"ring",root,enemy.r*0.13,"d8ef8b",0.38+charge*0.28,time*0.4)
+    speck(scene,pulse_pos,enemy.r*0.095,"f4ffd0",0.82)
+    wave(scene,"ring",tip,enemy.r*0.12,"d8ef8b",0.30+charge*0.34,-time*0.5)
     wave(scene, "ring", enemy.pos, enemy.r * (0.75 + pulse * 0.12), "d8ef8b",
         0.26 + charge * 0.30, time * 0.4)
     wave(scene, "plume", root, enemy.r * (0.18 + charge * 0.08), "eff7ad",

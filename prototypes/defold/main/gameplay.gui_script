@@ -2407,16 +2407,22 @@ function init(self)
         assert(test_spitter.spit_windup>0 and #spitter_probe.shots==0
             and spitter_probe.feedback_kind=="attack_warning",
             "Spitter must telegraph before firing")
-        local beam_calls={}
+        local beam_calls,ring_calls,pulse_calls={},0,0
         local fake_scene={effects={},scale=1,
             draw_combat=function(_,_,frame,position,width,height,color,angle)
-                beam_calls[#beam_calls+1]={frame=frame,position=position,width=width,height=height}
+                if frame=="beam" then
+                    beam_calls[#beam_calls+1]={frame=frame,position=position,width=width,height=height}
+                elseif frame=="ring" then ring_calls=ring_calls+1 end
+            end,
+            draw_effect=function(_,_,frame)
+                if frame=="speck" then pulse_calls=pulse_calls+1 end
             end}
         test_spitter.spit_windup=.65
         Effects.draw_spitter(fake_scene,{player=spitter_probe.player},test_spitter,1)
-        assert(#beam_calls>=1 and beam_calls[1].frame=="beam"
-            and beam_calls[1].width>beam_calls[1].height,
-            "Spitter windup must render a clear directional warning")
+        assert(#beam_calls==2 and beam_calls[1].width>beam_calls[2].width
+            and beam_calls[2].width>beam_calls[2].height
+            and ring_calls>=3 and pulse_calls==1,
+            "Spitter windup must render a layered directional warning and travelling pulse")
         spitter_probe:_spitter_windup(test_spitter,.65,500)
         assert(#spitter_probe.shots==1 and spitter_probe.shots[1].velocity.x>154
             and math.abs(spitter_probe.shots[1].velocity.y)<.001

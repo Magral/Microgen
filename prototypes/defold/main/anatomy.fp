@@ -88,25 +88,28 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     float shadow = 1.0 - smoothstep(0.10, 0.82, length(body + vec2(-0.18, 0.24)));
     float nucleus = 1.0 - smoothstep(0.04, 0.58, length(body + vec2(0.12, -0.20)));
     float glint = 1.0 - smoothstep(0.015, 0.16, length(body + vec2(0.27, -0.32)));
-    float vessel = line_mask(body.y - 0.11 * sin(body.x * 2.7 + anchor), 0.026, 0.018)
-        * smoothstep(0.18, 0.42, edge) * (1.0 - smoothstep(0.66, 0.88, edge));
-    float capillary = line_mask(body.x - 0.10 * sin(body.y * 2.6 - anchor * 1.3),0.016,0.012)
-        * smoothstep(0.24,0.43,edge) * (1.0-smoothstep(0.58,0.78,edge));
-    float perfusion = 0.76+0.24*sin(time*2.6-body.x*4.2+anchor);
+    float vessel = line_mask(body.y - 0.11 * sin(body.x * 2.7 + anchor), 0.036, 0.022)
+        * smoothstep(0.16, 0.38, edge) * (1.0 - smoothstep(0.70, 0.91, edge));
+    float capillary = line_mask(body.x - 0.10 * sin(body.y * 2.6 - anchor * 1.3),0.024,0.016)
+        * smoothstep(0.22,0.40,edge) * (1.0-smoothstep(0.62,0.84,edge));
+    float branch = line_mask(body.x+body.y*0.52-0.085*sin(body.y*3.1+anchor),0.014,0.012)
+        * smoothstep(0.32,0.49,edge) * (1.0-smoothstep(0.67,0.83,edge));
+    float perfusion = 0.64+0.36*sin(time*2.6-body.x*4.2+anchor);
     float halo = 1.0 - smoothstep(1.0, 1.35, edge);
-    base = layer(base, pigment * 0.28, halo * 0.18);
+    base = layer(base, pigment * 0.28, halo * 0.24);
     base = layer(base, pigment * 0.48, volume * 0.72);
     base = layer(base, pigment * 0.16, shadow * 0.20);
     base = layer(base, pigment * 0.92, nucleus * 0.48);
-    base = layer(base, pigment * 1.08, rim * 0.53);
-    base = layer(base, pigment * 1.24, vessel * 0.22 * perfusion);
-    base = layer(base, mix(pigment,vec3(1.0),0.22), capillary * 0.20 * perfusion);
+    base = layer(base, pigment * 1.08, rim * 0.62);
+    base = layer(base, pigment * 1.24, vessel * 0.36 * perfusion);
+    base = layer(base, mix(pigment,vec3(1.0),0.28), capillary * 0.31 * perfusion);
+    base = layer(base, mix(pigment,vec3(1.0),0.38), branch * 0.24 * perfusion);
     // Две малые вакуоли добавляют глубину, не превращая железу в россыпь точек.
     float vacuole_a = 1.0-smoothstep(0.035,0.085,length(body-vec2(-0.23,0.14)));
     float vacuole_b = 1.0-smoothstep(0.028,0.071,length(body-vec2(0.24,0.13)));
-    base = layer(base,pigment*0.34,(vacuole_a*0.24+vacuole_b*0.18)*volume);
+    base = layer(base,pigment*0.34,(vacuole_a*0.30+vacuole_b*0.24)*volume);
     float vacuole_glint = 1.0-smoothstep(0.008,0.027,length(body-vec2(-0.25,0.16)));
-    base = layer(base,vec3(1.0),vacuole_glint*0.20*volume);
+    base = layer(base,vec3(1.0),vacuole_glint*0.26*volume);
     return layer(base, vec3(1.0), glint * 0.27);
 }
 
@@ -232,15 +235,15 @@ void main()
 
     if (anatomy_glands.x > 0.0) {
         result = gland(result, p, angle, 3.0 + anatomy_growth.y * 3.0, 0.75 + anatomy_action.z, 0.69,
-            min(0.16, contour * 0.23), mix(vec3(0.68,0.85,0.40), vec3(0.89,1.0,0.60),anatomy_action.w), time);
+            min(0.18, contour * 0.25), mix(vec3(0.68,0.85,0.40), vec3(0.89,1.0,0.60),anatomy_action.w), time);
     }
     if (anatomy_glands.y > 0.0) {
         result = gland(result, p, angle, 4.0, 1.59 + anatomy_action.z, 0.54,
-            min(0.125, contour * 0.21), vec3(0.96,0.68,0.39), time);
+            min(0.145, contour * 0.23), vec3(0.96,0.68,0.39), time);
     }
     if (anatomy_glands.z > 0.0) {
         result = gland(result, p, angle, 3.0 + anatomy_growth.z * 3.0, 1.88 + anatomy_action.z, 0.76,
-            min(0.15, contour * 0.22), vec3(0.82,0.51,0.72) + vec3(0.03,0.07,0.05)*min(3.0,anatomy_barrier.w), time);
+            min(0.17, contour * 0.24), vec3(0.82,0.51,0.72) + vec3(0.03,0.07,0.05)*min(3.0,anatomy_barrier.w), time);
     }
 
     // The front is a pliant pair of lips over the working throat. Both are

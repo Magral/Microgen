@@ -41,7 +41,7 @@ void main() {
     vec4 result = vec4(0.0);
     if (colony) {
         // Тонкая граница территории, отдельно от объёмного центра колонии.
-        result = over(result,tint,band(radius,0.94,0.007,0.012)*0.20);
+        result = over(result,tint,band(radius,0.94,0.015,0.022)*0.32);
         p /= 0.63;
     }
     float pulse = 1.0+0.025*sin(time*1.65+phase);
@@ -54,7 +54,7 @@ void main() {
     float thorn = parasite ? pow(max(0.0,cos(theta*5.0+phase)),12.0) : 0.0;
     float shape = 0.72 + (parasite ? 0.12 : 0.07)*cos(theta*lobes+phase)
         + 0.045*sin(theta*3.0-phase) + 0.025*sin(theta*7.0+phase*1.7);
-    if (parasite) shape += 0.17*thorn;
+    if (parasite) shape += 0.23*thorn;
     if (used > 0.5) shape *= 0.72;
     float edge = r/max(shape,0.01);
     float body = 1.0-smoothstep(0.96,1.025,edge);
@@ -64,6 +64,12 @@ void main() {
     vec3 flesh = mix(vec3(0.035,0.065,0.09),tint,0.25+light*0.70);
     result = over(result,tint*0.58,(1.0-smoothstep(0.9,1.29,edge))*0.23*alive);
     result = over(result,flesh,body*(0.78+0.20*alive));
+    if (parasite) {
+        // Пять янтарных шипов видны и на тёмном фоне биома, и поверх ауры.
+        float spine = pow(max(0.0,cos(theta*5.0+phase)),18.0)
+            * smoothstep(0.54,0.68,r)*(1.0-smoothstep(0.84,0.99,r))*alive;
+        result = over(result,vec3(1.0,0.72,0.39),spine*0.78);
+    }
     // Мягкие складки и отдельные округлые капсулы по периферии.
     float cellAngle = theta+phase/lobes;
     float sector = floor(cellAngle*lobes/TAU+0.5)*TAU/lobes-phase/lobes;
@@ -83,33 +89,36 @@ void main() {
         // Тонкие цитоплазматические каналы соединяют клетки с общим ядром.
         float along = clamp(dot(p,anchor)/max(dot(anchor,anchor),0.001),0.0,1.0);
         vec2 nearest = anchor*along;
-        float channel = (1.0-smoothstep(0.012,0.034,length(p-nearest)))
-            * smoothstep(0.24,0.38,along) * body;
+        float channel = (1.0-smoothstep(0.020,0.052,length(p-nearest)))
+            * smoothstep(0.20,0.35,along) * body;
         float travel = fract(time*0.18+phase*0.07);
-        float signal = 1.0-smoothstep(0.025,0.085,abs(along-travel));
-        result = over(result,tint*0.78,channel*0.28*alive);
-        result = over(result,vec3(0.88,1.0,0.91),channel*signal*0.52*alive);
+        float signal = 1.0-smoothstep(0.035,0.11,abs(along-travel));
+        result = over(result,tint*0.78,channel*0.42*alive);
+        result = over(result,vec3(0.88,1.0,0.91),channel*signal*0.72*alive);
     } else if (kind < 0.5) {
         // Двойная спираль — визуальная подпись геномного гнезда.
         float twist = theta*2.0+r*19.0+phase;
-        float helix = smoothstep(0.29,0.38,r)*(1.0-smoothstep(0.63,0.71,r))*body;
-        float strand_a = line_mask(sin(twist)*0.078,0.0,0.014)*helix;
-        float strand_b = line_mask(cos(twist)*0.078,0.0,0.014)*helix;
-        float rungs = pow(max(0.0,cos(twist*2.0)),14.0)*band(r,0.47,0.11,0.025)*body;
-        result = over(result,core,strand_a*0.60*alive);
-        result = over(result,vec3(0.96,0.86,1.0),strand_b*0.56*alive);
-        result = over(result,vec3(1.0,0.98,0.88),rungs*0.30*alive);
+        float helix = smoothstep(0.20,0.33,r)*(1.0-smoothstep(0.70,0.82,r))*body;
+        float strand_a = line_mask(sin(twist)*0.12,0.0,0.022)*helix;
+        float strand_b = line_mask(cos(twist)*0.12,0.0,0.022)*helix;
+        float rungs = pow(max(0.0,cos(twist*2.0)),12.0)*band(r,0.49,0.15,0.035)*body;
+        result = over(result,core,strand_a*0.82*alive);
+        result = over(result,vec3(0.96,0.86,1.0),strand_b*0.76*alive);
+        result = over(result,vec3(1.0,0.98,0.88),rungs*0.48*alive);
     } else if (kind < 1.5) {
         // Питательные гранулы собираются в отдельный светящийся венец.
-        float beads = pow(max(0.0,cos(theta*6.0+phase)),18.0)
-            * band(r,0.43,0.045,0.045)*body;
-        result = over(result,vec3(1.0,0.97,0.63),beads*0.72*alive);
+        float beads = pow(max(0.0,cos(theta*6.0+phase)),22.0)
+            * band(r,0.46,0.058,0.052)*body;
+        float bead_halo = pow(max(0.0,cos(theta*6.0+phase)),10.0)
+            * band(r,0.46,0.12,0.06)*body;
+        result = over(result,vec3(1.0,0.82,0.34),bead_halo*0.28*alive);
+        result = over(result,vec3(1.0,0.97,0.63),beads*0.92*alive);
     } else if (parasite) {
         // Пульсирующие красно-янтарные жилы подчёркивают опасный очаг.
-        float veins = line_mask(sin(theta*5.0+phase+r*5.0)*0.085,0.0,0.018)
-            * smoothstep(0.34,0.49,r)*(1.0-smoothstep(0.72,0.86,r))*body;
-        float beat = 0.72+0.28*sin(time*3.4-phase+r*8.0);
-        result = over(result,core,veins*0.42*beat*alive);
+        float veins = line_mask(sin(theta*5.0+phase+r*5.0)*0.10,0.0,0.024)
+            * smoothstep(0.30,0.46,r)*(1.0-smoothstep(0.76,0.90,r))*body;
+        float beat = 0.64+0.36*sin(time*3.4-phase+r*8.0);
+        result = over(result,core,veins*0.66*beat*alive);
     }
     // Внутренний узел отличается от периферических клеток.
     float nucleus = r/(parasite?0.24:0.29);
