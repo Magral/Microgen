@@ -17,6 +17,19 @@ local NEST_BASE = vmath.vector4(.43,.25,.63,1)
 local NEST_RIM = vmath.vector4(.84,.62,1,.93)
 local NEST_BUD = vmath.vector4(.91,.66,.95,1)
 local NEST_CORE = vmath.vector4(1,.75,.54,1)
+
+local NEST_NAMES = {"ГЕНОМ", "ПИТАНИЕ", "ПАРАЗИТ"}
+local NEST_PALETTES = {
+    {base=vmath.vector4(.29,.25,.58,1),rim=vmath.vector4(.74,.72,1,1),bud=vmath.vector4(.73,.67,1,1),core=vmath.vector4(.88,.90,1,1),aura=vmath.vector4(.53,.57,1,1),label=vmath.vector4(.83,.86,1,1)},
+    {base=vmath.vector4(.30,.48,.29,1),rim=vmath.vector4(.75,.91,.47,1),bud=vmath.vector4(.91,.82,.46,1),core=vmath.vector4(1,.86,.48,1),aura=vmath.vector4(.74,.92,.35,1),label=vmath.vector4(.91,.96,.63,1)},
+    {base=vmath.vector4(.55,.23,.39,1),rim=vmath.vector4(.98,.51,.63,1),bud=vmath.vector4(.97,.61,.75,1),core=vmath.vector4(1,.68,.45,1),aura=vmath.vector4(.98,.34,.52,1),label=vmath.vector4(1,.72,.76,1)},
+}
+local COLONY_PALETTES = {
+    {base=vmath.vector4(.24,.57,.53,1),rim=vmath.vector4(.62,.96,.83,1),cell=vmath.vector4(.43,.80,.69,1),core=vmath.vector4(.75,1,.85,1),aura=vmath.vector4(.39,.90,.76,1),label=vmath.vector4(.70,.96,.84,1)},
+    {base=vmath.vector4(.55,.49,.25,1),rim=vmath.vector4(.98,.85,.48,1),cell=vmath.vector4(.81,.72,.37,1),core=vmath.vector4(1,.94,.62,1),aura=vmath.vector4(.94,.77,.34,1),label=vmath.vector4(1,.91,.62,1)},
+    {base=vmath.vector4(.43,.32,.64,1),rim=vmath.vector4(.84,.72,1,1),cell=vmath.vector4(.65,.52,.86,1),core=vmath.vector4(.92,.83,1,1),aura=vmath.vector4(.72,.58,.98,1),label=vmath.vector4(.90,.82,1,1)},
+    {base=vmath.vector4(.63,.34,.39,1),rim=vmath.vector4(1,.70,.65,1),cell=vmath.vector4(.87,.51,.54,1),core=vmath.vector4(1,.84,.72,1),aura=vmath.vector4(1,.54,.48,1),label=vmath.vector4(1,.82,.77,1)},
+}
 local BIOME_TINT = {vmath.vector4(.72,.88,1,1), vmath.vector4(1,.89,.60,1)}
 local WORLD_GRAIN = 2147483647
 local TAU = 2*math.pi
@@ -230,35 +243,64 @@ function Scene:render_ground(sim)
     local time=self.visual_time
     for _,nest in ipairs(world.nests) do
         local x,y=self:project(nest.pos)
-        if visibly_inside(x,y,108*scale) then
+        if visibly_inside(x,y,124*scale) then
+            if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
+            local palette=NEST_PALETTES[math.max(1,math.min(3,(nest.kind or 0)+1))]
+            local phase=time*.7+nest.pos.x*.002
             if nest.used then
-                self:draw_combat(self.landmarks,"membrane",nest.pos,156,148,vmath.vector4(.48,.37,.57,.43),0)
-            else
-                self:draw_combat(self.landmarks,"skin",nest.pos,184,172,NEST_BASE,0)
-                self:draw_combat(self.landmarks,"membrane",nest.pos,178,166,NEST_RIM,0)
-                for index=0,5 do
-                    local angle=index*TAU/6
-                    local separation=34+4*math.sin(index*2.4)
-                    local bud={x=nest.pos.x+math.cos(angle)*separation,y=nest.pos.y+math.sin(angle)*separation}
-                    self:draw_combat(self.landmarks,"skin",bud,55,39,NEST_BUD,angle)
+                self:draw_combat(self.landmarks,"ring",nest.pos,208,208,color_at(.30,palette.aura),phase)
+                self:draw_combat(self.landmarks,"skin",nest.pos,164,150,color_at(.72,palette.base),0)
+                self:draw_combat(self.landmarks,"membrane",nest.pos,150,140,color_at(.78,palette.rim),0)
+                for index=0,3 do
+                    local angle=index*TAU/4+phase*.12
+                    local bud={x=nest.pos.x+math.cos(angle)*48,y=nest.pos.y+math.sin(angle)*48}
+                    self:draw_combat(self.landmarks,"petal",bud,48,22,color_at(.72,palette.bud),angle)
                 end
-                local pulse=1+.08*math.sin(time*2.1+nest.pos.x*.01)
-                self:draw_combat(self.landmarks,"reward",nest.pos,64*pulse,64*pulse,NEST_CORE,0)
-                self:draw_number({x=nest.pos.x,y=nest.pos.y-67},"ГНЕЗДО",NEST_RIM,.68)
+                self:draw_combat(self.landmarks,"shard_0",nest.pos,38,38,color_at(.82,palette.core),phase*.12)
+                self:draw_number({x=nest.pos.x,y=nest.pos.y-83},"ИСТОЩЕНО",color_at(.88,palette.label),.58)
+            else
+                local pulse=1+.065*math.sin(time*2.1+nest.pos.x*.01)
+                self:draw_combat(self.landmarks,"ring",nest.pos,224*pulse,224*pulse,color_at(.30,palette.aura),phase)
+                self:draw_combat(self.landmarks,"skin",nest.pos,184,172,palette.base,0)
+                self:draw_combat(self.landmarks,"membrane",nest.pos,178,166,palette.rim,0)
+                self:draw_combat(self.landmarks,"vessel",nest.pos,112,112,color_at(.34,palette.rim),-phase*.18)
+                for index=0,5 do
+                    local angle=index*TAU/6+math.sin(time*.35+index)*.035
+                    local separation=43+5*math.sin(index*2.4+phase)
+                    local bud={x=nest.pos.x+math.cos(angle)*separation,y=nest.pos.y+math.sin(angle)*separation}
+                    self:draw_combat(self.landmarks,"skin",bud,51,37,palette.bud,angle)
+                end
+                local core=nest.kind==2 and "thorn" or "reward"
+                self:draw_combat(self.landmarks,core,nest.pos,54*pulse,54*pulse,palette.core,phase*.1)
+                self:draw_number({x=nest.pos.x,y=nest.pos.y-78},NEST_NAMES[(nest.kind or 0)+1] or "ГНЕЗДО",palette.label,.68)
             end
         end
     end
-    for _,colony in ipairs(world.colonies) do
+    for index,colony in ipairs(world.colonies) do
         local x,y=self:project(colony.pos)
-        if visibly_inside(x,y,152*scale) then
-            self:draw_combat(self.landmarks,"ring",colony.pos,339,339,vmath.vector4(.35,.8,.7,.13),0)
-            for index=0,7 do
-                local a=index*TAU/8+math.sin(time*.4)*.05
-                local p={x=colony.pos.x+math.cos(a)*35,y=colony.pos.y+math.sin(a)*35}
-                self:draw_combat(self.landmarks,"skin",p,64,64,vmath.vector4(.27,.55,.52,.56),a)
+        if visibly_inside(x,y,205*scale) then
+            if self.capture_counts then self.capture_counts.colonies=self.capture_counts.colonies+1 end
+            local id=colony.id or index-1
+            local palette=COLONY_PALETTES[id%#COLONY_PALETTES+1]
+            local phase=time*.36+id*.83
+            local pulse=1+.035*math.sin(time*1.6+id*1.7)
+            local glow=colony.visited and .34 or .25
+            self:draw_combat(self.landmarks,"ring",colony.pos,390*pulse,390*pulse,color_at(glow,palette.aura),phase)
+            self:draw_combat(self.landmarks,"vessel",colony.pos,252,252,color_at(.36,palette.rim),-phase*.35)
+            local lobes=6+id%3
+            local separation=55+(id%2)*5
+            for cell=0,lobes-1 do
+                local a=cell*TAU/lobes+math.sin(time*.4+id)*.045
+                local distance=separation+4*math.sin(cell*2.1+id)
+                local p={x=colony.pos.x+math.cos(a)*distance,y=colony.pos.y+math.sin(a)*distance}
+                local width=58+(id%2)*5
+                local height=48+((id+cell)%3)*4
+                self:draw_combat(self.landmarks,"skin",p,width,height,color_at(.82,palette.cell),a)
             end
-            self:draw_combat(self.landmarks,"skin",colony.pos,72,72,vmath.vector4(.51,.86,.71,.58),time*.24)
-            self:draw_number({x=colony.pos.x,y=colony.pos.y+80},"КОЛОНИЯ",vmath.vector4(.51,.80,.74,.80),.62)
+            self:draw_combat(self.landmarks,"skin",colony.pos,104,96,color_at(.88,palette.base),phase*.18)
+            self:draw_combat(self.landmarks,"membrane",colony.pos,94,86,color_at(.86,palette.rim),0)
+            self:draw_combat(self.landmarks,"reward",colony.pos,38,38,palette.core,phase*.12)
+            self:draw_number({x=colony.pos.x,y=colony.pos.y+111},"КОЛОНИЯ "..tostring(id+1),palette.label,.60)
         end
     end
 end
@@ -352,6 +394,12 @@ function Scene:draw_body(sim, actor, is_player, serial)
     local x,y = self:project(body_position)
     if not visibly_inside(x,y,radius*2*self.scale) then return end
     local slot = take(self.organisms)
+    if self.capture_counts then
+        if is_player then self.capture_counts.player=1
+        elseif actor.kind=="boss" then self.capture_counts.bosses=self.capture_counts.bosses+1
+        elseif actor.kind=="miniboss" then self.capture_counts.minibosses=self.capture_counts.minibosses+1
+        elseif actor.kind=="spitter" then self.capture_counts.spitters=self.capture_counts.spitters+1 end
+    end
     if slot.frame ~= frame then
         sprite(slot,"cells",frame)
         slot.pose = Tissue.attach(self.atlas,slot.node,frame)
@@ -489,9 +537,9 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
     gui.set_color(slot.node,color_at(opacity*look.tint.w,look.tint))
 end
 
-function Scene:render(sim, breakup_time)
-    self.x,self.y=sim.player.x,sim.player.y
-    local target=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
+function Scene:render(sim, breakup_time, camera)
+    self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
+    local target=camera and camera.scale or math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
     if self.sim~=sim or self.world~=sim.world then
         self.sim,self.world=sim,sim.world
         self.scale,self.visual_time,self.elapsed,self.reaction=target,0,sim.elapsed,0
@@ -506,8 +554,18 @@ function Scene:render(sim, breakup_time)
     local dt=math.min(.1,math.max(0,sim.elapsed-self.elapsed))
     self.elapsed,self.dt=sim.elapsed,dt
     self.visual_time=self.visual_time+dt
-    if math.abs(target-self.scale)>0.0001 then
-        self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
+    if camera then
+        self.scale=target
+        self.capture_counts=self.capture_counts or {}
+        self.capture_counts.nests,self.capture_counts.colonies=0,0
+        self.capture_counts.organisms,self.capture_counts.effects=0,0
+        self.capture_counts.player,self.capture_counts.bosses=0,0
+        self.capture_counts.minibosses,self.capture_counts.spitters=0,0
+    else
+        self.capture_counts=nil
+        if math.abs(target-self.scale)>0.0001 then
+            self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
+        end
     end
     self.ocean:begin(sim,self.x,self.y,self.scale)
     self:render_ground(sim)
@@ -572,7 +630,8 @@ function Scene:render(sim, breakup_time)
         end
     end
     for index,actor in ipairs(sim.enemies) do self:draw_body(sim,actor,false,index) end
-    if sim.build:rank("division")>0 then
+    local hide_player=camera and camera.hide_player
+    if sim.build:rank("division")>0 and not hide_player then
         for index,p in ipairs(sim:clone_positions()) do
             local clone=self.clones[index] or {kind="clone",id=-10000-index,r=17}
             self.clones[index]=clone
@@ -580,20 +639,35 @@ function Scene:render(sim, breakup_time)
             self:draw_body(sim,clone,false,index)
         end
     end
-    local player = self.player or {}
-    self.player = player
-    player.pos, player.vel, player.facing = sim.player,sim.player_velocity,sim.facing
-    player.kind = "prey"
-    for _,fx in ipairs(sim.effects) do
-        if fx.type=="mutation" and fx.life>fx.max-.12 then self.reaction=1 end
+    if hide_player then
+        Anatomy.hide(self.anatomy)
+    else
+        local player = self.player or {}
+        self.player = player
+        player.pos, player.vel, player.facing = sim.player,sim.player_velocity,sim.facing
+        player.kind = "prey"
+        for _,fx in ipairs(sim.effects) do
+            if fx.type=="mutation" and fx.life>fx.max-.12 then self.reaction=1 end
+        end
+        local pose=self:draw_body(sim,player,true)
+        if camera and camera.hide_player_anatomy then
+            Anatomy.hide(self.anatomy)
+        else
+            Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
+        end
     end
-    local pose=self:draw_body(sim,player,true)
-    Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
     for _,shot in ipairs(sim.shots) do Effects.draw_shot(self,shot) end
     for _,fx in ipairs(sim.effects) do Effects.draw(self,sim,fx) end
-    Effects.draw_player(self,sim,sim.elapsed)
-    Effects.draw_damage_sources(self,sim,sim.elapsed)
+    if not hide_player then
+        Effects.draw_player(self,sim,sim.elapsed)
+        Effects.draw_damage_sources(self,sim,sim.elapsed)
+    end
     if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
+    if self.capture_counts then
+        self.capture_counts.organisms=self.organisms.count
+        self.capture_counts.effects=self.effects.count
+        self.capture_counts.landmark_nodes=self.landmarks.count
+    end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)
     for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end

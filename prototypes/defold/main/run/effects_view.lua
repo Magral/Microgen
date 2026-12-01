@@ -278,7 +278,10 @@ end
 function Effects.draw_shot(scene, shot)
     local angle = heading(shot.vel.x, shot.vel.y)
     local color = shot.hostile and "e27e9d" or "e7d1a7"
-    scene:draw_combat(scene.effects, "projectile", offset(shot.pos, angle, -5.1), 17, 7, rgb(color, 0.95), angle)
+    local tail=offset(shot.pos,angle+pi,18)
+    filament(scene,shot.hostile and "thread_1" or "thread_0",tail,shot.pos,5,color,.62)
+    scene:draw_combat(scene.effects, "projectile", offset(shot.pos, angle, -5.1), 19, 8, rgb(color, 0.98), angle)
+    wave(scene,"ring",shot.pos,6.5,shot.hostile and "ff9daf" or "ffe5b6",.38,angle)
 end
 
 function Effects.draw_spitter(scene, sim, enemy, time)
@@ -293,11 +296,18 @@ function Effects.draw_spitter(scene, sim, enemy, time)
     local root = offset(enemy.pos, angle, enemy.r * 0.8)
     local tip = offset(enemy.pos, angle, length)
     local pulse = 0.5 + 0.5 * sin(time * 18)
-    filament(scene, "beam", root, tip, 8 + charge * 5, "d8ef8b", 0.38 + charge * 0.42)
-    wave(scene, "ring", enemy.pos, enemy.r * (0.75 + pulse * 0.12), "d8ef8b",
-        0.26 + charge * 0.30, time * 0.4)
-    wave(scene, "plume", root, enemy.r * (0.18 + charge * 0.08), "eff7ad",
-        0.30 + charge * 0.35, angle)
+    local rail=angle+pi*.5
+    filament(scene, "beam", root, tip, 12 + charge * 7, "d8ef8b", 0.52 + charge * 0.40)
+    for side=-1,1,2 do
+        local start=offset(root,rail,side*enemy.r*.13)
+        local finish=offset(tip,rail,side*enemy.r*.13)
+        filament(scene,"thread_1",start,finish,4+charge*2,"f3ffb5",.48+charge*.34)
+    end
+    wave(scene, "ring", enemy.pos, enemy.r * (0.78 + pulse * 0.14), "d8ef8b",
+        0.32 + charge * 0.36, time * 0.4)
+    wave(scene, "plume", root, enemy.r * (0.20 + charge * 0.10), "eff7ad",
+        0.38 + charge * 0.38, angle)
+    wave(scene,"corona",tip,14+charge*5,"f3ffb5",.58+charge*.24,angle)
 end
 
 local ENEMY_MARKERS = {
@@ -346,9 +356,11 @@ function Effects.draw_boss(scene, sim, boss, time)
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)
             local tip = offset(boss.pos, angle, attack.speed * 2)
-            filament(scene, "beam", root, tip, 22 + 6 * charge, attack.color, 0.62 + charge * 0.32)
+            filament(scene, "beam", root, tip, 24 + 8 * charge, attack.color, 0.70 + charge * 0.28)
+            wave(scene,"thorn",tip,11+charge*5,attack.color,.52+charge*.30,angle)
         end
-        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
+        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .62 + .34 * charge, 0)
+        wave(scene, "membrane", boss.pos, boss.r * (1.25 - .10 * charge), attack.color, .22 + .22 * charge, time*.12)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), attack.name, rgb(attack.color, 1), .83)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 49), attack.hint, rgb("f8efe3", .97), .72)
     end
