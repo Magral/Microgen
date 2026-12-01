@@ -6,6 +6,8 @@ local Fixture = require "main.arena_data"
 local Genome = require "main.run.genome"
 local Ocean = require "main.run.ocean"
 local Effects = require "main.run.effects_view"
+local GuiPool = require "visual_core.gui_pool"
+local OrganicMotion = require "visual_core.organic_motion"
 
 local Scene = {}
 Scene.__index = Scene
@@ -58,38 +60,28 @@ local function sprite(slot, texture, frame)
     slot.frame, slot.texture = frame,texture
 end
 
-local function pool(layer, label)
-    return {layer=layer, slots={}, count=0, label=label}
+local function pool(layer, label, maximum)
+    local group = GuiPool.new(function()
+        if label then
+            local node = gui.new_text_node(vmath.vector3(), "")
+            gui.set_font(node, "interface")
+            gui.set_layer(node, layer)
+            return node
+        end
+        return box(layer)
+    end, maximum)
+    group.layer, group.label = layer, label
+    return group
 end
 
 local function take(group)
-    local index = group.count + 1
-    group.count = index
-    local slot = group.slots[index]
-    if not slot then
-        local node
-        if group.label then
-            node = gui.new_text_node(vmath.vector3(),"")
-            gui.set_font(node,"interface")
-            gui.set_layer(node,group.layer)
-        else
-            node = box(group.layer)
-        end
-        slot = {node=node}
-        group.slots[index] = slot
-    end
-    if slot.enabled==false then gui.set_enabled(slot.node,true) end
-    slot.enabled=true
+    local slot = GuiPool.take(group)
+    assert(slot, "Microgen GUI pool capacity exceeded: " .. tostring(group.layer))
     return slot
 end
 
 local function finish(group)
-    for index=group.count+1,#group.slots do
-        local slot = group.slots[index]
-        if slot.enabled then gui.set_enabled(slot.node,false) end
-        slot.enabled=false
-    end
-    group.count = 0
+    return GuiPool.finish(group)
 end
 
 local function frame_index(frame)
@@ -106,19 +98,15 @@ local function smoothstep(lo,hi,value)
 end
 
 local function breathing_scale(time,seed,amplitude)
-    return 1+math.sin((time or 0)*2.1+(seed or 0)*.73)*(amplitude or .012)
+    return OrganicMotion.breathing_scale(time,seed,amplitude)
 end
 
 local function breathing_shape(time,seed,amplitude)
-    local phase=(time or 0)*2.1+(seed or 0)*.73
-    local strength=amplitude or .012
-    return 1+math.sin(phase)*strength,
-        1+math.sin(phase+math.pi*.5)*strength*.65
+    return OrganicMotion.breathing_shape(time,seed,amplitude)
 end
 
 local function damage_shape(reaction)
-    local impact=math.max(0,math.min(1,reaction or 0))
-    return 1-impact*.035,1+impact*.022
+    return OrganicMotion.damage_shape(reaction)
 end
 
 local function damage_direction(player, facing, source)
@@ -135,24 +123,14 @@ local function damage_direction(player, facing, source)
 end
 
 local function feeding_turn(progress)
-    local crossing=smoothstep(.12,.72,math.max(0,math.min(1,progress or 0)))
-    return math.sin(crossing*math.pi)*.14
+    return OrganicMotion.absorption_turn(progress)
 end
 
 local function feeding_pose(sim,item,progress)
-    progress=math.max(0,math.min(1,progress or 0))
-    local theta=item.entry_angle or 0
     local entry=item.entry_distance or item.r or 0
-    local crossing=smoothstep(.12,.72,progress)
     local depth=math.min(sim:body_radius()*.32,entry*.35)
-    local distance=entry+(depth-entry)*crossing
-    -- A restrained inward curl makes absorption feel like membrane suction,
-    -- while both ends of the trajectory remain exactly on the radial axis.
-    local curl=math.sin(crossing*math.pi)*.16
-    local angle=theta+curl
-    local dissolve=smoothstep(.55,1,progress)
-    return {x=sim.player.x+math.cos(angle)*distance,y=sim.player.y+math.sin(angle)*distance},
-        1-dissolve*.96,1-dissolve
+    local x,y,scale,opacity=OrganicMotion.absorption_pose(progress,item.entry_angle or 0,entry,depth)
+    return {x=sim.player.x+x,y=sim.player.y+y},scale,opacity
 end
 
 local function visibly_inside(x,y,padding)
@@ -162,10 +140,13 @@ end
 function Scene.new(tissue_atlas)
     return setmetatable({
         atlas=tissue_atlas, anatomy=Anatomy.new("anatomy"), ocean=Ocean.new(WIDTH,HEIGHT,CX,CY),
-        walls=pool("substrate"), bed=pool("bed"), landmarks=pool("substrate"),
-        fields=pool("fields"), organisms=pool("organisms"), fragments=pool("organisms"), objects=pool("objects"),
-        effects=pool("effects"), labels=pool("world_labels",true),
-        motions=setmetatable({},{__mode="k"}), scale=1,
+        -- Пулы выделяются лениво. Бюджет стен и грунта учитывает отдаление камеры;
+        -- неиспользуемые узлы скрываются, а не пересоздаются.
+        walls=pool("substrate",nil,1024), bed=pool("bed",nil,512), landmarks=pool("substrate",nil,48),
+        fields=pool("fields",nil,96), organisms=pool("organisms",nil,64), fragments=pool("organisms",nil,96),
+        objects=pool("objects",nil,96), effects=pool("effects",nil,192), labels=pool("world_labels",true,96),
+        motions=setmetatable({},{__mode="k"}), scale=1,width=WIDTH,height=HEIGHT,
+        hud_visible=true,world_label_positions={},
         impact_x=0,impact_y=0,impact_strength=0,
     },Scene)
 end
@@ -199,27 +180,6 @@ function Scene:terrain_frame(world,col,row)
     return entry
 end
 
--- Мировые подписи не должны попадать под HUD, мини-карту и кнопки.
-function Scene:draw_world_label(p,message,color,scale)
-    local x,y=self:project(p)
-    if not visibly_inside(x,y,50) then return end
-    if x<720 and y>HEIGHT-390 then
-        -- Панель характеристик занимает верхний левый угол.
-        y=HEIGHT-430
-    elseif x>WIDTH-550 and y>HEIGHT-240 then
-        -- Мини-карта и две кнопки занимают верхний правый угол.
-        y=HEIGHT-280
-    else
-        y=math.max(48,math.min(HEIGHT-48,y))
-    end
-    local label={x=self.x+(x-CX)/self.scale,y=self.y-(y-CY)/self.scale}
-    self:draw_number(label,message,color,scale)
-end
-
-function Scene:draw_landmark_label(p,message,color,scale,offset)
-    self:draw_world_label({x=p.x,y=p.y+offset},message,color,scale)
-end
-
 function Scene:render_ground(sim)
     local world, scale = sim.world, self.scale
     local tile = world.tile_size
@@ -231,7 +191,15 @@ function Scene:render_ground(sim)
         for col=x0,x1 do
             local entry=self:terrain_frame(world,col,row)
             if entry then
-                local slot=take(entry.solid and self.walls or self.bed)
+                -- Твёрдые каменные клетки — полноценные визуальные объекты.
+                -- Резервируем их экранный силуэт до раскладки подписей гнёзд
+                -- и колоний, иначе подпись может лечь на край каменной гряды.
+                if entry.solid then
+                    self:reserve_world_label_obstacle({x=entry.x,y=entry.y},tile*.58)
+                end
+                -- Декоративный грунт имеет жёсткий бюджет. Стены не отбрасываем.
+                local slot=entry.solid and take(self.walls) or GuiPool.take(self.bed)
+                if slot then
                 sprite(slot,"terrain",entry.frame)
                 if slot.tint~=entry.tint then
                     gui.set_color(slot.node,entry.tint)
@@ -246,26 +214,29 @@ function Scene:render_ground(sim)
                     size(slot.node,208*scale,208*scale)
                     slot.scale=scale
                 end
+                end
             end
         end
     end
+    local time=self.visual_time
     for _,nest in ipairs(world.nests) do
         local kind=math.max(0,math.min(2,nest.kind or 0))
-        self:draw_landmark(nest.pos,232,kind,nest.used)
-        if not nest.used then
-            self:draw_landmark_label(nest.pos,NEST_LABELS[kind+1],NEST_LABEL_COLORS[kind+1],.72,-102)
+        if self:draw_landmark(nest.pos,232,kind,nest.used) then
+            if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
+            self:draw_world_label({x=nest.pos.x,y=nest.pos.y-148},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
+                nest.used and vmath.vector4(.78,.83,.88,1) or NEST_LABEL_COLORS[kind+1],.72)
         end
     end
     for index,colony in ipairs(world.colonies) do
-        -- Три устойчивые палитры делают соседние колонии различимыми даже
-        -- без подписи; индекс фиксирован процедурным порядком мира.
-        self:draw_landmark(colony.pos,339,3+(index-1)%3,false)
-        self:draw_landmark_label(colony.pos,"КОЛОНИЯ",vmath.vector4(.65,.94,.85,.96),.67,89)
+        local variant=(index-1)%4
+        if self:draw_landmark(colony.pos,339,3+variant,false) then
+            if self.capture_counts then self.capture_counts.colonies=self.capture_counts.colonies+1 end
+            self:draw_world_label({x=colony.pos.x,y=colony.pos.y+194},"КОЛОНИЯ "..tostring(index),
+                vmath.vector4(.83,.96,.91,1),.68)
+        end
     end
 end
 
--- Один переиспользуемый узел на объект: форма, объём, ядра и мембрана
--- вычисляются внутри материала, без многослойных полупрозрачных спрайтов.
 function Scene:draw_landmark(p,diameter,kind,used)
     local x,y=self:project(p)
     local extent=diameter*self.scale
@@ -280,7 +251,7 @@ function Scene:draw_landmark(p,diameter,kind,used)
     size(slot.node,extent,extent)
     local phase=(p.x*.013+p.y*.021)%TAU
     gui.set(slot.node,LANDMARK_STYLE,vmath.vector4(kind,used and 1 or 0,self.visual_time,phase))
-
+    return true
 end
 
 function Scene:draw_effect(group, frame, p, radius, color, angle)
@@ -312,6 +283,127 @@ function Scene:draw_number(p, message, color, scale)
     gui.set_color(slot.node,color)
     gui.set_scale(slot.node,vmath.vector3(scale,scale,1))
     position(slot.node,x,y)
+end
+
+-- Подписи раскладываются в экранных координатах: обходят HUD, уже
+-- размещённые подписи и силуэты игровых объектов, не только друг друга.
+local function overlaps_label(x,y,width,height,other,padding)
+    padding=padding or 0
+    return math.abs(x-other.x)<(width+other.width)*.5+padding
+        and math.abs(y-other.y)<(height+other.height)*.5+padding
+end
+
+function Scene:reset_world_label_layout()
+    self.world_label_positions={}
+    self.world_label_obstacles={}
+end
+
+function Scene:reserve_world_label_obstacle(p,radius_x,radius_y)
+    local x,y=self:project(p)
+    local rx,ry=math.max(8,radius_x*self.scale),math.max(8,(radius_y or radius_x)*self.scale)
+    if not visibly_inside(x,y,math.max(rx,ry)) then return end
+    local obstacles=self.world_label_obstacles or {}
+    obstacles[#obstacles+1]={x=x,y=y,width=rx*2,height=ry*2}
+    self.world_label_obstacles=obstacles
+end
+
+function Scene:place_world_label(p,message,scale)
+    if self.hide_labels then return p end
+    scale=scale or 1
+    local anchor_x,anchor_y=self:project(p)
+    -- Считаем UTF-8 символы, а не байты: кириллица занимает несколько байт.
+    local chars=#(message:gsub("[\128-\191]",""))
+    -- Берём запас по реальной ширине кириллического шрифта: прежняя
+    -- оценка по 13 px обрезала длинные подсказки у левого края экрана.
+    local width=math.max(92,chars*19*scale+16)
+    local height=math.max(28,32*scale)
+    local placed=self.world_label_positions or {}
+    local obstacles=self.world_label_obstacles or {}
+    local step=math.max(30,height+12)
+    local candidates={{0,0},{0,-step},{0,step},{step,0},{-step,0},
+        {step,-step},{-step,-step},{step,step},{-step,step},
+        {0,-step*2},{0,step*2},{step*2,0},{-step*2,0},
+        {step*2,-step},{-step*2,-step},{step*2,step},{-step*2,step},
+        {0,-step*3},{0,step*3},{step*3,0},{-step*3,0}}
+    -- Подпись у верхней левой панели должна получить полноценную полосу
+    -- справа от HUD или место под ним: коротких шагов от якоря недостаточно.
+    if self.hud_visible and anchor_x-width*.5<900 and anchor_y+height*.5>HEIGHT-450 then
+        local right_x=900+width*.5+16
+        local below_y=HEIGHT-450-height*.5-16
+        for _,dy in ipairs({0,-step,step,-step*2,step*2,-step*3,step*3}) do
+            candidates[#candidates+1]={right_x-anchor_x,dy}
+        end
+        for _,dx in ipairs({0,step,-step,step*2,-step*2,step*3,-step*3}) do
+            candidates[#candidates+1]={dx,below_y-anchor_y}
+        end
+    end
+    local best_x,best_y,best_cost=nil,nil,math.huge
+    for index,offset in ipairs(candidates) do
+        local x,y=anchor_x+offset[1],anchor_y+offset[2]
+        if x-width*.5>=24 and x+width*.5<=WIDTH-24
+            and y-height*.5>=30 and y+height*.5<=HEIGHT-30 then
+            local collision=false
+            if self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-450 then
+                collision=true
+            end
+            if not collision then
+                for _,other in ipairs(placed) do
+                    if overlaps_label(x,y,width,height,other,18) then collision=true;break end
+                end
+            end
+            if not collision then
+                for _,other in ipairs(obstacles) do
+                    if overlaps_label(x,y,width,height,other,12) then collision=true;break end
+                end
+            end
+            if not collision then
+                local cost=math.abs(offset[1])+math.abs(offset[2])+index*.01
+                if cost<best_cost then best_x,best_y,best_cost=x,y,cost end
+                break
+            end
+        end
+    end
+    -- Если локальное кольцо занято, ищем ближайшую свободную ячейку
+    -- по всей видимой области. Не возвращаем исходную позицию поверх объекта:
+    -- в крайнем случае подпись пропускается, а не превращается в визуальный шум.
+    if not best_x then
+        local grid=math.max(32,height+12)
+        local columns=math.floor((WIDTH-width-48)/grid)
+        local rows=math.floor((HEIGHT-height-60)/grid)
+        for row=0,rows do
+            local y=30+height*.5+row*grid
+            for column=0,columns do
+                local x=24+width*.5+column*grid
+                local collision=self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-450
+                if not collision then
+                    for _,other in ipairs(placed) do
+                        if overlaps_label(x,y,width,height,other,18) then collision=true;break end
+                    end
+                end
+                if not collision then
+                    for _,other in ipairs(obstacles) do
+                        if overlaps_label(x,y,width,height,other,12) then collision=true;break end
+                    end
+                end
+                if not collision then
+                    local cost=math.abs(x-anchor_x)+math.abs(y-anchor_y)
+                    if cost<best_cost then best_x,best_y,best_cost=x,y,cost end
+                end
+            end
+        end
+    end
+    if not best_x then return nil end
+    placed[#placed+1]={x=best_x,y=best_y,width=width,height=height}
+    self.world_label_positions=placed
+    local factor=math.max(.01,self.scale or 1)
+    return {x=self.x+(best_x-CX)/factor,y=self.y-(best_y-CY)/factor}
+end
+
+function Scene:draw_world_label(p,message,color,scale)
+    local adjusted=self:place_world_label(p,message,scale)
+    if not adjusted then return nil end
+    self:draw_number(adjusted,message,color,scale)
+    return adjusted
 end
 
 function Scene:draw_atlas(group,texture,frame,p,width,height,color,angle)
@@ -372,6 +464,12 @@ function Scene:draw_body(sim, actor, is_player, serial)
     local x,y = self:project(body_position)
     if not visibly_inside(x,y,radius*2*self.scale) then return end
     local slot = take(self.organisms)
+    if self.capture_counts then
+        if is_player then self.capture_counts.player=1
+        elseif actor.kind=="boss" then self.capture_counts.bosses=self.capture_counts.bosses+1
+        elseif actor.kind=="miniboss" then self.capture_counts.minibosses=self.capture_counts.minibosses+1
+        elseif actor.kind=="spitter" then self.capture_counts.spitters=self.capture_counts.spitters+1 end
+    end
     if slot.frame ~= frame then
         sprite(slot,"cells",frame)
         slot.pose = Tissue.attach(self.atlas,slot.node,frame)
@@ -511,6 +609,8 @@ end
 
 function Scene:render(sim, breakup_time, camera)
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
+    self.hud_visible=not camera or camera.hud_visible==true
+    self:reset_world_label_layout()
     local target=camera and camera.scale or math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
     if self.sim~=sim or self.world~=sim.world then
         self.sim,self.world=sim,sim.world
@@ -528,10 +628,42 @@ function Scene:render(sim, breakup_time, camera)
     self.visual_time=self.visual_time+dt
     if camera then
         self.scale=target
-    elseif math.abs(target-self.scale)>0.0001 then
-        self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
+        self.capture_counts=self.capture_counts or {}
+        self.capture_counts.nests,self.capture_counts.colonies=0,0
+        self.capture_counts.organisms,self.capture_counts.effects=0,0
+        self.capture_counts.player,self.capture_counts.bosses=0,0
+        self.capture_counts.minibosses,self.capture_counts.spitters=0,0
+    else
+        self.capture_counts=nil
+        if math.abs(target-self.scale)>0.0001 then
+            self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
+        end
     end
     self.ocean:begin(sim,self.x,self.y,self.scale)
+    -- Резервируем экранное место под объекты до размещения их подписей.
+    for _,nest in ipairs(sim.world.nests or {}) do
+        self:reserve_world_label_obstacle(nest.pos,116,116)
+    end
+    for _,colony in ipairs(sim.world.colonies or {}) do
+        self:reserve_world_label_obstacle(colony.pos,170,170)
+    end
+    for _,actor in ipairs(sim.enemies or {}) do
+        -- Визуальный силуэт противника шире физического радиуса: учитываем
+        -- шипы, мембранный ореол и телеграфы, особенно у боссов.
+        local visual_extent=actor.kind=="boss" and 2.15
+            or actor.kind=="miniboss" and 1.72 or 1.42
+        self:reserve_world_label_obstacle(actor.pos,math.max(24,actor.r or 24)*visual_extent)
+    end
+    -- Остатки и подобранные объекты тоже занимают экранное пространство.
+    -- Без их резервирования подписи колоний ложатся прямо на силуэты клеток.
+    for _,group in ipairs({sim.remains or {},sim.pickups or {}}) do
+        for _,item in ipairs(group) do
+            if item.pos then
+                self:reserve_world_label_obstacle(item.pos,math.max(28,item.r or item.radius or 32)*1.45)
+            end
+        end
+    end
+    self:reserve_world_label_obstacle(sim.player,sim:body_radius()*1.08)
     self:render_ground(sim)
     local time=self.visual_time
     self.reaction=math.max(0,self.reaction-dt*1.4)
@@ -627,6 +759,11 @@ function Scene:render(sim, breakup_time, camera)
         Effects.draw_damage_sources(self,sim,sim.elapsed)
     end
     if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
+    if self.capture_counts then
+        self.capture_counts.organisms=self.organisms.count
+        self.capture_counts.effects=self.effects.count
+        self.capture_counts.landmark_nodes=self.landmarks.count
+    end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)
     for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end
@@ -646,5 +783,6 @@ Scene.breathing_shape=breathing_shape
 Scene.damage_shape=damage_shape
 Scene.damage_direction=damage_direction
 Scene.damage_impact=Effects.damage_impact
+Scene.layout_width,Scene.layout_height=WIDTH,HEIGHT
 
 return Scene

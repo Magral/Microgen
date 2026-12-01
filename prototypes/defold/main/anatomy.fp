@@ -327,5 +327,25 @@ void main()
         float perfusion = 0.69 + 0.31 * sin(time * 7.0 + angle * 2.0);
         result = layer(result, vec3(0.60, 0.23, 0.32), wounds * depth * perfusion * distress * 0.78);
     }
+
+    // Мягкое объёмное освещение поверх тканевой основы: верхняя левая
+    // полусфера получает влажный блик, нижняя правая — широкую контактную тень.
+    // Слабая интенсивность сохраняет читаемость исходной текстуры и органов.
+    float body_inside = 1.0 - smoothstep(-feather, feather, membrane);
+    float body_edge = smoothstep(-0.25, -0.015, membrane) * body_inside;
+    vec2 light_dir = normalize(vec2(-0.56, 0.83));
+    float light_facing = max(0.0, dot(normal, light_dir));
+    float core = 1.0 - smoothstep(0.12, 0.96, r / max(0.01, contour));
+    float soft_shadow = smoothstep(-0.62, 0.34, dot(normal, vec2(0.46, -0.89)));
+    float broad_glow = pow(light_facing, 1.7) * (0.35 + 0.65 * core);
+    float wet_glint = pow(light_facing, 8.0) * body_edge;
+    float underside = (1.0 - soft_shadow) * (0.30 + 0.70 * body_edge);
+    result = layer(result, vec3(0.42, 0.66, 0.39), body_inside * (0.035 + broad_glow * 0.075));
+    result = layer(result, vec3(0.075, 0.16, 0.14), body_inside * underside * 0.105);
+    result = layer(result, vec3(0.82, 1.0, 0.72), wet_glint * 0.19);
+    float capillary_wave = sin(p.x * 7.1 + sin(p.y * 5.3 + time * 0.22))
+        * cos(p.y * 8.7 - p.x * 3.2);
+    float micro_relief = capillary_wave * body_inside * (1.0 - smoothstep(0.72, 1.02, r / max(0.01, contour)));
+    result = layer(result, vec3(0.25, 0.48, 0.31), max(0.0, micro_relief) * 0.035);
     out_fragColor = result * var_color;
 }

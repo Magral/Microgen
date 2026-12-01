@@ -90,9 +90,13 @@ void main()
         mediump float soft_light = 1.0-smoothstep(0.04,0.72,length(source-highlight_pos));
         mediump float deep_side = smoothstep(0.0,0.85,dot(source,vec2(0.72,-0.69)));
         mediump float inner_light = soft_light*(1.0-smoothstep(0.74,1.10,radius2));
+        // Влажный блик следует деформированной поверхности, не меняя альфа-контур.
+        mediump float facing = max(0.0, dot(source / max(0.001,sqrt(radius2)), vec2(-0.53,0.85)));
+        mediump float wet_rim = facing*facing*facing*rim;
         rgba.rgb = min(rgba.rgb * (0.74 + 0.40 * lit - 0.12*deep_side)
             + rim_color * brightness * rim * rim_flow * 0.32
-            + vec3(0.16,0.19,0.18)*brightness*inner_light*rgba.a, vec3(rgba.a));
+            + vec3(0.16,0.19,0.18)*brightness*inner_light*rgba.a
+            + vec3(0.09,0.13,0.11)*wet_rim*brightness*rgba.a, vec3(rgba.a));
     }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already

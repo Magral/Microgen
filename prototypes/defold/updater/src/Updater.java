@@ -86,7 +86,7 @@ public final class Updater {
      * Keep the browser URL as a verified fallback and verify bytes from either
      * route before allowing installation.
      */
-    static void fetchAsset(long assetId, String fallbackAddress, File source, int size,
+    static boolean fetchAsset(long assetId, String fallbackAddress, File source, int size,
             String expectedSha, MessageDigest digest) throws IOException {
         if (assetId <= 0) throw new UpdateFailure(-1, "Invalid release asset id");
         IOException apiFailure;
@@ -94,7 +94,7 @@ public final class Updater {
             fetch(ASSET_API + assetId, source, size, digest);
             if (!matchesSha256(digest, expectedSha))
                 throw new UpdateFailure(-3, "SHA-256 mismatch from GitHub asset API");
-            return;
+            return true;
         } catch (IOException failure) {
             apiFailure = failure;
             source.delete();
@@ -105,6 +105,7 @@ public final class Updater {
             fetch(fallbackAddress, source, size, digest);
             if (!matchesSha256(digest, expectedSha))
                 throw new UpdateFailure(-3, "SHA-256 mismatch from direct release URL");
+            return false;
         } catch (IOException fallbackFailure) {
             fallbackFailure.addSuppressed(apiFailure);
             throw fallbackFailure;
@@ -122,17 +123,12 @@ public final class Updater {
     }
 
     static void fetch(String address, File source, int size, MessageDigest digest) throws IOException {
-        fetch(address,source,size,digest,null);
-    }
-
-    /** Optional bearer token is used only by the authenticated CI live-asset check. */
-    static void fetch(String address, File source, int size, MessageDigest digest, String bearerToken) throws IOException {
         URL initial = new URL(address);
         if (!isTrustedInitialUrl(initial)) throw new UpdateFailure(-1, "Unexpected release URL");
         for (int attempt = 1; ; attempt++) {
             digest.reset();
             try {
-                fetchOnce(initial, source, size, digest, bearerToken);
+                fetchOnce(initial, source, size, digest);
                 return;
             } catch (IOException failure) {
                 source.delete();
@@ -171,7 +167,7 @@ public final class Updater {
                 || "github-releases.githubusercontent.com".equals(host);
     }
 
-    private static void fetchOnce(URL url, File source, int size, MessageDigest digest, String bearerToken) throws IOException {
+    private static void fetchOnce(URL url, File source, int size, MessageDigest digest) throws IOException {
         for (int redirect = 0; redirect < 8; redirect++) {
             if (!isAllowedDownloadUrl(url)) throw new UpdateFailure(-1, "Untrusted release URL");
             HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
@@ -184,8 +180,6 @@ public final class Updater {
             connection.setRequestProperty("User-Agent", "Microgen-Android-Updater");
             if ("api.github.com".equals(url.getHost())) {
                 connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
-                if (bearerToken != null && !bearerToken.isEmpty())
-                    connection.setRequestProperty("Authorization", "Bearer " + bearerToken);
             }
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(90000);

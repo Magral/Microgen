@@ -1,4 +1,5 @@
 [project]
+dependencies#0 = https://github.com/Magral/Defold-Visual-Core/archive/f5308bf901c9026c2ea3d50003b4878612c5d880.zip
 title = Microgen Defold
 version = 1.5.16
 

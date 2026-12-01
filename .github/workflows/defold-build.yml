@@ -31,6 +31,9 @@ jobs:
           java-version: '25'
       - name: Download Defold Bob 1.14.1
         run: curl -fsSL --retry 3 -o bob.jar https://github.com/defold/defold/releases/download/1.14.1/bob.jar
+      - name: Resolve Android ARM64 project dependencies
+        working-directory: prototypes/defold
+        run: java -jar "$GITHUB_WORKSPACE/bob.jar" --platform arm64-android resolve
       - name: Verify project and compile Android ARM64 resources (no APK)
         working-directory: prototypes/defold
         run: |

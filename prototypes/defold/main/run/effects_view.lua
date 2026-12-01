@@ -27,14 +27,6 @@ local function rgb(hex, alpha)
     )
 end
 
-local function world_label(scene,p,message,color,scale)
-    if scene.draw_world_label then
-        scene:draw_world_label(p,message,color,scale)
-    else
-        scene:draw_number(p,message,color,scale)
-    end
-end
-
 local function wave(scene, frame, p, radius, color, alpha, angle, squash, group)
     if alpha <= 0 or radius <= 0 then return end
     -- Atlas contours are inset to leave room for the soft outer stroke.
@@ -286,7 +278,10 @@ end
 function Effects.draw_shot(scene, shot)
     local angle = heading(shot.vel.x, shot.vel.y)
     local color = shot.hostile and "e27e9d" or "e7d1a7"
-    scene:draw_combat(scene.effects, "projectile", offset(shot.pos, angle, -5.1), 17, 7, rgb(color, 0.95), angle)
+    local tail=offset(shot.pos,angle+pi,18)
+    filament(scene,shot.hostile and "thread_1" or "thread_0",tail,shot.pos,5,color,.62)
+    scene:draw_combat(scene.effects, "projectile", offset(shot.pos, angle, -5.1), 19, 8, rgb(color, 0.98), angle)
+    wave(scene,"ring",shot.pos,6.5,shot.hostile and "ff9daf" or "ffe5b6",.38,angle)
 end
 
 function Effects.draw_spitter(scene, sim, enemy, time)
@@ -332,16 +327,16 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
         wave(scene, "ring", actor.pos, radius, "123c35", 0.95, 0)
         wave(scene, "ring", actor.pos, radius, "70ffbb", 0.85 + 0.15 * pulse, 0)
         wave(scene, "ring", actor.pos, radius + (5 + 7 * pulse) / scale, "70ffbb", 0.28 + 0.18 * (1 - pulse), 0)
-        local label = point(actor.pos.x, actor.pos.y - radius - 14 / scale)
-        world_label(scene,point(label.x + 1 / scale,label.y + 1 / scale),"ПОГЛОТИТЬ",rgb("102c26",1),.74)
-        world_label(scene,label,"ПОГЛОТИТЬ",rgb("a2ffcf",1),.74)
+        local label=scene:place_world_label(point(actor.pos.x,actor.pos.y-radius-14/scale),"ПОГЛОТИТЬ",.74)
+        if label then
+            scene:draw_number(point(label.x+1/scale,label.y+1/scale),"ПОГЛОТИТЬ",rgb("102c26",1),.74)
+            scene:draw_number(label,"ПОГЛОТИТЬ",rgb("a2ffcf",1),.74)
+        end
         return
     end
     if sim:is_chemoreceptor_marked(actor) then
         wave(scene,"ring",actor.pos,max(actor.r*1.2,25/scale),"c7acff",.88,0)
-        local label=point(actor.pos.x,actor.pos.y-actor.r-18/scale)
-        world_label(scene,point(label.x+1/scale,label.y+1/scale),"ЦЕЛЬ",rgb("171222",1),.72)
-        world_label(scene,label,"ЦЕЛЬ",rgb("dbc9ff",1),.72)
+        scene:draw_world_label(point(actor.pos.x,actor.pos.y-actor.r-18/scale),"ЦЕЛЬ",rgb("dbc9ff",1),.72)
     end
     -- Обычная метка охотника больше не использует абстрактный оранжевый значок.
     if kind == "hunter" and actor.r > sim:body_radius() * 1.08 then
@@ -377,6 +372,9 @@ function Effects.draw_boss(scene, sim, boss, time)
         local charge = 1 - clamp(boss.boss_windup / 1.1)
         local pulse = 0.5 + 0.5 * sin(time * (8 + charge * 7))
         wave(scene, "corona", boss.pos, boss.r * 1.43, attack.color, .25 + pulse * .17, time * .045)
+        -- Внешний импульс отделяет зону угрозы от фона биома и нарастает
+        -- вместе с зарядом атаки, не перекрывая сам силуэт босса.
+        wave(scene, "ring", boss.pos, boss.r * (1.68 + pulse * .08), attack.color, .14 + .14 * charge, -time * .035)
         wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
         wave(scene, "membrane", boss.pos, boss.r * (.24 + .035 * pulse), attack.color, .18 + .16 * charge, -time * .12)
         for ray = 0, attack.count - 1 do
@@ -390,28 +388,36 @@ function Effects.draw_boss(scene, sim, boss, time)
             -- Сохраняем видимую толщину при отдалении камеры. Линия
             -- остаётся предупреждением, а не непрозрачной стеной.
             local pixel = 1 / max(.01,scene.scale or 1)
-            filament(scene,"beam",root,tip,max(25+8*charge,8*pixel),"171522",0.66+charge*0.18)
-            filament(scene,"beam",root,tip,max(9+4*charge,3*pixel),attack.color,0.95)
+            -- Два контрастных слоя: широкая тёмная кромка отделяет телеграф
+            -- от текстуры биома, яркое ядро показывает тип и направление атаки.
+            filament(scene,"beam",root,tip,max(32+8*charge,9*pixel),"171522",0.86+charge*0.10)
+            filament(scene,"beam",root,tip,max(15+5*charge,5*pixel),attack.color,0.98)
             wave(scene,"ring",root,max(boss.r*.12,8*pixel),attack.color,.40+.35*charge,time*.18)
             speck(scene,pulse_pos,max(boss.r*.075,6*pixel),"fff1d2",.80+.20*charge)
             wave(scene,"ring",tip,max(boss.r*.105,7*pixel),attack.color,.36+.34*charge,-time*.22)
         end
         -- Отступы в логических пикселях не схлопываются при изменении zoom.
         local unit = 1 / max(.01, scene.scale or 1)
-        -- 52 логических пикселя между названием атаки и подсказкой уклонения.
-        local title = point(boss.pos.x,boss.pos.y-boss.r-84*unit)
-        local hint = point(boss.pos.x,boss.pos.y-boss.r-32*unit)
-        scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
-        scene:draw_number(point(hint.x+2*unit,hint.y+2*unit),attack.hint,rgb("101421",1),.72)
-        scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
-        scene:draw_number(hint,attack.hint,rgb("f8efe3",.97),.72)
+        -- Подписи начинаются за пределами полного силуэта босса, включая
+        -- шипы и ореол; между названием атаки и подсказкой остаётся 38 px.
+        local visual_extent=boss.r*2.15
+        local title=scene:place_world_label(point(boss.pos.x,boss.pos.y-visual_extent-24*unit),attack.name,.83)
+        local hint=scene:place_world_label(point(boss.pos.x,boss.pos.y-visual_extent-62*unit),attack.hint,.72)
+        if title then
+            scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
+            scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
+        end
+        if hint then
+            scene:draw_number(point(hint.x+2*unit,hint.y+2*unit),attack.hint,rgb("101421",1),.72)
+            scene:draw_number(hint,attack.hint,rgb("f8efe3",.97),.72)
+        end
     end
     if (boss.boss_exposed or 0) > 0 then
         local pulse = 0.5 + 0.5 * sin(time * 12)
         wave(scene, "corona", boss.pos, boss.r * .48, "80ffe6", .44 + pulse * .18, time * .18)
         wave(scene, "skin", boss.pos, boss.r * 0.28, "80ffe6", 0.65 + pulse * 0.35, time)
         wave(scene, "membrane", boss.pos, boss.r * 0.29, "a2ffe1", 0.96, -time)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), "УЯЗВИМ", rgb("a2ffe1", .98), .82)
+        scene:draw_world_label(point(boss.pos.x,boss.pos.y-boss.r-24),"УЯЗВИМ",rgb("a2ffe1",.98),.82)
     end
 end
 

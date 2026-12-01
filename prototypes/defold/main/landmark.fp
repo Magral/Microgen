@@ -33,13 +33,13 @@ void main() {
     bool parasite = kind > 1.5 && !colony;
     vec3 tint = colony
         ? (kind < 3.5 ? vec3(0.21,0.64,0.58)
-            : kind < 4.5 ? vec3(0.43,0.62,0.25) : vec3(0.66,0.34,0.58))
+            : kind < 4.5 ? vec3(0.43,0.62,0.25) : kind < 5.5 ? vec3(0.66,0.34,0.58) : vec3(0.38,0.40,0.83))
         : kind < 0.5 ? vec3(0.54,0.30,0.86)
         : kind < 1.5 ? vec3(0.28,0.72,0.36)
         : parasite ? vec3(0.81,0.26,0.37) : vec3(0.21,0.64,0.58);
     vec3 core = colony
         ? (kind < 3.5 ? vec3(0.66,1.0,0.88)
-            : kind < 4.5 ? vec3(0.91,0.98,0.52) : vec3(1.0,0.73,0.88))
+            : kind < 4.5 ? vec3(0.91,0.98,0.52) : kind < 5.5 ? vec3(1.0,0.73,0.88) : vec3(0.79,0.86,1.0))
         : kind < 0.5 ? vec3(0.88,0.70,1.0)
         : kind < 1.5 ? vec3(0.95,0.95,0.45)
         : parasite ? vec3(1.0,0.59,0.24) : vec3(0.66,1.0,0.88);
@@ -70,27 +70,27 @@ void main() {
     float theta = atan(p.y,p.x+0.00001);
     // У каждого типа своя анатомия: ДНК-узел, питательные камеры,
     // паразитический венец или многоклеточная колония.
-    float lobes = colony ? (kind < 3.5 ? 9.0 : kind < 4.5 ? 7.0 : 11.0)
+    float lobes = colony ? (kind < 3.5 ? 9.0 : kind < 4.5 ? 7.0 : kind < 5.5 ? 11.0 : 5.0)
         : parasite ? 5.0 : 6.0;
     float thorn = parasite ? pow(max(0.0,cos(theta*5.0+phase)),12.0) : 0.0;
     float shape = 0.72 + (parasite ? 0.12 : 0.07)*cos(theta*lobes+phase)
         + 0.045*sin(theta*3.0-phase) + 0.025*sin(theta*7.0+phase*1.7);
     if (colony) {
-        float variant=clamp(kind-3.0,0.0,2.0);
+        float variant=clamp(kind-3.0,0.0,3.0);
         shape += (0.08+0.018*variant)*cos(theta*(2.0+variant)-phase)
             +(0.05+0.012*variant)*sin(theta*(4.0-variant)+phase);
     }
     if (kind < 0.5) shape += 0.085*cos(theta*2.0+phase);
     if (parasite) shape += 0.23*thorn;
-    if (used > 0.5) shape *= 0.72;
+    if (used > 0.5) shape *= 0.86;
     float edge = r/max(shape,0.01);
     float body = 1.0-smoothstep(0.96,1.025,edge);
     float light = clamp(0.45+0.50*sqrt(max(0.0,1.0-edge*edge))
         + dot(p,vec2(-0.28,0.34)),0.12,1.0);
-    float alive = 1.0-used*0.62;
+    float alive = 1.0-used*0.48;
     vec3 flesh = mix(vec3(0.035,0.065,0.09),tint,0.25+light*0.70);
     result = over(result,tint*0.58,(1.0-smoothstep(0.9,1.29,edge))*0.23*alive);
-    result = over(result,flesh,body*(0.78+0.20*alive));
+    result = over(result,flesh,body*(0.90+0.10*alive));
     if (parasite) {
         // Пять янтарных шипов видны и на тёмном фоне биома, и поверх ауры.
         float spine = pow(max(0.0,cos(theta*5.0+phase)),18.0)
@@ -103,7 +103,7 @@ void main() {
     float cell_variation = colony ? 0.085*cos(sector*3.0+phase) : 0.0;
     vec2 anchor = vec2(cos(sector),sin(sector))*((colony?0.50:0.43)+cell_variation);
     vec2 colony_shape = kind < 3.5 ? vec2(1.0,1.0)
-        : kind < 4.5 ? vec2(1.18,0.88) : vec2(0.90,1.15);
+        : kind < 4.5 ? vec2(1.18,0.88) : kind < 5.5 ? vec2(0.90,1.15) : vec2(1.30,0.72);
     vec2 capsule_size = colony ? vec2(0.20,0.18)*colony_shape*(1.0+0.18*sin(sector*2.0-phase))
         : kind < 1.5 ? vec2(0.17,0.15) : vec2(0.20,0.18);
     float vesicle = length((p-anchor)/capsule_size);
