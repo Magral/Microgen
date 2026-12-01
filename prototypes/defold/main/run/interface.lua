@@ -1,4 +1,5 @@
 local ScreenLayout = require "main.run.screen_layout"
+local OrganArt = require "main.run.organ_art"
 
 local Interface = {}
 Interface.__index = Interface
@@ -232,7 +233,17 @@ function Interface:cards(items,row_y,callback,set_color,preview)
                 local atlas=item.image_atlas or "icons"
                 local frame=item.image_frame or ("icon_"..item.icon)
                 local emblem_size=item.recommended and 144 or 176
-                local emblem=self:image(atlas,frame,x,art_y,emblem_size,emblem_size)
+                local texture=atlas=="icons" and OrganArt.texture(self,item.id) or nil
+                local emblem
+                if texture then
+                    local horizontal,vertical=self.horizontal_scale or 1,self.vertical_scale or 1
+                    local uniform=math.min(horizontal,vertical)
+                    emblem=self:box(x,art_y,emblem_size*uniform/horizontal,emblem_size*uniform/vertical,
+                        vmath.vector4(1,1,1,1))
+                    gui.set_texture(emblem,texture)
+                else
+                    emblem=self:image(atlas,frame,x,art_y,emblem_size,emblem_size)
+                end
                 gui.set_color(emblem,vmath.vector4(1,1,1,1))
             end
         end

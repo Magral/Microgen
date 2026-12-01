@@ -104,6 +104,13 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
         // Два ядра в общей оболочке инфекции.
         nucleus = 1.0-smoothstep(0.10,0.42,length(vec2(body.x,abs(body.y)-0.38)));
     }
+    // Сферический рельеф: свет по локальной нормали, не по экранным полосам.
+    vec2 surface = body / max(1.0, edge);
+    float dome = sqrt(max(0.0, 1.0 - min(1.0, dot(surface, surface))));
+    vec3 surface_normal = normalize(vec3(surface, max(0.05, dome)));
+    vec3 light = normalize(vec3(-0.45, -0.58, 0.82));
+    float diffuse = 0.35 + 0.65 * max(0.0, dot(surface_normal, light));
+    float specular = pow(max(0.0, dot(surface_normal, normalize(light + vec3(0.0,0.0,1.0)))), 12.0);
     float glint = 1.0 - smoothstep(0.015, 0.16, length(body + vec2(0.27, -0.32)));
     float vessel = line_mask(body.y - 0.11 * sin(body.x * 2.7 + anchor), 0.036, 0.022)
         * smoothstep(0.16, 0.38, edge) * (1.0 - smoothstep(0.70, 0.91, edge));
@@ -114,11 +121,16 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     float perfusion = 0.64+0.36*sin(time*2.6-body.x*4.2+anchor);
     float halo = 1.0 - smoothstep(1.0, 1.35, edge);
     base = layer(base, pigment * 0.28, halo * 0.24);
-    base = layer(base, pigment * 0.48, volume * 0.72);
-    base = layer(base, pigment * 0.16, shadow * 0.20);
+    base = layer(base, pigment * (0.32 + diffuse * 0.42), volume * 0.83);
+    base = layer(base, pigment * 0.16, shadow * 0.20 * volume);
+    base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.32);
     base = layer(base, pigment * 0.24, nucleus * 0.88);
     base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.94);
-    base = layer(base, pigment * 1.08, rim * 0.72);
+    // Внутреннее свечение следует пульсации железы; внешняя граница остаётся мягкой.
+    float living_light = 0.65 + 0.35 * sin(time * 2.2 + anchor * 2.1);
+    float core_halo = (1.0-smoothstep(0.20,0.92,edge))*volume;
+    base = layer(base, mix(pigment,vec3(0.93,1.0,0.86),0.20), core_halo * living_light * 0.17);
+    base = layer(base, pigment * 1.08, rim * (0.53 + 0.20 * living_light));
     if (kind < 0.5) {
         float meniscus = line_mask(length(body+vec2(0.08,-0.10))-0.46,0.055,0.035);
         base = layer(base,vec3(0.86,1.0,0.47),meniscus*0.72*volume);
@@ -194,6 +206,15 @@ void main()
     float contour = silhouette(normal);
     float membrane = r-contour;
     vec4 result = vec4(0.0);
+
+    // Полупрозрачная цитоплазма под органами. Координаты уже деформированы тканью.
+    // Две нерегулярные мягкие области, без периодической сетки и нового прохода.
+    float interior = 1.0-smoothstep(-0.22,-0.05,membrane);
+    vec2 drift = vec2(sin(time*0.43), cos(time*0.37))*0.065;
+    float plasma_a = 1.0-smoothstep(0.04,0.46,length((p+vec2(0.28,-0.18)+drift)*vec2(0.76,1.3)));
+    float plasma_b = 1.0-smoothstep(0.05,0.32,length((p-vec2(0.27,0.19)-drift)*vec2(1.2,0.83)));
+    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.32),
+        interior*(plasma_a*0.10+plasma_b*0.075));
 
     if (anatomy_appendages.x > 0.0 && membrane > -0.17) {
         float count = anatomy_appendages.x;
@@ -339,13 +360,10 @@ void main()
     float soft_shadow = smoothstep(-0.62, 0.34, dot(normal, vec2(0.46, -0.89)));
     float broad_glow = pow(light_facing, 1.7) * (0.35 + 0.65 * core);
     float wet_glint = pow(light_facing, 8.0) * body_edge;
-    float underside = (1.0 - soft_shadow) * (0.30 + 0.70 * body_edge);
-    result = layer(result, vec3(0.42, 0.66, 0.39), body_inside * (0.035 + broad_glow * 0.075));
-    result = layer(result, vec3(0.075, 0.16, 0.14), body_inside * underside * 0.105);
-    result = layer(result, vec3(0.82, 1.0, 0.72), wet_glint * 0.19);
-    float capillary_wave = sin(p.x * 7.1 + sin(p.y * 5.3 + time * 0.22))
-        * cos(p.y * 8.7 - p.x * 3.2);
-    float micro_relief = capillary_wave * body_inside * (1.0 - smoothstep(0.72, 1.02, r / max(0.01, contour)));
-    result = layer(result, vec3(0.25, 0.48, 0.31), max(0.0, micro_relief) * 0.035);
+    float underside = soft_shadow * (0.30 + 0.70 * body_edge);
+    // Свет следует пигменту семейства; не перекрашивает все формы в зелёный.
+    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.38), body_inside * (0.018 + broad_glow * 0.055));
+    result = layer(result, anatomy_body.rgb*0.22, body_inside * underside * 0.065);
+    result = layer(result, mix(anatomy_edge.rgb,vec3(0.94,1.0,0.96),0.45), wet_glint * 0.16);
     out_fragColor = result * var_color;
 }
