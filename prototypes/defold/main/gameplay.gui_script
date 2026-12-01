@@ -2497,9 +2497,11 @@ function init(self)
         }
         local boss_pattern=sim:boss_attack()
         Effects.draw_boss(boss_fx,sim,{pos=vmath.vector3(),r=100,boss_angle=0,boss_windup=.5},1)
-        assert(boss_beams==boss_pattern.count and boss_specks==boss_pattern.count
+        assert(boss_beams==boss_pattern.count*2 and boss_specks==boss_pattern.count
             and boss_labels[1]==boss_pattern.name and boss_labels[2]==boss_pattern.hint,
-            "Boss warning must render every ray, its travelling pulse, attack name and dodge hint")
+            ("Boss warning must render two contrast layers and one travelling pulse per ray "
+                .."(beams=%d/%d, pulses=%d/%d)"):format(
+                    boss_beams,boss_pattern.count*2,boss_specks,boss_pattern.count))
         print("MICROGEN SPITTER TELEGRAPH READY")
         local function update_fixture(version, prerelease)
             local tag="defold-"..version
