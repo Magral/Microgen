@@ -60,7 +60,7 @@ local function sprite(slot, texture, frame)
     slot.frame, slot.texture = frame,texture
 end
 
-local function pool(layer, label)
+local function pool(layer, label, maximum)
     local group = GuiPool.new(function()
         if label then
             local node = gui.new_text_node(vmath.vector3(), "")
@@ -69,13 +69,15 @@ local function pool(layer, label)
             return node
         end
         return box(layer)
-    end)
+    end, maximum)
     group.layer, group.label = layer, label
     return group
 end
 
 local function take(group)
-    return GuiPool.take(group)
+    local slot = GuiPool.take(group)
+    assert(slot, "Microgen GUI pool capacity exceeded: " .. tostring(group.layer))
+    return slot
 end
 
 local function finish(group)
@@ -138,9 +140,10 @@ end
 function Scene.new(tissue_atlas)
     return setmetatable({
         atlas=tissue_atlas, anatomy=Anatomy.new("anatomy"), ocean=Ocean.new(WIDTH,HEIGHT,CX,CY),
-        walls=pool("substrate"), bed=pool("bed"), landmarks=pool("substrate"),
-        fields=pool("fields"), organisms=pool("organisms"), fragments=pool("organisms"), objects=pool("objects"),
-        effects=pool("effects"), labels=pool("world_labels",true),
+        -- Total pooled capacity stays below Defold's GUI node budget; unused slots are hidden, not deleted.
+        walls=pool("substrate",nil,128), bed=pool("bed",nil,128), landmarks=pool("substrate",nil,48),
+        fields=pool("fields",nil,96), organisms=pool("organisms",nil,64), fragments=pool("organisms",nil,96),
+        objects=pool("objects",nil,96), effects=pool("effects",nil,192), labels=pool("world_labels",true,96),
         motions=setmetatable({},{__mode="k"}), scale=1,width=WIDTH,height=HEIGHT,
         hud_visible=true,world_label_positions={},
         impact_x=0,impact_y=0,impact_strength=0,
