@@ -194,10 +194,10 @@ function Ocean:draw(x,y,scale)
                 item.role=EcologyMotion.role(z,index,count)
                 -- Сдержанные, но различимые силуэты глубины: не похожи
                 -- на интерактивных противников переднего плана.
-                local alpha=math.min(.42,.14+population/380)
-                gui.set_color(item.node,item.role=="predators" and vmath.vector4(.48,.16,.28,alpha)
-                    or item.role=="scavengers" and vmath.vector4(.36,.39,.14,alpha)
-                    or vmath.vector4(.12,.34,.38,item.role=="empty" and 0 or alpha))
+                local alpha=math.min(.68,.35+population/320)
+                gui.set_color(item.node,item.role=="predators" and vmath.vector4(.78,.28,.40,alpha)
+                    or item.role=="scavengers" and vmath.vector4(.70,.65,.25,alpha)
+                    or vmath.vector4(.28,.65,.76,item.role=="empty" and 0 or alpha))
                 item.density=.75+math.min(.35,population/250)
                 item.ecology_tick,item.ecology_zone=ecosystem.tick,zone
                 item.ecology_index,item.ecology_count=index,count
@@ -222,7 +222,7 @@ function Ocean:draw(x,y,scale)
         local radius=item.r*(item.density or 1)*(.90+math.sin(time*.12+item.phase)*.06)
         if show_point(self.points,item.node,tx,ty,w,h,radius*1.6) then
             local role=item.role
-            local stretch=role=="predators" and 1.30 or role=="scavengers" and .85 or 1
+            local stretch=role=="predators" and 1.55 or role=="scavengers" and .72 or 1
             local angle=item.phase+math.sin(time*.07+item.phase)*.05
             if item.vx*item.vx+item.vy*item.vy>4 then angle=-math.atan2(item.vy,item.vx) end
             gui.set_rotation(item.node,vmath.vector3(0,0,math.deg(angle)))
