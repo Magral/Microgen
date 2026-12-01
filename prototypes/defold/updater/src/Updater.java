@@ -86,7 +86,7 @@ public final class Updater {
      * Keep the browser URL as a verified fallback and verify bytes from either
      * route before allowing installation.
      */
-    static void fetchAsset(long assetId, String fallbackAddress, File source, int size,
+    static boolean fetchAsset(long assetId, String fallbackAddress, File source, int size,
             String expectedSha, MessageDigest digest) throws IOException {
         if (assetId <= 0) throw new UpdateFailure(-1, "Invalid release asset id");
         IOException apiFailure;
@@ -94,7 +94,7 @@ public final class Updater {
             fetch(ASSET_API + assetId, source, size, digest);
             if (!matchesSha256(digest, expectedSha))
                 throw new UpdateFailure(-3, "SHA-256 mismatch from GitHub asset API");
-            return;
+            return true;
         } catch (IOException failure) {
             apiFailure = failure;
             source.delete();
@@ -105,6 +105,7 @@ public final class Updater {
             fetch(fallbackAddress, source, size, digest);
             if (!matchesSha256(digest, expectedSha))
                 throw new UpdateFailure(-3, "SHA-256 mismatch from direct release URL");
+            return false;
         } catch (IOException fallbackFailure) {
             fallbackFailure.addSuppressed(apiFailure);
             throw fallbackFailure;

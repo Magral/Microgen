@@ -55,7 +55,7 @@ jobs:
             prototypes/defold/tools/UpdaterDownloadTest.java \
             prototypes/defold/tools/UpdaterLiveDownloadTest.java
           java -cp "$classes:$android_jar" org.magral.microgen.update.UpdaterDownloadTest
-          # Exercise the published 1.5.16 asset through the real GitHub API and CDN.
+          # Exercise the production API-first path and its verified CDN fallback.
           java -cp "$classes:$android_jar" org.magral.microgen.update.UpdaterLiveDownloadTest
 
       - name: Build signed Android ARM64 preview

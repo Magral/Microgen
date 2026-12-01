@@ -16,17 +16,11 @@ public final class UpdaterLiveDownloadTest {
         Path file = Files.createTempFile("microgen-live-update", ".apk");
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            Updater.fetch("https://api.github.com/repos/Magral/Microgen/releases/assets/" + ASSET_ID,
-                    file.toFile(), SIZE, digest);
-            StringBuilder actual = new StringBuilder(64);
-            for (byte value : digest.digest()) {
-                actual.append(Character.forDigit((value >>> 4) & 15, 16));
-                actual.append(Character.forDigit(value & 15, 16));
-            }
-            if (Files.size(file) != SIZE || !SHA256.contentEquals(actual))
-                throw new AssertionError("Live GitHub asset API size or SHA-256 mismatch");
-            System.out.println("MICROGEN ANDROID UPDATE LIVE API ROUTE READY bytes=" + SIZE
-                    + " asset_id=" + ASSET_ID);
+            boolean apiRoute=Updater.fetchAsset(ASSET_ID,RELEASE,file.toFile(),SIZE,SHA256,digest);
+            if (Files.size(file) != SIZE)
+                throw new AssertionError("Live GitHub update asset size mismatch");
+            System.out.println("MICROGEN ANDROID UPDATE LIVE ROUTE READY bytes=" + SIZE
+                    + " asset_id=" + ASSET_ID + " route=" + (apiRoute ? "api" : "cdn-fallback"));
         } finally {
             Files.deleteIfExists(file);
         }
