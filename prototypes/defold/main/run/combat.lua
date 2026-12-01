@@ -652,6 +652,29 @@ function Combat:_update_enemy_status(enemy, dt, radius)
     end
 end
 
+-- MG-14: тактическое разнообразие поздних встреч без новых параметров
+-- здоровья, скорости или RNG. Маленькие охотники сохраняют уклонение.
+function Combat:enemy_maneuver(enemy, radius, distance, safe)
+    if self.stage_index < 4 or safe then return nil end
+    if enemy.kind=="hunter" and not enemy.resident_id and enemy.r>=radius*.82
+        and distance>=300 and distance<=650 and contains(enemy.traits or {}, "swift") then
+        return "flank"
+    end
+    if enemy.kind=="spitter" and distance>=320 and distance<=600
+        and (enemy.spit_windup or 0)<=0 then return "orbit" end
+    return nil
+end
+
+function Combat:enemy_steering(enemy, radius, distance, safe, x, y)
+    local mode=self:enemy_maneuver(enemy,radius,distance,safe)
+    if not mode then return x,y end
+    local side=(enemy.id or 0)%2==0 and 1 or -1
+    -- Сохраняем единичную длину и положительную радиальную составляющую.
+    local forward=mode=="flank" and .8660254037844386 or .6
+    local lateral=mode=="flank" and .5 or .8
+    return x*forward-y*side*lateral,y*forward+x*side*lateral
+end
+
 function Combat:_update_enemy(i, dt, radius, safe)
     local enemy = self.enemies[i]
     if enemy.hp > 0 then self:_update_enemy_status(enemy, dt, radius) end
@@ -686,6 +709,9 @@ function Combat:_update_enemy(i, dt, radius, safe)
         end
     end
     if enemy.kind == "spitter" and distance < 300 then dx, dy = -dx * 0.3, -dy * 0.3 end
+    if self:enemy_maneuver(enemy,radius,distance,safe) then
+        dx,dy=self:enemy_steering(enemy,radius,distance,safe,x,y)
+    end
     if safe and enemy.kind ~= "prey" then dx, dy = -dx, -dy end
     local speed = enemy.speed * rules.speed * min(enemy.slow > 0 and 0.35 or 1, self:rupture_speed_multiplier(enemy)) * (contains(enemy.traits, "swift") and 1.2 or 1)
     dx, dy = dx * speed, dy * speed

@@ -104,7 +104,48 @@ local function validate_early_stage_profile()
     assert(found_large, "Stage 3 regression probe must include a legacy large enemy")
 end
 
+local function validate_mg14_maneuvers()
+    local sim=probe(147)
+    local radius=sim:body_radius()
+    local actor={kind="hunter",r=86,id=2,traits={"swift"}}
+    local function steering(distance,safe)
+        return sim:enemy_steering(actor,radius,distance,safe,1,0)
+    end
+    local function near(a,b) return math.abs(a-b)<.00001 end
+    local x,y=steering(500,false)
+    assert(x>0 and near(y,.5) and near(x*x+y*y,1),"Flank direction and speed")
+    actor.id=3
+    local a,b=steering(500,false)
+    assert(near(a,x) and near(b,-y),"Stable mirrored direction")
+    a,b=steering(500,false)
+    assert(near(a,x) and near(b,-y),"Deterministic steering")
+    for _,distance in ipairs({299,651,800}) do
+        a,b=steering(distance,false)
+        assert(a==1 and b==0,"Outside flank range")
+    end
+    a,b=steering(500,true)
+    assert(a==1 and b==0,"Safe zone")
+    actor.r=46
+    assert(sim:enemy_maneuver(actor,radius,500,false)==nil,"Small hunter retains avoidance")
+    actor.r=86;actor.traits={}
+    assert(sim:enemy_maneuver(actor,radius,500,false)==nil,"Non-swift hunter")
+    actor.traits={"swift"};actor.resident_id=2
+    assert(sim:enemy_maneuver(actor,radius,500,false)==nil,"Resident retains behavior")
+    actor.resident_id=nil
+    sim.stage_index=3
+    assert(sim:enemy_maneuver(actor,radius,500,false)==nil,"Early stage unchanged")
+    sim.stage_index=4;actor.kind="spitter";actor.id=2
+    x,y=steering(450,false)
+    assert(near(x,.6) and near(y,.8) and near(x*x+y*y,1),"Spitter orbit")
+    actor.spit_windup=.3
+    assert(sim:enemy_maneuver(actor,radius,450,false)==nil,"Charged spitter retains movement")
+    actor.spit_windup=0
+    assert(sim:enemy_maneuver(actor,radius,299,false)==nil,"Close retreat unchanged")
+    print("MICROGEN MG14 ENEMY MANEUVERS READY modes=2 deterministic=1 speed=1")
+end
+
 function M.run()
+    validate_mg14_maneuvers()
     validate_early_stage_profile()
     local totals = {
         baseline = {total = 0, prey = 0, comparable = 0, radius_sum = 0},
