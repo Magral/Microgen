@@ -10,6 +10,7 @@ uniform fs_uniforms {
     mediump vec4 landmark_style;
 };
 
+#include "/visual_core/materials/noise.glsl"
 const float TAU = 6.28318530718;
 
 vec4 over(vec4 base, vec3 pigment, float alpha) {
@@ -67,6 +68,7 @@ void main() {
         p.y += 0.095*sin(p.x*3.1+phase);
     }
     float r = length(p);
+    if (r > 1.40) { out_fragColor=result*var_color; return; }
     float theta = atan(p.y,p.x+0.00001);
     // У каждого типа своя анатомия: ДНК-узел, питательные камеры,
     // паразитический венец или многоклеточная колония.
@@ -82,13 +84,16 @@ void main() {
     }
     if (kind < 0.5) shape += 0.085*cos(theta*2.0+phase);
     if (parasite) shape += 0.23*thorn;
+    // Неповторяющиеся складки, зависящие от seed и расположения объекта.
+    shape += 0.055*sin(theta*2.0+phase*1.3)+0.035*cos(theta*3.0-phase*2.1);
     if (used > 0.5) shape *= 0.86;
     float edge = r/max(shape,0.01);
     float body = 1.0-smoothstep(0.96,1.025,edge);
     float light = clamp(0.45+0.50*sqrt(max(0.0,1.0-edge*edge))
         + dot(p,vec2(-0.28,0.34)),0.12,1.0);
     float alive = 1.0-used*0.48;
-    vec3 flesh = mix(vec3(0.035,0.065,0.09),tint,0.25+light*0.70);
+    float texture_depth=value_noise(p*5.2+vec2(phase,phase*.6));
+    vec3 flesh = mix(vec3(0.035,0.065,0.09),tint,clamp(0.22+light*0.65+texture_depth*.14,0.0,1.0));
     result = over(result,tint*0.58,(1.0-smoothstep(0.9,1.29,edge))*0.23*alive);
     result = over(result,flesh,body*(0.90+0.10*alive));
     if (parasite) {
@@ -100,12 +105,13 @@ void main() {
     // Мягкие складки и отдельные округлые капсулы по периферии.
     float cellAngle = theta+phase/lobes;
     float sector = floor(cellAngle*lobes/TAU+0.5)*TAU/lobes-phase/lobes;
-    float cell_variation = colony ? 0.085*cos(sector*3.0+phase) : 0.0;
+    float cell_variation = 0.065*cos(sector*3.0+phase)+0.035*sin(sector*2.0-phase);
     vec2 anchor = vec2(cos(sector),sin(sector))*((colony?0.50:0.43)+cell_variation);
     vec2 colony_shape = kind < 3.5 ? vec2(1.0,1.0)
         : kind < 4.5 ? vec2(1.18,0.88) : kind < 5.5 ? vec2(0.90,1.15) : vec2(1.30,0.72);
     vec2 capsule_size = colony ? vec2(0.20,0.18)*colony_shape*(1.0+0.18*sin(sector*2.0-phase))
         : kind < 1.5 ? vec2(0.17,0.15) : vec2(0.20,0.18);
+    capsule_size *= 0.83+0.24*(0.5+0.5*sin(sector*2.7+phase));
     float vesicle = length((p-anchor)/capsule_size);
     float capsule = (1.0-smoothstep(0.76,1.05,vesicle))*body;
     float capsuleLight = 1.0-smoothstep(0.02,0.79,length((p-anchor+vec2(0.035,-0.04))/capsule_size));
@@ -158,7 +164,8 @@ void main() {
         result = over(result,core,veins*0.66*beat*alive);
     }
     // Внутренний узел отличается от периферических клеток.
-    float nucleus = r/(parasite?0.24:0.29);
+    vec2 nucleus_center=vec2(cos(phase),sin(phase))*.065;
+    float nucleus = length((p-nucleus_center)*vec2(.92,1.08))/(parasite?0.24:0.29);
     result = over(result,tint*0.20,(1.0-smoothstep(0.80,1.16,nucleus))*body*0.85*alive);
     result = over(result,core,(1.0-smoothstep(0.15,0.83,nucleus))*body*0.88*alive);
     float inner = length(p+vec2(0.075,-0.065));

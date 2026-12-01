@@ -131,16 +131,14 @@ function Effects.draw(scene, sim, fx)
     elseif kind == "infection" then
         local advance = clamp(t / 0.55)
         local reached = mix(p, tip, advance * advance * (3 - 2 * advance))
-        for i = -1, 1 do
-            local side = angle + pi / 2
-            local root, finish = offset(p, side, i * 5), offset(reached, side, i * 5)
-            thread(scene, root, finish, 21, "eba6da", alpha * 0.78, time + i)
-            for j = 0, 2 do
-                local u = (t * 1.6 + j / 3 + i * 0.1) % 1
-                speck(scene, offset(mix(root, finish, u), side, sin(u * pi * 3 + time * 4) * 3),
-                    2.1, "ffc9f2", alpha * 0.85)
-            end
+        -- Один живой канал и три движущиеся споры вместо трёх параллельных полос.
+        thread(scene,p,reached,19,"eba6da",alpha*.78,time)
+        for j=0,2 do
+            local u=(t*1.6+j/3)%1
+            speck(scene,offset(mix(p,reached,u),angle+pi/2,sin(u*pi*3+time*4)*6),
+                2.7,"ffc9f2",alpha*.85)
         end
+        wave(scene,"membrane",reached,r*(.10+.12*t),"eba6da",alpha*.40,time)
     elseif kind == "bite" then
         local center = mix(p, tip, 0.3)
         for i = 0, 4 do
@@ -202,11 +200,8 @@ function Effects.draw(scene, sim, fx)
         end
     elseif kind == "shield_pulse" then
         local color = "a4bfff"
-        for i = 0, 2 do
-            wave(scene, "membrane", p, r * (0.58 + i * 0.13 + t * 0.35), color, alpha * (0.88 - i * 0.2),
-                time * 0.7 + i)
-        end
-        wave(scene, "corona", p, r * (0.86 + t * 0.34), color, alpha * 0.82, time * 0.08)
+        wave(scene,"membrane",p,r*(.65+t*.35),color,alpha*.82,time*.7)
+        wave(scene,"corona",p,r*(.86+t*.34),color,alpha*.42,time*.08)
     elseif kind == "ferment_cloud" then
         cloud(scene, p, max(22, r), t, alpha, angle, time)
     elseif kind == "barrier_block" then

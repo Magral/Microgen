@@ -17,6 +17,8 @@ local atan2 = math.atan2 or math.atan
 local zero = vmath.vector4()
 local rest_flow = vmath.vector4(0, 0, 1, 0)
 local rest_light = vmath.vector4(-.56,.83,1,0)
+local phenotypes={hunter=1,spitter=2,miniboss=3,boss=4}
+function tissue.phenotype(kind) return phenotypes[kind] or 0 end
 
 local function region(geometry, texture)
     -- The resource API gives pixel coordinates measured from the top left.
@@ -65,7 +67,7 @@ function tissue.attach_fragment(atlas, node, look, first, last, phase)
     if not state then return nil end
     local diameter = 2 * look.source_radius
     gui.set(node, size_property, vmath.vector4(look.dimensions[1] / diameter, look.dimensions[2] / diameter,
-        look.pose and look.pose.compact and 1 or 0, 0))
+        look.pose and look.pose.compact and 1 or 0, look.pose and look.pose.phenotype or look.phenotype or 0))
     tissue.apply_deformation(node, look.pose)
     gui.set(node, pigment_property, look.pose and look.pose.stain or look.stain)
     gui.set(node, fragment_property, vmath.vector4(1, first, last, phase))
@@ -135,7 +137,7 @@ function tissue.apply_deformation(node, state)
 end
 
 function tissue.update(state, motion, time, angle, half_width, half_height, contact_x, contact_y, bite, pigment, pigment_hex,
-        health_ratio, reaction, impact_x, impact_y, impact_strength, compact, light)
+        health_ratio, reaction, impact_x, impact_y, impact_strength, compact, light, phenotype)
     if not state then return end
     local node = state.node
     contact_x, contact_y = bounded_direction(contact_x or 0, contact_y or 0)
@@ -143,9 +145,10 @@ function tissue.update(state, motion, time, angle, half_width, half_height, cont
     if contact_x == 0 and contact_y == 0 then bite = 0 end
 
     compact=not not compact
-    if state.half_width ~= half_width or state.half_height ~= half_height or state.compact ~= compact then
-        gui.set(node, size_property, vmath.vector4(half_width, half_height, compact and 1 or 0, 0))
-        state.half_width, state.half_height, state.compact = half_width, half_height, compact
+    phenotype=phenotype or 0
+    if state.half_width ~= half_width or state.half_height ~= half_height or state.compact ~= compact or state.phenotype~=phenotype then
+        gui.set(node, size_property, vmath.vector4(half_width, half_height, compact and 1 or 0, phenotype))
+        state.half_width, state.half_height, state.compact, state.phenotype = half_width, half_height, compact, phenotype
     end
 
     local phase, clock = motion.phase, motion.clock

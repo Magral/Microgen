@@ -53,6 +53,8 @@ void main()
     highp vec2 warped = rotated ? vec2(sample_point.y, -sample_point.x) : sample_point;
     mediump vec4 rgba = texture(texture_sampler, tissue_atlas.xy + atlas_extent * warped);
 
+    // Полностью прозрачные пиксели не требуют освещения, шума или маски разрыва.
+    if (rgba.a <= 0.0 || coverage <= 0.0) { out_fragColor=vec4(0.0); return; }
     if (tissue_fragment.x > 0.5) {
         // All pieces remap the angle with the same curve, so neighboring masks
         // share the same torn edge and cover the original tissue exactly.
@@ -102,7 +104,10 @@ void main()
         // Два масштаба рельефа привязаны к деформированной ткани, не к экрану.
         mediump vec2 grain_uv = source*9.0 + vec2(3.1,7.3);
         mediump float coarse = value_noise(grain_uv*0.52);
-        mediump float grain = value_noise(grain_uv+vec2(coarse*0.7,-coarse*0.5));
+        // Второй масштаб только у главного организма и крупных боссов.
+        mediump float grain = coarse;
+        if (tissue_size.w < 0.5 || tissue_size.w > 2.5)
+            grain = value_noise(grain_uv+vec2(coarse*0.7,-coarse*0.5));
         mediump float interior = 1.0-smoothstep(0.52,0.95,radius2);
         mediump float depth_shade = 0.84 + 0.29*lit - 0.17*deep_side;
         depth_shade += (coarse-0.5)*0.12*interior+(grain-0.5)*0.09;
@@ -112,6 +117,43 @@ void main()
             + rim_color * brightness * rim * rim_flow * 0.38
             + glow_tint*brightness*inner_light*rgba.a*1.35*tissue_light.z
             + vec3(0.12,0.16,0.14)*wet_rim*brightness*rgba.a*shimmer*tissue_light.z), vec3(rgba.a));
+    }
+    // Фенотипы врагов: структуры остаются внутри исходной альфа-мембраны.
+    // Мелкие NPC используют прежний компактный LOD; столкновения неизменны.
+    if (tissue_size.z < 0.5 && tissue_size.w > 0.5) {
+        float role=tissue_size.w;
+        vec2 q=source+tissue_flow.xy*0.35;
+        float inner=1.0-smoothstep(0.50,0.82,radius2);
+        float chamber=0.0;
+        float lumen=0.0;
+        vec3 organ_tint=vec3(.76,.49,.30);
+        if (role < 1.5) {
+            // Парные продолговатые пищеварительные камеры охотника.
+            vec2 v=vec2(q.x+0.12,abs(q.y)-0.25)/vec2(.34,.18);
+            chamber=1.0-smoothstep(.70,1.08,length(v));
+            lumen=1.0-smoothstep(.10,.62,length(v+vec2(.12,-.16)));
+        } else if (role < 2.5) {
+            // Секреторный резервуар и канал в передней части плюющей амёбы.
+            vec2 v=(q-vec2(.32,0.0))/vec2(.25,.30);
+            chamber=1.0-smoothstep(.66,1.05,length(v));
+            lumen=1.0-smoothstep(.12,.65,length(v+vec2(.14,.08)));
+            organ_tint=vec3(.72,.86,.35);
+        } else {
+            // Крупные враги: несколько неодинаковых долей вокруг центральной ткани.
+            float theta=atan(q.y,q.x+0.00001);
+            float n=role>3.5?5.0:3.0;
+            float sector=floor(theta*n/6.2831853+0.5)*6.2831853/n;
+            float offset=.30+.065*sin(sector*2.7+tissue_wounds.x);
+            vec2 center=vec2(cos(sector),sin(sector))*offset;
+            vec2 v=(q-center)/vec2(.21,.17);
+            chamber=1.0-smoothstep(.66,1.07,length(v));
+            lumen=1.0-smoothstep(.10,.55,length(v+tissue_light.xy*.18));
+            organ_tint=role>3.5?vec3(.66,.84,.71):vec3(.64,.49,.80);
+        }
+        float opacity=inner*rgba.a;
+        float pulse=.84+.16*tissue_flow.w;
+        rgba.rgb=mix(rgba.rgb,rgba.rgb*.52,chamber*inner*.40);
+        rgba.rgb=min(rgba.rgb+organ_tint*lumen*opacity*.16*pulse,vec3(rgba.a));
     }
     // Компактный LOD получает только дешёвую цветовую светотень: мелкая
     // добыча и противники не сливаются с водой, без шума и новых выборок.

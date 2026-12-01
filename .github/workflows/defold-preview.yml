@@ -349,6 +349,8 @@ jobs:
               grep -Fq "MICROGEN RECOMMENDATIONS READY" "$log"
               grep -Fq "MICROGEN VOLUME ORGAN ART READY" "$log"
               grep -Fq "MICROGEN PROCEDURAL FLORA READY" "$log"
+              grep -Fq "MICROGEN OCEAN LIGHT READY" "$log"
+              grep -Fq "MICROGEN TISSUE PHENOTYPES READY" "$log"
               grep -Fq "MICROGEN SYNERGY EFFECT CARDS READY" "$log"
               grep -Fq "MICROGEN SPITTER TELEGRAPH READY" "$log"
               grep -Fq "MICROGEN UPDATE PATH READY" "$log"

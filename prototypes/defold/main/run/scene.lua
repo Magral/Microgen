@@ -222,7 +222,7 @@ function Scene:render_ground(sim)
     local time=self.visual_time
     for _,nest in ipairs(world.nests) do
         local kind=math.max(0,math.min(2,nest.kind or 0))
-        if self:draw_landmark(nest.pos,232,kind,nest.used) then
+        if self:draw_landmark(nest.pos,232,kind,nest.used,world.seed_value) then
             if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
             self:draw_world_label({x=nest.pos.x,y=nest.pos.y-148},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
                 nest.used and vmath.vector4(.78,.83,.88,1) or NEST_LABEL_COLORS[kind+1],.72)
@@ -230,7 +230,7 @@ function Scene:render_ground(sim)
     end
     for index,colony in ipairs(world.colonies) do
         local variant=(index-1)%4
-        if self:draw_landmark(colony.pos,339,3+variant,false) then
+        if self:draw_landmark(colony.pos,339,3+variant,false,world.seed_value) then
             if self.capture_counts then self.capture_counts.colonies=self.capture_counts.colonies+1 end
             self:draw_world_label({x=colony.pos.x,y=colony.pos.y+194},"КОЛОНИЯ "..tostring(index),
                 vmath.vector4(.83,.96,.91,1),.68)
@@ -238,7 +238,7 @@ function Scene:render_ground(sim)
     end
 end
 
-function Scene:draw_landmark(p,diameter,kind,used)
+function Scene:draw_landmark(p,diameter,kind,used,seed)
     local x,y=self:project(p)
     local extent=diameter*self.scale
     if not visibly_inside(x,y,extent*.5) then return end
@@ -250,7 +250,7 @@ function Scene:draw_landmark(p,diameter,kind,used)
     end
     position(slot.node,x,y)
     size(slot.node,extent,extent)
-    local phase=(p.x*.013+p.y*.021)%TAU
+    local phase=(p.x*.013+p.y*.021+((seed or 0)%997)*.017)%TAU
     gui.set(slot.node,LANDMARK_STYLE,vmath.vector4(kind,used and 1 or 0,self.visual_time,phase))
     return true
 end
@@ -527,7 +527,7 @@ function Scene:draw_body(sim, actor, is_player, serial)
         cx,cy,bite,infected and .55 or (is_player and .67 or .4),pigment,health,is_player and self.reaction or 0,
         is_player and self.impact_x or 0,is_player and self.impact_y or 0,
         is_player and self.impact_strength or 0,not is_player and radius*self.scale<32,
-        vmath.vector4(lx,ly,energy,biome))
+        vmath.vector4(lx,ly,energy,biome),is_player and 0 or Tissue.phenotype(actor.kind))
     if not is_player and actor.id and slot.pose then
         local look=slot.body_look or {}
         slot.body_look=look
@@ -581,7 +581,7 @@ function Scene:fragment_look(part)
         local color=tonumber(part.body_infected and "bfdb6b" or Genome.colors(genome)[1],16)
         local r,g,b=math.floor(color/65536)/255,(math.floor(color/256)%256)/255,(color%256)/255
         look={frame=frame,dimensions=dimensions,source_radius=source_radius,angle=genome.rotation or 0,
-            tint=WHITE,stain=vmath.vector4(r,g,b,part.body_infected and .55 or .40)}
+            tint=WHITE,stain=vmath.vector4(r,g,b,part.body_infected and .55 or .40),phenotype=Tissue.phenotype(part.body_kind)}
     end
     self.fragment_looks[part]=look
     return look
