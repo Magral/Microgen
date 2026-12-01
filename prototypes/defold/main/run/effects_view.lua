@@ -356,6 +356,9 @@ function Effects.draw_boss(scene, sim, boss, time)
         local charge = 1 - clamp(boss.boss_windup / 1.1)
         local pulse = 0.5 + 0.5 * sin(time * (8 + charge * 7))
         wave(scene, "corona", boss.pos, boss.r * 1.43, attack.color, .25 + pulse * .17, time * .045)
+        -- Внешний импульс отделяет зону угрозы от фона биома и нарастает
+        -- вместе с зарядом атаки, не перекрывая сам силуэт босса.
+        wave(scene, "ring", boss.pos, boss.r * (1.68 + pulse * .08), attack.color, .14 + .14 * charge, -time * .035)
         wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
         wave(scene, "membrane", boss.pos, boss.r * (.24 + .035 * pulse), attack.color, .18 + .16 * charge, -time * .12)
         for ray = 0, attack.count - 1 do
