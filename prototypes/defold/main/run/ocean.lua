@@ -2,6 +2,7 @@ local Random = require "main.run.rng"
 local ScreenLayout = require "main.run.screen_layout"
 local WaterMotion = require "visual_core.water_motion"
 local Flora = require "main.run.ocean_flora"
+local BiomeVisual = require "main.run.biome_visual"
 local Ocean = {}
 Ocean.__index = Ocean
 
@@ -14,6 +15,7 @@ local DEEP_BODIES = 8
 local TAU = 2*math.pi
 local fluid_view = hash("fluid_view")
 local fluid_stage = hash("fluid_stage")
+local fluid_conditions = hash("fluid_conditions")
 
 local function node(layer, texture, frame)
     local value = gui.new_box_node(vmath.vector3(),vmath.vector3())
@@ -125,6 +127,11 @@ function Ocean:begin(sim,x,y,scale)
         x-(self.cx+extra_x)/scale,y-(self.height-self.cy+extra_y)/scale,
         cover_width/scale,cover_height/scale))
     gui.set(self.background,fluid_stage,vmath.vector4(self.time,sim.world.boundary_phase,sim.world.w*sim.world.tile_size*.5,(sim.world.seed_value%1021)/1021))
+    if self.condition_world~=sim.world then
+        local a,b=BiomeVisual.profile(sim.world.conditions[1]),BiomeVisual.profile(sim.world.conditions[2])
+        gui.set(self.background,fluid_conditions,vmath.vector4(a.scatter,b.scatter,a.viscosity,b.viscosity))
+        self.condition_world=sim.world
+    end
     return dt
 end
 

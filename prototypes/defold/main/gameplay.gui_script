@@ -2264,6 +2264,8 @@ function init(self)
             "A temporary mutation already at maximum must not be recommended")
         print("MICROGEN RECOMMENDATIONS READY")
         local sim=app.sim
+        require("main.run.biome_visual").test()
+        print("MICROGEN BIOME VISUAL READY")
         require("main.run.ocean_flora").test(sim.world)
         require("main.run.ocean_light").test(sim.world)
         print("MICROGEN OCEAN LIGHT READY")

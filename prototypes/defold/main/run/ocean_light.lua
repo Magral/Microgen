@@ -1,6 +1,7 @@
 -- Динамический свет воды: единая модель для мембраны и желез.
 -- Не влияет на симуляцию и не использует случайные числа.
 local WaterMotion = require "visual_core.water_motion"
+local BiomeVisual = require "main.run.biome_visual"
 local M={}
 local function clamp(v) return math.max(0,math.min(1,v)) end
 local function smooth(v) v=clamp(v);return v*v*(3-2*v) end
@@ -15,6 +16,8 @@ function M.sample(world,x,y,time,angle,kind)
     lx,ly=lx/length,ly/length
     local c,s=math.cos(angle),math.sin(angle)
     local strength=.82+.18*math.sin(x*.003+y*.0017+time*.55+world.boundary_phase)
+    local a,b=BiomeVisual.profile(world.conditions[1]),BiomeVisual.profile(world.conditions[2])
+    strength=strength*(a.light+(b.light-a.light)*toxic)
     if kind=="boss" then strength=strength*1.12
     elseif kind=="miniboss" then strength=strength*1.06 end
     return c*lx-s*ly,s*lx+c*ly,strength,toxic
