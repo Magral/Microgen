@@ -324,8 +324,10 @@ function Scene:place_world_label(p,message,scale)
     local anchor_x,anchor_y=self:project(p)
     -- Считаем UTF-8 символы, а не байты: кириллица занимает несколько байт.
     local chars=#(message:gsub("[\128-\191]",""))
-    local width=math.max(76,chars*13*scale)
-    local height=math.max(24,28*scale)
+    -- Берём запас по реальной ширине кириллического шрифта: прежняя
+    -- оценка по 13 px обрезала длинные подсказки у левого края экрана.
+    local width=math.max(92,chars*19*scale+16)
+    local height=math.max(28,32*scale)
     local placed=self.world_label_positions or {}
     local obstacles=self.world_label_obstacles or {}
     local step=math.max(30,height+12)
@@ -336,9 +338,9 @@ function Scene:place_world_label(p,message,scale)
         {0,-step*3},{0,step*3},{step*3,0},{-step*3,0}}
     -- Подпись у верхней левой панели должна получить полноценную полосу
     -- справа от HUD или место под ним: коротких шагов от якоря недостаточно.
-    if self.hud_visible and anchor_x-width*.5<900 and anchor_y+height*.5>HEIGHT-374 then
+    if self.hud_visible and anchor_x-width*.5<900 and anchor_y+height*.5>HEIGHT-450 then
         local right_x=900+width*.5+16
-        local below_y=HEIGHT-374-height*.5-16
+        local below_y=HEIGHT-450-height*.5-16
         for _,dy in ipairs({0,-step,step,-step*2,step*2,-step*3,step*3}) do
             candidates[#candidates+1]={right_x-anchor_x,dy}
         end
@@ -352,7 +354,7 @@ function Scene:place_world_label(p,message,scale)
         if x-width*.5>=24 and x+width*.5<=WIDTH-24
             and y-height*.5>=30 and y+height*.5<=HEIGHT-30 then
             local collision=false
-            if self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-374 then
+            if self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-450 then
                 collision=true
             end
             if not collision then
@@ -383,7 +385,7 @@ function Scene:place_world_label(p,message,scale)
             local y=30+height*.5+row*grid
             for column=0,columns do
                 local x=24+width*.5+column*grid
-                local collision=self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-374
+                local collision=self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-450
                 if not collision then
                     for _,other in ipairs(placed) do
                         if overlaps_label(x,y,width,height,other,10) then collision=true;break end
@@ -662,6 +664,15 @@ function Scene:render(sim, breakup_time, camera)
         local visual_extent=actor.kind=="boss" and 2.15
             or actor.kind=="miniboss" and 1.72 or 1.42
         self:reserve_world_label_obstacle(actor.pos,math.max(24,actor.r or 24)*visual_extent)
+    end
+    -- Остатки и подобранные объекты тоже занимают экранное пространство.
+    -- Без их резервирования подписи колоний ложатся прямо на силуэты клеток.
+    for _,group in ipairs({sim.remains or {},sim.pickups or {}}) do
+        for _,item in ipairs(group) do
+            if item.pos then
+                self:reserve_world_label_obstacle(item.pos,math.max(28,item.r or item.radius or 32)*1.45)
+            end
+        end
     end
     self:reserve_world_label_obstacle(sim.player,sim:body_radius()*1.08)
     self:render_ground(sim)
