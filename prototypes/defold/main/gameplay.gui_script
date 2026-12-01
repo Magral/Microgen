@@ -634,7 +634,7 @@ function App:body(live)
     local preview={player_genome=recipe,build=build,facing=facing,elapsed=live and self.sim.elapsed or 0,
         enemies={},pickups={},remains={},effects={},hp=live and self.sim.hp or 1,max_hp=live and self.sim.max_hp or 1,
         body_color=function() return color end}
-    portrait(ui,1230,592,112,recipe,preview)
+    portrait(ui,1230,612,142,recipe,preview)
     if selected then
         local kind=selected.kind
         ui:organ_image(kind,1005,388,56,56,Catalog.item(kind).icon or kind)
@@ -1588,7 +1588,7 @@ function App:colony(index)
         local heal=id=="heal"
         local detail=heal and ("Восстанавливает до %d HP сразу"):format(Simulation.COLONY_HEAL)
             or Catalog.effect_text(id,next_rank)
-        detail=detail..("\nЦена · %d биомассы"):format(entry.price)
+        local price_label=("Цена · %d биомассы"):format(entry.price)
         local synergy_hints,synergy_ready={},false
         local active_synergies={}
         for _,active_id in ipairs(sim.build:active_synergies()) do active_synergies[active_id]=true end
@@ -1609,7 +1609,7 @@ function App:colony(index)
         items[#items+1]={title=id=="heal" and "Восстановление" or name(id),id=id,
             index=stock_index,grade=grade,action=entry.sold and "Куплено" or (heal and "Лечиться" or current>0 and "Усилить" or "Встроить"),
             meta=heal and "ЛЕЧЕНИЕ" or current==0 and "НОВЫЙ ОРГАН · РАНГ 1" or ("РАНГ %d → %d"):format(current,next_rank),
-            detail=detail,extra=synergy_hint,extra_color=synergy_color,sold=entry.sold,
+            detail=detail,price_label=price_label,extra=synergy_hint,extra_color=synergy_color,sold=entry.sold,
             service=heal}
     end
     Panels.offer_cards(ui,items,552,function(item)
@@ -2030,6 +2030,7 @@ local function prepare_visual_capture(app,scene_name)
     app:show_run()
     app:draw_hud()
     local menu_screens={mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry"}
+    local menu_start=socket.gettime()
     if scene_name=="mutations" then app:level_up()
     elseif scene_name=="body_menu" then app:body(true)
     elseif scene_name=="inventory" then app:inventory(1,true,"equipped")
@@ -2039,6 +2040,10 @@ local function prepare_visual_capture(app,scene_name)
     app.focused=true
     app.toast_time=0
     gui.set_text(app.toast,"")
+    if menu_screens[scene_name] then
+        app.capture_menu_open_ms=(socket.gettime()-menu_start)*1000
+        app.capture_menu_open_at=menu_start
+    end
     assert(app.screen==(menu_screens[scene_name] or "run"),"Неверный экран визуальной фикстуры")
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
     assert(#sim.world.nests==4 and #sim.world.colonies==4,"Нужно четыре гнезда и четыре колонии")
@@ -3058,6 +3063,11 @@ function update(self,dt)
                     and counts.minibosses==1 and counts.spitters==1 and counts.effects>=8,
                     "Сцена боссов должна отрисовать три архетипа, игрока и телеграфию атак")
                 print("MICROGEN VISUAL CAPTURE READY scene=bosses seed=147 stage=4 level=41 boss=1 miniboss=1 spitter=1 telegraphs=ready")
+            end
+            if app.capture_menu_open_ms then
+                print(string.format("MICROGEN MENU PROFILE scene=%s open_ms=%.2f ready_ms=%.2f builds=%d max_build_ms=%.2f",
+                    app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
+                    app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
             end
             app.capture_ready=true
         end

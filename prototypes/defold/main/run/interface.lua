@@ -300,7 +300,10 @@ function Interface:cards(items,row_y,callback,set_color,preview)
         end
         if item.detail then
             self:box(x,row_y-133,width-56,2,color("50727a"))
-            self:fit_text(x,row_y-176,item.detail,.90,PALE,width-78,82,true)
+            self:fit_text(x,row_y-178,item.detail,.94,PALE,width-78,item.price_label and 88 or 96,true)
+        end
+        if item.price_label then
+            self:fit_text(x,row_y-235,item.price_label,.82,MINT,width-78,25,true)
         end
         if item.extra then
             local panel=self:surface(x,row_y-291,width-52,86,"button")
