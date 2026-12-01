@@ -1,4 +1,5 @@
 local Simulation = require "main.run.simulation"
+local Scene = require "main.run.scene"
 local Catalog = require "main.run.catalog"
 local Build = require "main.run.build_model"
 local Legacy = require "main.run.genome_legacy"
@@ -2400,7 +2401,37 @@ local function validate_stage_progression()
     end
 end
 
+
+local function validate_world_label_layout()
+    local width,height=Scene.layout_width,Scene.layout_height
+    local fake=setmetatable({x=0,y=0,scale=1,hud_visible=true},Scene)
+    fake.project=function(_,p) return p.x,p.y end
+    Scene.reset_world_label_layout(fake)
+    local anchor={x=420,y=height-320}
+    -- Reserve a nest/organism silhouette directly under the original anchor.
+    Scene.reserve_world_label_obstacle(fake,anchor,32,32)
+    local first=Scene.place_world_label(fake,anchor,"ГНЕЗДО ПИТАНИЯ",.72)
+    local second=Scene.place_world_label(fake,{x=anchor.x+18,y=anchor.y-4},"АТАКА БОССА",.83)
+    local a,b=fake.world_label_positions[1],fake.world_label_positions[2]
+    assert(a and b,"World labels must be registered")
+    local function clear_of_hud(label)
+        return not (label.x-label.width*.5<900 and label.y+label.height*.5>height-374)
+    end
+    local function overlap(left,right,padding)
+        return math.abs(left.x-right.x)<(left.width+right.width)*.5+padding
+            and math.abs(left.y-right.y)<(left.height+right.height)*.5+padding
+    end
+    assert(clear_of_hud(a) and clear_of_hud(b),"World labels must not cover the HUD")
+    assert(not overlap(a,b,10),"World labels must not overlap one another")
+    local obstacle=fake.world_label_obstacles[1]
+    assert(not overlap(a,obstacle,8) and not overlap(b,obstacle,8),
+        "World labels must not cover reserved object silhouettes")
+    assert(first and second,"World label placement must return world positions")
+    print("MICROGEN WORLD LABEL LAYOUT READY hud=clear objects=clear labels=2")
+end
+
 function M.run()
+    validate_world_label_layout()
     validate_pickup_metrics()
     validate_colony_combat_pilot()
     validate_toxic_combat_pilot()

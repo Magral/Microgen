@@ -296,34 +296,85 @@ function Scene:draw_number(p, message, color, scale)
     position(slot.node,x,y)
 end
 
--- Разводим важные подписи с верхней левой панелью HUD и друг с другом.
--- Позиции считаются в координатах GUI, затем возвращаются в мировые координаты.
+-- Подписи раскладываются в экранных координатах: обходят HUD, уже
+-- размещённые подписи и силуэты игровых объектов, не только друг друга.
+local function overlaps_label(x,y,width,height,other,padding)
+    padding=padding or 0
+    return math.abs(x-other.x)<(width+other.width)*.5+padding
+        and math.abs(y-other.y)<(height+other.height)*.5+padding
+end
+
+function Scene:reset_world_label_layout()
+    self.world_label_positions={}
+    self.world_label_obstacles={}
+end
+
+function Scene:reserve_world_label_obstacle(p,radius_x,radius_y)
+    local x,y=self:project(p)
+    local rx,ry=math.max(8,radius_x*self.scale),math.max(8,(radius_y or radius_x)*self.scale)
+    if not visibly_inside(x,y,math.max(rx,ry)) then return end
+    local obstacles=self.world_label_obstacles or {}
+    obstacles[#obstacles+1]={x=x,y=y,width=rx*2,height=ry*2}
+    self.world_label_obstacles=obstacles
+end
+
 function Scene:place_world_label(p,message,scale)
     if self.hide_labels then return p end
     scale=scale or 1
-    local x,y=self:project(p)
-    local width=math.max(76,#message*13*scale)
+    local anchor_x,anchor_y=self:project(p)
+    -- Считаем UTF-8 символы, а не байты: кириллица занимает несколько байт.
+    local chars=#(message:gsub("[\128-\191]",""))
+    local width=math.max(76,chars*13*scale)
     local height=math.max(24,28*scale)
-    if self.hud_visible and x<900 and y>HEIGHT-374 then
-        x=math.min(WIDTH-300,960)
-    end
     local placed=self.world_label_positions or {}
-    for attempt=1,5 do
-        local collision=false
-        for _,other in ipairs(placed) do
-            if math.abs(x-other.x)<(width+other.width)*.5+12
-                and math.abs(y-other.y)<(height+other.height)*.5+8 then
-                y=y-(height+other.height)*.5-12
+    local obstacles=self.world_label_obstacles or {}
+    local step=math.max(30,height+12)
+    local candidates={{0,0},{0,-step},{0,step},{step,0},{-step,0},
+        {step,-step},{-step,-step},{step,step},{-step,step},
+        {0,-step*2},{0,step*2},{step*2,0},{-step*2,0},
+        {step*2,-step},{-step*2,-step},{step*2,step},{-step*2,step},
+        {0,-step*3},{0,step*3},{step*3,0},{-step*3,0}}
+    local best_x,best_y,best_cost=nil,nil,math.huge
+    for index,offset in ipairs(candidates) do
+        local x,y=anchor_x+offset[1],anchor_y+offset[2]
+        if x-width*.5>=24 and x+width*.5<=WIDTH-24
+            and y-height*.5>=30 and y+height*.5<=HEIGHT-30 then
+            local collision=false
+            if self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-374 then
                 collision=true
             end
+            if not collision then
+                for _,other in ipairs(placed) do
+                    if overlaps_label(x,y,width,height,other,10) then collision=true;break end
+                end
+            end
+            if not collision then
+                for _,other in ipairs(obstacles) do
+                    if overlaps_label(x,y,width,height,other,8) then collision=true;break end
+                end
+            end
+            if not collision then
+                local cost=math.abs(offset[1])+math.abs(offset[2])+index*.01
+                if cost<best_cost then best_x,best_y,best_cost=x,y,cost end
+                break
+            end
         end
-        if not collision then break end
     end
-    y=math.max(50,math.min(HEIGHT-35,y))
-    placed[#placed+1]={x=x,y=y,width=width,height=height}
+    -- В плотной сцене сохраняем метку у ближайшего допустимого края, вместо
+    -- наложения на HUD или вылета за экран.
+    if not best_x then
+        best_x=math.max(width*.5+24,math.min(WIDTH-width*.5-24,anchor_x))
+        best_y=math.max(height*.5+30,math.min(HEIGHT-height*.5-30,anchor_y))
+        for _,other in ipairs(placed) do
+            if overlaps_label(best_x,best_y,width,height,other,10) then
+                best_y=math.max(height*.5+30,other.y-(height+other.height)*.5-12)
+            end
+        end
+    end
+    placed[#placed+1]={x=best_x,y=best_y,width=width,height=height}
     self.world_label_positions=placed
     local factor=math.max(.01,self.scale or 1)
-    return {x=self.x+(x-CX)/factor,y=self.y-(y-CY)/factor}
+    return {x=self.x+(best_x-CX)/factor,y=self.y-(best_y-CY)/factor}
 end
 
 function Scene:draw_world_label(p,message,color,scale)
@@ -566,6 +617,17 @@ function Scene:render(sim, breakup_time, camera)
         end
     end
     self.ocean:begin(sim,self.x,self.y,self.scale)
+    -- Резервируем экранное место под объекты до размещения их подписей.
+    for _,nest in ipairs(sim.world.nests or {}) do
+        self:reserve_world_label_obstacle(nest.pos,116,116)
+    end
+    for _,colony in ipairs(sim.world.colonies or {}) do
+        self:reserve_world_label_obstacle(colony.pos,170,170)
+    end
+    for _,actor in ipairs(sim.enemies or {}) do
+        self:reserve_world_label_obstacle(actor.pos,math.max(24,actor.r or 24)*1.12)
+    end
+    self:reserve_world_label_obstacle(sim.player,sim:body_radius()*1.08)
     self:render_ground(sim)
     local time=self.visual_time
     self.reaction=math.max(0,self.reaction-dt*1.4)
@@ -685,5 +747,6 @@ Scene.breathing_shape=breathing_shape
 Scene.damage_shape=damage_shape
 Scene.damage_direction=damage_direction
 Scene.damage_impact=Effects.damage_impact
+Scene.layout_width,Scene.layout_height=WIDTH,HEIGHT
 
 return Scene
