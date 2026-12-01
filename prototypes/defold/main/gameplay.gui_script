@@ -1893,9 +1893,12 @@ local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     assert(scene_name=="run" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
-        or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution",
+        or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
+        or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony",
         "Неизвестная сцена визуального захвата")
-    local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
+    local ultimate_form=({ultimate_predator="predator",ultimate_toxic="toxic",ultimate_colony="colony"})[scene_name]
+    local form=ultimate_form or "predator"
+    local sim=Simulation.new(147,nil,nil,form,{form=form,branch=form,seed=147})
     sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
     local y=sim.world.start.y
     local center=sim.world.w*sim.world.tile_size*.5
@@ -1993,6 +1996,23 @@ local function prepare_visual_capture(app,scene_name)
         sim.current_offers={"tentacle","electric","regen"}
         sim.offer_quality={tentacle=1,electric=2,regen=0}
         camera={x=center,y=y,scale=1.5}
+    elseif ultimate_form then
+        park_landmarks()
+        -- Фикстура визуального состояния, а не проверка разблокировки способности.
+        sim.build.organs.tentacle=3;sim.build.organs.devour=3
+        sim.build.organs.acid=3;sim.build.organs.enzymes=3;sim.build.organs.infection=3
+        if ultimate_form=="predator" then
+            sim.cooldowns.predator_frenzy_active=2
+            sim.world.conditions={0,1}
+        elseif ultimate_form=="toxic" then
+            sim.cooldowns.toxic_cocoon_active=2
+            sim.world.conditions={1,2}
+        else
+            sim.cooldowns.colony_swarm_active=2
+            sim.cooldowns.colony_bastion_active=2
+            sim.world.conditions={2,0}
+        end
+        camera={x=center,y=y,scale=2.85}
     elseif scene_name=="organism" then
         park_landmarks()
         sim.build.organs.armor=6;sim.build.organs.spikes=5;sim.build.organs.devour=5
@@ -3048,6 +3068,14 @@ function update(self,dt)
                     assert(art[id] and texture.is_ready(art[id]),"Нет объёмного изображения: "..id)
                 end
                 print("MICROGEN VISUAL CAPTURE READY scene=mutations seed=147 stage=4 level=41 cards=3 volume=3")
+            elseif app.capture_scene=="ultimate_predator" or app.capture_scene=="ultimate_toxic" or app.capture_scene=="ultimate_colony" then
+                assert(counts.organisms==1 and counts.nests==0 and counts.colonies==0,"Нужен изолированный организм высшей формы")
+                local u=app.scene.anatomy.ultimate
+                assert(u,"Не установлены визуальные параметры высшей формы")
+                if app.capture_scene=="ultimate_predator" then assert(u[1]==1 and u[2]==0 and u[3]==0)
+                elseif app.capture_scene=="ultimate_toxic" then assert(u[1]==0 and u[2]==1 and u[3]==0)
+                else assert(u[1]==0 and u[2]==0 and u[3]==1 and u[4]==-1) end
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4 level=41 ultimate=ready")
             elseif app.capture_scene=="organism" then
                 assert(counts.organisms==1 and counts.nests==0 and counts.colonies==0,
                     "Крупный план должен содержать только организм и его анатомию")

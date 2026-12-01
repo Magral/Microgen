@@ -324,10 +324,18 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     state.digestion=(state.digestion or 0)+(digest-(state.digestion or 0))*(1-math.exp(-step*6))
     set(node,"process",state.digestion,state.recovery,build:rank("regen"),0)
     local cd=sim.cooldowns or {}
-    local frenzy=math.max(cd.predator_frenzy_active or 0,cd.predator_escape_active or 0)
+    local frenzy=cd.predator_frenzy_active or 0
+    local escape=cd.predator_escape_active or 0
     local cocoon=cd.toxic_cocoon_active or 0
-    local swarm=math.max(cd.colony_swarm_active or 0,cd.colony_bastion_active or 0)
-    set(node,"ultimate",unit(frenzy/.5),unit(cocoon/.5),unit(swarm/.5),0)
+    local swarm=cd.colony_swarm_active or 0
+    local bastion=cd.colony_bastion_active or 0
+    -- Положительный защитный сигнал — инстинкт хищника, отрицательный — бастион.
+    -- Таймеры принадлежат боевой модели, не создаём новую механику.
+    local defensive=unit(escape/.5)-unit(bastion/.5)
+    local ultimate=state.ultimate
+    if not ultimate then ultimate={0,0,0,0};state.ultimate=ultimate end
+    ultimate[1],ultimate[2],ultimate[3],ultimate[4]=unit(frenzy/.5),unit(cocoon/.5),unit(swarm/.5),defensive
+    set(node,"ultimate",ultimate[1],ultimate[2],ultimate[3],ultimate[4])
     set(node, "ranks", build:rank("armor"), spikes, devour, build:rank("pulse"))
     set(node, "glands", acid, enzymes, infection, barrier)
     set(node, "action", time, bite, -phase, mantle)

@@ -216,9 +216,9 @@ jobs:
           test "${#executables[@]}" -eq 1
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
             cd "$(dirname "$1")"
-            # Десять независимых сцен на четырёх разрешениях, включая пять меню.
-            # Всего 40 PNG; балансная проверка остаётся отдельной.
-            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution; do
+            # Тринадцать независимых сцен на четырёх разрешениях, включая высшие формы.
+            # Всего 52 PNG; балансная проверка остаётся отдельной.
+            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony; do
               for profile in standard wide taller narrow; do
                 case "$profile" in
                   standard) width=1230; height=540 ;;
@@ -241,6 +241,7 @@ jobs:
                   bosses) expected_marker="MICROGEN VISUAL CAPTURE READY scene=bosses seed=147 stage=4 level=41 boss=1 miniboss=1 spitter=1 telegraphs=ready" ;;
                   mutations) expected_marker="MICROGEN VISUAL CAPTURE READY scene=mutations seed=147 stage=4 level=41 cards=3 volume=3" ;;
                   body_menu|inventory|colony_menu|evolution) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 menu=ready" ;;
+                  ultimate_predator|ultimate_toxic|ultimate_colony) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 ultimate=ready" ;;
                 esac
                 HOME="$visual_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl --config=display.width=2460 --config=display.height=1080 --config=display.window_width="$width" --config=display.window_height="$height" --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$visual_log" 2>&1 &
                 pid=$!
@@ -284,7 +285,7 @@ jobs:
                 printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
               done
             done
-            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 40
+            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 52
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
 
       - name: Upload visual captures independently

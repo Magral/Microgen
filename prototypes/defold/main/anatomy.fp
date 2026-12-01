@@ -378,16 +378,35 @@ void main()
 
     // Высшие формы: живой свет внутри мембраны только на время реальной способности.
     if (anatomy_ultimate.x > 0.0) {
+        // Ярость: горячие мышечные волокна, ориентированные к пасти.
         float folds=.40+.60*pow(max(0.0,cos(angle*4.0-time*4.0)),3.0);
-        result=layer(result,vec3(.99,.52,.30),line_mask(membrane+.10,.044,.058)*folds*anatomy_ultimate.x*.62);
+        float forward=.45+.55*smoothstep(-.4,.8,normal.x);
+        float fiber=line_mask(membrane+.16+.04*sin(angle*5.0-time*3.0),.035,.04);
+        result=layer(result,vec3(.42,.12,.08),fiber*folds*anatomy_ultimate.x*.35);
+        result=layer(result,vec3(.99,.52,.30),line_mask(membrane+.10,.034,.045)*folds*forward*anatomy_ultimate.x*.76);
     }
     if (anatomy_ultimate.y > 0.0) {
-        float flow=.55+.45*sin(angle*3.0+time*2.7);
-        result=layer(result,vec3(.57,.90,.38),line_mask(membrane+.16,.073,.06)*flow*anatomy_ultimate.y*.48);
+        // Осмотический кокон: плотный внешний и мягкий внутренний слои.
+        float flow=.60+.40*sin(angle*3.0+time*2.7);
+        float shell=line_mask(membrane-.045-.028*sin(angle*5.0+time),.038,.05);
+        result=layer(result,vec3(.25,.55,.28),shell*anatomy_ultimate.y*.46);
+        result=layer(result,vec3(.67,.94,.46),line_mask(membrane+.16,.043,.05)*flow*anatomy_ultimate.y*.64);
     }
     if (anatomy_ultimate.z > 0.0) {
+        // Рой: ритмически возбуждающиеся узлы с тонкими связями в мембране.
         float nodes=pow(max(0.0,cos(angle*6.0+time*1.8)),5.0);
-        result=layer(result,vec3(.73,.57,.99),line_mask(membrane+.08,.06,.05)*nodes*anatomy_ultimate.z*.68);
+        float arc=line_mask(membrane+.10+.025*sin(angle*6.0),.015,.035);
+        result=layer(result,vec3(.43,.36,.78),arc*anatomy_ultimate.z*.36);
+        result=layer(result,vec3(.73,.57,.99),line_mask(membrane+.08,.06,.05)*nodes*anatomy_ultimate.z*.79);
+    }
+    if (anatomy_ultimate.w > 0.0) {
+        // Инстинкт выживания — прохладная волна восстановления, не ярость.
+        float wave=.35+.65*max(0.0,cos(angle*3.0-time*3.4));
+        result=layer(result,vec3(.53,.96,.78),line_mask(membrane+.045,.032,.045)*wave*anatomy_ultimate.w*.62);
+    } else if (anatomy_ultimate.w < 0.0) {
+        // Бастион: плотные наружные сегменты, различимые отдельно от роя.
+        float plates=.35+.65*smoothstep(-.25,.42,cos(angle*8.0+.22*sin(angle*3.0)));
+        result=layer(result,vec3(.65,.59,.94),line_mask(membrane-.06,.038,.045)*plates*(-anatomy_ultimate.w)*.68);
     }
     if (anatomy_ranks.w > 0.0) {
         float pulse = 0.5 + 0.5*sin(time*5.0-r*14.0);
