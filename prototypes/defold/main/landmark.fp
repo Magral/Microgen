@@ -19,6 +19,9 @@ vec4 over(vec4 base, vec3 pigment, float alpha) {
 float band(float x, float center, float width, float feather) {
     return 1.0-smoothstep(width,width+feather,abs(x-center));
 }
+float line_mask(float signed_distance, float width, float feather) {
+    return 1.0-smoothstep(width,width+feather,abs(signed_distance));
+}
 
 void main() {
     vec2 p = (var_texcoord0*2.0-1.0);
