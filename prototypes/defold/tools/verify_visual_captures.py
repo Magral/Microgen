@@ -33,7 +33,7 @@ def verify(names, read, evolution_textures):
             stem = f"visual-{scene}-{profile}"
             image = read(stem + ".png")
             log = read(stem + ".log").decode("utf-8")
-            require(len(image) >= 33 and image[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+            require(len(image) >= 33 and image[:8] == b"\x89PNG\r\n\x1a\n"
                     and image[12:16] == b"IHDR", f"{stem}: не PNG")
             require(struct.unpack(">II", image[16:24]) == (width, height), f"{stem}: размеры")
             require(not ERROR.search(log), f"{stem}: ошибка runtime")
@@ -47,7 +47,7 @@ def verify(names, read, evolution_textures):
                 require(f"MICROGEN TISSUE PHASE READY scene={scene} time=0.60" in log,
                         f"{stem}: фаза ткани не зафиксирована")
             if scene == "evolution":
-                match = re.search(r"MICROGEN MENU PROFILE scene=evolution .*?builds=(\\d+)\\b", log)
+                match = re.search(r"MICROGEN MENU PROFILE scene=evolution .*?builds=(\d+)\b", log)
                 require(match and int(match.group(1)) == evolution_textures,
                         f"{stem}: неверное число готовых изображений результата")
     print(f"MICROGEN VISUAL ARCHIVE VERIFIED frames={len(expected)} profiles={len(PROFILES)} evolution_textures={evolution_textures}")
