@@ -372,17 +372,36 @@ function Scene:place_world_label(p,message,scale)
             end
         end
     end
-    -- В плотной сцене сохраняем метку у ближайшего допустимого края, вместо
-    -- наложения на HUD или вылета за экран.
+    -- Если локальное кольцо занято, ищем ближайшую свободную ячейку
+    -- по всей видимой области. Не возвращаем исходную позицию поверх объекта:
+    -- в крайнем случае подпись пропускается, а не превращается в визуальный шум.
     if not best_x then
-        best_x=math.max(width*.5+24,math.min(WIDTH-width*.5-24,anchor_x))
-        best_y=math.max(height*.5+30,math.min(HEIGHT-height*.5-30,anchor_y))
-        for _,other in ipairs(placed) do
-            if overlaps_label(best_x,best_y,width,height,other,10) then
-                best_y=math.max(height*.5+30,other.y-(height+other.height)*.5-12)
+        local grid=math.max(32,height+12)
+        local columns=math.floor((WIDTH-width-48)/grid)
+        local rows=math.floor((HEIGHT-height-60)/grid)
+        for row=0,rows do
+            local y=30+height*.5+row*grid
+            for column=0,columns do
+                local x=24+width*.5+column*grid
+                local collision=self.hud_visible and x-width*.5<900 and y+height*.5>HEIGHT-374
+                if not collision then
+                    for _,other in ipairs(placed) do
+                        if overlaps_label(x,y,width,height,other,10) then collision=true;break end
+                    end
+                end
+                if not collision then
+                    for _,other in ipairs(obstacles) do
+                        if overlaps_label(x,y,width,height,other,8) then collision=true;break end
+                    end
+                end
+                if not collision then
+                    local cost=math.abs(x-anchor_x)+math.abs(y-anchor_y)
+                    if cost<best_cost then best_x,best_y,best_cost=x,y,cost end
+                end
             end
         end
     end
+    if not best_x then return nil end
     placed[#placed+1]={x=best_x,y=best_y,width=width,height=height}
     self.world_label_positions=placed
     local factor=math.max(.01,self.scale or 1)
@@ -391,6 +410,7 @@ end
 
 function Scene:draw_world_label(p,message,color,scale)
     local adjusted=self:place_world_label(p,message,scale)
+    if not adjusted then return nil end
     self:draw_number(adjusted,message,color,scale)
     return adjusted
 end
