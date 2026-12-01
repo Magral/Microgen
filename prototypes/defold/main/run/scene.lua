@@ -211,6 +211,12 @@ function Scene:render_ground(sim)
         for col=x0,x1 do
             local entry=self:terrain_frame(world,col,row)
             if entry then
+                -- Твёрдые каменные клетки — полноценные визуальные объекты.
+                -- Резервируем их экранный силуэт до раскладки подписей гнёзд
+                -- и колоний, иначе подпись может лечь на край каменной гряды.
+                if entry.solid then
+                    self:reserve_world_label_obstacle({x=entry.x,y=entry.y},tile*.58)
+                end
                 local slot=take(entry.solid and self.walls or self.bed)
                 sprite(slot,"terrain",entry.frame)
                 if slot.tint~=entry.tint then
