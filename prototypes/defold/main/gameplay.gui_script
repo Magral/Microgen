@@ -136,7 +136,7 @@ local function family_recipe(profile,form)
     return recipe
 end
 
-local function portrait(ui,x,y,radius,recipe,preview)
+local function portrait(ui,x,y,radius,recipe,preview,animate)
     local art=BodyArt[recipe.family+1]
     local frame="body_"..recipe.family
     local facing=preview and preview.facing or 0
@@ -145,9 +145,10 @@ local function portrait(ui,x,y,radius,recipe,preview)
     local body=ui:image("cells",frame,x,y,art[1]*radius/108,art[2]*radius/108)
     local pose=Tissue.attach(ui.tissue_atlas,body,frame)
     gui.set_rotation(body,vmath.vector3(0,0,-math.deg(facing)))
+    local motion
     if pose then
         gui.set_size(body,gui.get_size(body)*Tissue.OVERSCAN)
-        local motion=Tissue.motion(nil,0,0,0,recipe,facing)
+        motion=Tissue.motion(nil,0,0,0,recipe,facing)
         local health=preview and preview.hp/math.max(1,preview.max_hp) or 1
         Tissue.update(pose,motion,time,facing,art[1]/216,art[2]/216,0,0,0,.67,"#"..color,health)
     else
@@ -158,8 +159,20 @@ local function portrait(ui,x,y,radius,recipe,preview)
         local anatomy=Anatomy.new(ui.group)
         ui:remember(anatomy.node)
         local scale=math.min(ui.horizontal_scale or 1,ui.vertical_scale or 1)
-        Anatomy.update(anatomy,preview,ui:layout_x(x),ui:layout_y(y),radius*scale,scale,pose,time)
+        local px,py=ui:layout_x(x),ui:layout_y(y)
+        Anatomy.update(anatomy,preview,px,py,radius*scale,scale,pose,time)
         for _,node in ipairs(anatomy.ribbons) do ui:remember(node) end
+        -- Только центральный портрет организма: отдельная визуальная фаза,
+        -- та же деформация и анатомия, не меняет живую симуляцию.
+        if animate and pose then
+            local health=preview.hp/math.max(1,preview.max_hp)
+            ui.live_portrait=function(dt)
+                time=time+dt
+                motion=Tissue.motion(motion,dt,0,0,recipe,facing)
+                Tissue.update(pose,motion,time,facing,art[1]/216,art[2]/216,0,0,0,.67,"#"..color,health)
+                Anatomy.update(anatomy,preview,px,py,radius*scale,scale,pose,time)
+            end
+        end
     end
     return body
 end
@@ -634,7 +647,7 @@ function App:body(live)
     local preview={player_genome=recipe,build=build,facing=facing,elapsed=live and self.sim.elapsed or 0,
         enemies={},pickups={},remains={},effects={},hp=live and self.sim.hp or 1,max_hp=live and self.sim.max_hp or 1,
         body_color=function() return color end}
-    portrait(ui,1230,612,142,recipe,preview)
+    portrait(ui,1230,612,142,recipe,preview,true)
     if selected then
         local kind=selected.kind
         ui:organ_image(kind,1005,388,56,56,Catalog.item(kind).icon or kind)
@@ -715,8 +728,13 @@ function App:inventory(page,live,group,target)
     local reopen=function() self:inventory(page,live,group,target) end
     for _,location in ipairs(group and {group} or {"equipped","stock","reserve"}) do
         for _,part in ipairs(state[location] or {}) do
-            rows[#rows+1]={title=name(part.kind),art_id=part.kind,icon=Catalog.item(part.kind).icon or part.kind,
-                meta=("РАНГ %d · %d ЯЧ."):format(part.rank,part.cells),detail=locations[location],
+            local item=Catalog.item(part.kind)
+            local grade=part.quality or 0
+            local shade=Interface.color(Rewards.quality_color(grade))
+            rows[#rows+1]={title=name(part.kind),art_id=part.kind,icon=item.icon or part.kind,
+                meta=("РАНГ %d · %d ЯЧ."):format(part.rank,part.cells),
+                detail=item.desc,extra=locations[location].." · "..Rewards.quality_name(grade),
+                color=shade,extra_color=shade,inventory_art=true,
                 label="Открыть",action=function() self:equipment(part,location,page,live,target,reopen) end}
         end
     end
@@ -3073,6 +3091,10 @@ function update(self,dt)
                 local texture=require("visual_core.dynamic_texture")
                 for i=2,#spec do assert(art[spec[i]] and texture.is_ready(art[spec[i]]),"Нет иллюстрации: "..spec[i]) end
                 if app.capture_scene=="colony_menu" then assert(not art.heal,"Лечение не должно использовать органную текстуру") end
+                if app.capture_scene=="body_menu" then
+                    if (app.modal.portrait_updates or 0)<2 then return end
+                    assert(app.modal.live_portrait,"Нужен живой портрет организма")
+                end
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4 level=41 menu=ready")
             elseif app.capture_scene=="mutations" then
                 assert(app.screen=="level" and #app.sim:prepare_offers()==3,"Нужны три карточки мутаций")

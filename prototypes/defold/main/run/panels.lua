@@ -38,19 +38,21 @@ function Panels.list(ui,heading,subtext,rows,page,open_page,leave)
         ui:surface(x,y,710,278,"card")
         ui:box(x,y+123,652,5,accent)
         ui:box(x-352,y,4,222,accent)
-        ui:surface(x-288,y+67,96,96,"button")
+        local art_x=row.inventory_art and x-277 or x-288
+        local art_size=row.inventory_art and 108 or 84
+        ui:surface(art_x,y+67,art_size+12,art_size+12,"button")
         if row.icon then
-            ui:organ_image(row.art_id or row.id or row.icon,x-288,y+67,84,84,row.icon)
+            ui:organ_image(row.art_id or row.id or row.icon,art_x,y+67,art_size,art_size,row.icon)
         else
             ui:text(x-288,y+67,row.badge or string.format("%02d",(page-1)*PER_PAGE+i),.84,accent,nil,true)
         end
-        local title_x=x-225
-        ui:fit_text(title_x,y+77,row.title or "",.98,ui.colors.pale,445,63)
+        local title_x=row.inventory_art and x-202 or x-225
+        ui:fit_text(title_x,y+77,row.title or "",.98,ui.colors.pale,row.inventory_art and 420 or 445,63)
         if row.meta then
-            ui:surface(title_x+201,y+26,397,36,"button")
-            ui:fit_text(title_x,y+26,row.meta,.70,accent,390,32)
+            ui:surface(title_x+191,y+26,377,36,"button")
+            ui:fit_text(title_x,y+26,row.meta,.74,accent,370,32)
         end
-        if row.detail then ui:fit_text(x-320,y-30,row.detail,.75,ui.colors.dim,610,70) end
+        if row.detail then ui:fit_text(x-320,y-30,row.detail,row.inventory_art and .81 or .75,row.inventory_art and ui.colors.pale or ui.colors.dim,610,70) end
         if row.extra then
             ui:box(x-15,y-72,610,2,Interface.color("294c54"))
             ui:fit_text(x-320,y-101,row.extra,.70,row.extra_color or ui.colors.mint,414,42)

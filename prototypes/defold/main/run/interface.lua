@@ -223,8 +223,14 @@ function Interface:update_art(dt)
     self.art_clock=self.art_clock+math.min(dt,.1)
     -- Слабое дыхание крупных иллюстраций; кнопки и их hitbox не двигаются.
     if self.art_clock>=.05 then
-        self.art_phase=(self.art_phase or 0)+self.art_clock
+        local step=self.art_clock
+        self.art_phase=(self.art_phase or 0)+step
         self.art_clock=0
+        -- Портрет обновляется только в модальном меню и не создаёт новые узлы.
+        if self.live_portrait then
+            self.live_portrait(step)
+            self.portrait_updates=(self.portrait_updates or 0)+1
+        end
         for i,node in ipairs(self.art_animated) do
             local breath=1+.025*math.sin(self.art_phase*1.7+i*.8)
             gui.set_scale(node,vmath.vector3(breath,breath,1))
@@ -334,6 +340,8 @@ function Interface:clear()
     for i=#self.nodes,1,-1 do gui.delete_node(self.nodes[i]) end
     self.nodes,self.buttons,self.panel_width = {},{},nil
     self.art_pending,self.art_animated,self.art_clock,self.art_phase={},{},0,0
+    self.live_portrait=nil
+    self.portrait_updates=0
     self.horizontal_scale,self.vertical_scale,self.font_scale = nil,nil,nil
     self.center_x,self.center_y,self.safe_width,self.safe_height = nil,nil,nil,nil
     self.safe_left,self.safe_right,self.safe_top,self.safe_bottom = nil,nil,nil,nil
