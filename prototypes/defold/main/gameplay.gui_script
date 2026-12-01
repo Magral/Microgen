@@ -383,7 +383,7 @@ function App:new_family(slot)
         portrait(ui,x,645,120,recipe,preview)
         ui:surface(x,439,350,42,"button")
         ui:text(x,439,string.upper(data.name).." ФОРМА",.72,accent,nil,true)
-        ui:image("icons","icon_"..data.organ,x-176,377,58,58)
+        ui:organ_image(data.organ,x-176,377,64,64,Catalog.item(data.organ).icon or data.organ)
         ui:fit_text(x-130,377,"СТАРТОВЫЙ ОРГАН · "..name(data.organ),.76,ui.colors.pale,304,48)
         ui:fit_text(x-228,324,data.desc,.76,ui.colors.dim,452,74)
         ui:button(x,270,455,76,"Выбрать форму",function()
@@ -540,8 +540,19 @@ function App:synergy_detail(row, back)
     self.close_current=back
     local ui=self.modal
     local left=ui:panel(row.name,row.status,back)
-    ui:fit_text(left+58,700,row.requirements,1.00,ui.colors.mint,1380,106)
-    ui:fit_text(left+58,525,row.description,1.10,ui.colors.pale,1380,196)
+    local recipe=Catalog.SYNERGIES[row.id]
+    if recipe then
+        local first,second=recipe.needs[1],recipe.needs[2]
+        ui:surface(1050,665,260,228,"card")
+        ui:surface(1410,665,260,228,"card")
+        ui:organ_image(first,1050,690,158,158,Catalog.item(first).icon or first)
+        ui:organ_image(second,1410,690,158,158,Catalog.item(second).icon or second)
+        ui:fit_text(1050,574,name(first),.72,ui.colors.pale,240,54,true)
+        ui:fit_text(1410,574,name(second),.72,ui.colors.pale,240,54,true)
+        ui:text(1230,665,"+",1.65,row.active and ui.colors.mint or ui.colors.dim,nil,true)
+    end
+    ui:fit_text(left+58,495,row.requirements,.90,ui.colors.mint,1380,86)
+    ui:fit_text(left+58,355,row.description,1.08,ui.colors.pale,1380,172)
 end
 
 function App:body(live)
@@ -595,7 +606,7 @@ function App:body(live)
             self.body_synergy_page=1
             self:body(live)
         end,current)
-        ui:image("icons","icon_"..(Catalog.item(part.kind).icon or part.kind),organs_x-245,y,55,55)
+        ui:organ_image(part.kind,organs_x-245,y,66,66,Catalog.item(part.kind).icon or part.kind)
         ui:fit_text(organs_x-204,y,name(part.kind),1,current and Interface.color("09272c") or ui.colors.pale,390,57)
         ui:text(organs_x+245,y,tostring(part.rank),1.03,current and Interface.color("09272c") or ui.colors.mint,nil,true)
     end
@@ -626,7 +637,7 @@ function App:body(live)
     portrait(ui,1230,592,112,recipe,preview)
     if selected then
         local kind=selected.kind
-        ui:image("icons","icon_"..(Catalog.item(kind).icon or kind),1005,388,50,50)
+        ui:organ_image(kind,1005,388,56,56,Catalog.item(kind).icon or kind)
         ui:fit_text(1048,388,name(kind),.92,ui.colors.mint,394,62)
     end
 
@@ -704,7 +715,7 @@ function App:inventory(page,live,group,target)
     local reopen=function() self:inventory(page,live,group,target) end
     for _,location in ipairs(group and {group} or {"equipped","stock","reserve"}) do
         for _,part in ipairs(state[location] or {}) do
-            rows[#rows+1]={title=name(part.kind),icon=part.kind,
+            rows[#rows+1]={title=name(part.kind),art_id=part.kind,icon=Catalog.item(part.kind).icon or part.kind,
                 meta=("РАНГ %d · %d ЯЧ."):format(part.rank,part.cells),detail=locations[location],
                 label="Открыть",action=function() self:equipment(part,location,page,live,target,reopen) end}
         end
@@ -783,7 +794,7 @@ function App:equipment(organ,location,page,live,target,return_to,tab)
         end
         choose(1)
     end
-    ui:image("icons","icon_"..(Catalog.item(organ.kind).icon or organ.kind),left+183,613,255,255)
+    ui:organ_image(organ.kind,left+183,613,255,255,Catalog.item(organ.kind).icon or organ.kind)
     local locations={equipped="В теле",stock="В запасе",reserve="В архиве"}
     ui:text(left+365,825,part_caption(organ).." · "..locations[location],.95,ui.colors.mint)
     for i,item in ipairs({{"Показатели","stats"},{"Синергии","synergies"},{"Рост","growth"},{"Специализация","specialization"}}) do
@@ -1421,7 +1432,7 @@ function App:open_pending()
                 self.close_current=close
                 local ui=self.modal
                 ui:panel("Запас заполнен","Находка сохранена в архиве семейства",close)
-                ui:image("icons","icon_"..(Catalog.item(part.kind).icon or part.kind),1230,677,218,218)
+                ui:organ_image(part.kind,1230,677,218,218,Catalog.item(part.kind).icon or part.kind)
                 ui:text(1230,526,part_caption(part),1.05,ui.colors.mint,nil,true)
                 ui:button(946,391,520,88,"Управление",function()
                     self:equipment(part,"reserve",1,true,nil,function() self:open_pending() end)

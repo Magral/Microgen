@@ -40,7 +40,7 @@ function Panels.list(ui,heading,subtext,rows,page,open_page,leave)
         ui:box(x-352,y,4,222,accent)
         ui:surface(x-288,y+67,96,96,"button")
         if row.icon then
-            ui:image("icons","icon_"..row.icon,x-288,y+67,76,76)
+            ui:organ_image(row.art_id or row.id or row.icon,x-288,y+67,84,84,row.icon)
         else
             ui:text(x-288,y+67,row.badge or string.format("%02d",(page-1)*PER_PAGE+i),.84,accent,nil,true)
         end
@@ -125,7 +125,7 @@ function Panels.catalog(app,section,page,leave,selected)
         local left=ui:panel(entry.title,entry.detail,close,1545)
         if Catalog.ORGANS[entry.organ] or Catalog.ADAPTATIONS[entry.organ] then
             local icon=Catalog.item(entry.organ).icon or entry.organ
-            ui:image("icons","icon_"..icon,left+193,600,244,244)
+            ui:organ_image(entry.organ,left+193,600,244,244,icon)
         end
         ui:text(left+361,638,entry.desc,1.02,ui.colors.pale,1110)
         ui:button(1230,206,1480,75,"Назад",close)
@@ -336,7 +336,7 @@ function Panels.legacy(app,section,page,leave)
         local trait_icons={elastic="speed",sensory="magnet",folds="devour",receptive="infection"}
         for _,item in ipairs(legacy.pending) do
             local trait_id=item.id:match("^trait:(.+)$")
-            rows[#rows+1] = {title=item.name,icon=Catalog.ORGANS[item.id] and item.id or trait_id and trait_icons[trait_id],
+            rows[#rows+1] = {title=item.name,art_id=item.id,icon=Catalog.ORGANS[item.id] and item.id or trait_id and trait_icons[trait_id],
                 meta="НОВЫЙ ОТПЕЧАТОК",detail="Ожидает записи",label="Сохранить",action=function() edit("claim_imprint",item.id) end}
         end
         for _,item in ipairs(legacy.imprints) do

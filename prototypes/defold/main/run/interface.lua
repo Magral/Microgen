@@ -182,6 +182,18 @@ function Interface:image(atlas,frame,x,y,w,h)
     return node
 end
 
+-- Общий путь для карточек, организма, каталога и инвентаря.
+-- Идентификатор органа важнее старого общего atlas-значка сигнатурных органов.
+function Interface:organ_image(id,x,y,w,h,fallback)
+    local texture=OrganArt.texture(self,id)
+    if not texture then return self:image("icons","icon_"..(fallback or id),x,y,w,h) end
+    local horizontal,vertical=self.horizontal_scale or 1,self.vertical_scale or 1
+    local uniform=math.min(horizontal,vertical)
+    local node=self:box(x,y,w*uniform/horizontal,h*uniform/vertical,vmath.vector4(1,1,1,1))
+    gui.set_texture(node,texture)
+    return node
+end
+
 function Interface:fit_text(x,y,message,scale,shade,width,height,center)
     self.card_font = self.card_font or gui.get_font_resource("interface")
     width = width * (self.horizontal_scale or 1)
@@ -233,17 +245,9 @@ function Interface:cards(items,row_y,callback,set_color,preview)
                 local atlas=item.image_atlas or "icons"
                 local frame=item.image_frame or ("icon_"..item.icon)
                 local emblem_size=math.min(width-96,item.recommended and 164 or 208)
-                local texture=atlas=="icons" and OrganArt.texture(self,item.art_id or item.id) or nil
-                local emblem
-                if texture then
-                    local horizontal,vertical=self.horizontal_scale or 1,self.vertical_scale or 1
-                    local uniform=math.min(horizontal,vertical)
-                    emblem=self:box(x,art_y,emblem_size*uniform/horizontal,emblem_size*uniform/vertical,
-                        vmath.vector4(1,1,1,1))
-                    gui.set_texture(emblem,texture)
-                else
-                    emblem=self:image(atlas,frame,x,art_y,emblem_size,emblem_size)
-                end
+                local emblem=atlas=="icons"
+                    and self:organ_image(item.art_id or item.id,x,art_y,emblem_size,emblem_size,item.icon)
+                    or self:image(atlas,frame,x,art_y,emblem_size,emblem_size)
                 gui.set_color(emblem,vmath.vector4(1,1,1,1))
             end
         end
