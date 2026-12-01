@@ -594,7 +594,8 @@ function Scene:render(sim, breakup_time, camera)
         end
     end
     for index,actor in ipairs(sim.enemies) do self:draw_body(sim,actor,false,index) end
-    if sim.build:rank("division")>0 then
+    local hide_player=camera and camera.hide_player
+    if sim.build:rank("division")>0 and not hide_player then
         for index,p in ipairs(sim:clone_positions()) do
             local clone=self.clones[index] or {kind="clone",id=-10000-index,r=17}
             self.clones[index]=clone
@@ -602,23 +603,29 @@ function Scene:render(sim, breakup_time, camera)
             self:draw_body(sim,clone,false,index)
         end
     end
-    local player = self.player or {}
-    self.player = player
-    player.pos, player.vel, player.facing = sim.player,sim.player_velocity,sim.facing
-    player.kind = "prey"
-    for _,fx in ipairs(sim.effects) do
-        if fx.type=="mutation" and fx.life>fx.max-.12 then self.reaction=1 end
-    end
-    local pose=self:draw_body(sim,player,true)
-    if camera and camera.hide_player_anatomy then
+    if hide_player then
         Anatomy.hide(self.anatomy)
     else
-        Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
+        local player = self.player or {}
+        self.player = player
+        player.pos, player.vel, player.facing = sim.player,sim.player_velocity,sim.facing
+        player.kind = "prey"
+        for _,fx in ipairs(sim.effects) do
+            if fx.type=="mutation" and fx.life>fx.max-.12 then self.reaction=1 end
+        end
+        local pose=self:draw_body(sim,player,true)
+        if camera and camera.hide_player_anatomy then
+            Anatomy.hide(self.anatomy)
+        else
+            Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
+        end
     end
     for _,shot in ipairs(sim.shots) do Effects.draw_shot(self,shot) end
     for _,fx in ipairs(sim.effects) do Effects.draw(self,sim,fx) end
-    Effects.draw_player(self,sim,sim.elapsed)
-    Effects.draw_damage_sources(self,sim,sim.elapsed)
+    if not hide_player then
+        Effects.draw_player(self,sim,sim.elapsed)
+        Effects.draw_damage_sources(self,sim,sim.elapsed)
+    end
     if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)

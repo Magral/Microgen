@@ -1976,7 +1976,7 @@ local function prepare_visual_capture(app,scene_name)
         sim.build.organs.cilia=4
         sim.build.organs.division=0
         sim.hp=sim.max_hp
-        camera={x=boundary,y=y,scale=1.62}
+        camera={x=boundary,y=y,scale=2.35}
     elseif scene_name=="nests" then
         park_landmarks()
         local offsets={-420,-140,140,420}
@@ -1985,8 +1985,7 @@ local function prepare_visual_capture(app,scene_name)
             nest.kind=(index-1)%3
             nest.used=index==4
         end
-        move_player(boundary+12000,y+12000)
-        camera={x=boundary,y=y,scale=1.05,hide_player_anatomy=true}
+        camera={x=boundary,y=y,scale=1.80,hide_player=true,hide_player_anatomy=true}
     elseif scene_name=="colonies" then
         park_landmarks()
         for index,colony in ipairs(sim.world.colonies) do
@@ -1994,8 +1993,7 @@ local function prepare_visual_capture(app,scene_name)
             elseif index==2 then colony.pos={x=boundary+200,y=y+10}
             else colony.pos={x=boundary+9000+index*300,y=y+11000} end
         end
-        move_player(boundary+12000,y+12000)
-        camera={x=boundary,y=y,scale=1.42,hide_player_anatomy=true}
+        camera={x=boundary,y=y,scale=1.80,hide_player=true,hide_player_anatomy=true}
     elseif scene_name=="bosses" then
         park_landmarks()
         local player_x=boundary+40
@@ -2008,7 +2006,7 @@ local function prepare_visual_capture(app,scene_name)
         sim.enemies={boss,miniboss,spitter}
         sim.world.boss_pos=boss.pos
         sim.boss_spawned=true
-        camera={x=player_x,y=y,scale=1.0}
+        camera={x=player_x,y=y,scale=1.25,hide_player_anatomy=true}
     end
 
     sim.spawn_timer=5
