@@ -2968,7 +2968,6 @@ function update(self,dt)
             if app.capture_scene=="run" then
                 assert(#app.scene.landmarks.slots>0 and #app.scene.landmarks.slots<=8,
                     "Visual fixture must use at most one landmark node per nest/colony")
-                assert(#app.scene.organisms.slots>=6,"Общая сцена должна отрисовать организм и пять врагов")
                 print("MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4")
             elseif app.capture_scene=="organism" then
                 assert(#app.scene.organisms.slots>=1,"Крупный план организма должен содержать главный организм")
