@@ -122,12 +122,17 @@ public final class Updater {
     }
 
     static void fetch(String address, File source, int size, MessageDigest digest) throws IOException {
+        fetch(address,source,size,digest,null);
+    }
+
+    /** Optional bearer token is used only by the authenticated CI live-asset check. */
+    static void fetch(String address, File source, int size, MessageDigest digest, String bearerToken) throws IOException {
         URL initial = new URL(address);
         if (!isTrustedInitialUrl(initial)) throw new UpdateFailure(-1, "Unexpected release URL");
         for (int attempt = 1; ; attempt++) {
             digest.reset();
             try {
-                fetchOnce(initial, source, size, digest);
+                fetchOnce(initial, source, size, digest, bearerToken);
                 return;
             } catch (IOException failure) {
                 source.delete();
@@ -166,7 +171,7 @@ public final class Updater {
                 || "github-releases.githubusercontent.com".equals(host);
     }
 
-    private static void fetchOnce(URL url, File source, int size, MessageDigest digest) throws IOException {
+    private static void fetchOnce(URL url, File source, int size, MessageDigest digest, String bearerToken) throws IOException {
         for (int redirect = 0; redirect < 8; redirect++) {
             if (!isAllowedDownloadUrl(url)) throw new UpdateFailure(-1, "Untrusted release URL");
             HttpsURLConnection connection = (HttpsURLConnection) url.openConnection();
@@ -179,6 +184,8 @@ public final class Updater {
             connection.setRequestProperty("User-Agent", "Microgen-Android-Updater");
             if ("api.github.com".equals(url.getHost())) {
                 connection.setRequestProperty("X-GitHub-Api-Version", "2026-03-10");
+                if (bearerToken != null && !bearerToken.isEmpty())
+                    connection.setRequestProperty("Authorization", "Bearer " + bearerToken);
             }
             connection.setConnectTimeout(20000);
             connection.setReadTimeout(90000);

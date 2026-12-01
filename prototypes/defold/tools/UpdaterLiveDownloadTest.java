@@ -17,7 +17,7 @@ public final class UpdaterLiveDownloadTest {
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             Updater.fetch("https://api.github.com/repos/Magral/Microgen/releases/assets/" + ASSET_ID,
-                    file.toFile(), SIZE, digest);
+                    file.toFile(), SIZE, digest, System.getenv("GITHUB_TOKEN"));
             StringBuilder actual = new StringBuilder(64);
             for (byte value : digest.digest()) {
                 actual.append(Character.forDigit((value >>> 4) & 15, 16));

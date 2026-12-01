@@ -27,6 +27,14 @@ local function rgb(hex, alpha)
     )
 end
 
+local function world_label(scene,p,message,color,scale)
+    if scene.draw_world_label then
+        scene:draw_world_label(p,message,color,scale)
+    else
+        scene:draw_number(p,message,color,scale)
+    end
+end
+
 local function wave(scene, frame, p, radius, color, alpha, angle, squash, group)
     if alpha <= 0 or radius <= 0 then return end
     -- Atlas contours are inset to leave room for the soft outer stroke.
@@ -318,13 +326,15 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
         wave(scene, "ring", actor.pos, radius, "70ffbb", 0.85 + 0.15 * pulse, 0)
         wave(scene, "ring", actor.pos, radius + (5 + 7 * pulse) / scale, "70ffbb", 0.28 + 0.18 * (1 - pulse), 0)
         local label = point(actor.pos.x, actor.pos.y - radius - 14 / scale)
-        scene:draw_number(point(label.x + 1 / scale, label.y + 1 / scale), "ПОГЛОТИТЬ", rgb("102c26", 1), .74)
-        scene:draw_number(label, "ПОГЛОТИТЬ", rgb("a2ffcf", 1), .74)
+        world_label(scene,point(label.x + 1 / scale,label.y + 1 / scale),"ПОГЛОТИТЬ",rgb("102c26",1),.74)
+        world_label(scene,label,"ПОГЛОТИТЬ",rgb("a2ffcf",1),.74)
         return
     end
     if sim:is_chemoreceptor_marked(actor) then
         wave(scene,"ring",actor.pos,max(actor.r*1.2,25/scale),"c7acff",.88,0)
-        scene:draw_number(point(actor.pos.x,actor.pos.y-actor.r-18/scale),"ЦЕЛЬ",rgb("dbc9ff",1),.72)
+        local label=point(actor.pos.x,actor.pos.y-actor.r-18/scale)
+        world_label(scene,point(label.x+1/scale,label.y+1/scale),"ЦЕЛЬ",rgb("171222",1),.72)
+        world_label(scene,label,"ЦЕЛЬ",rgb("dbc9ff",1),.72)
     end
     -- Обычная метка охотника больше не использует абстрактный оранжевый значок.
     if kind == "hunter" and actor.r > sim:body_radius() * 1.08 then

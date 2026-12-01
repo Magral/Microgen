@@ -199,15 +199,25 @@ function Scene:terrain_frame(world,col,row)
     return entry
 end
 
--- Держим подписи ориентиров внутри кадра на широких и высоких экранах.
-function Scene:draw_landmark_label(p,message,color,scale,offset)
+-- Мировые подписи не должны попадать под HUD, мини-карту и кнопки.
+function Scene:draw_world_label(p,message,color,scale)
     local x,y=self:project(p)
     if not visibly_inside(x,y,50) then return end
-    local label={x=p.x,y=p.y+offset}
-    local _,screen_y=self:project(label)
-    screen_y=math.max(48,math.min(HEIGHT-48,screen_y))
-    label.y=self.y-(screen_y-CY)/self.scale
+    if x<720 and y>HEIGHT-390 then
+        -- Панель характеристик занимает верхний левый угол.
+        y=HEIGHT-430
+    elseif x>WIDTH-550 and y>HEIGHT-240 then
+        -- Мини-карта и две кнопки занимают верхний правый угол.
+        y=HEIGHT-280
+    else
+        y=math.max(48,math.min(HEIGHT-48,y))
+    end
+    local label={x=self.x+(x-CX)/self.scale,y=self.y-(y-CY)/self.scale}
     self:draw_number(label,message,color,scale)
+end
+
+function Scene:draw_landmark_label(p,message,color,scale,offset)
+    self:draw_world_label({x=p.x,y=p.y+offset},message,color,scale)
 end
 
 function Scene:render_ground(sim)
