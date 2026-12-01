@@ -383,7 +383,7 @@ function Effects.draw_boss(scene, sim, boss, time)
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)
             local tip = offset(boss.pos, angle, attack.speed * 2)
-            local travel = 0.20 + charge * 0.46
+            local travel = 0.16 + charge * 0.67
             local pulse_pos = mix(root,tip,travel)
             -- Тёмная окантовка отделяет опасную траекторию от фона, яркое ядро
             -- сохраняет цвет типа атаки. Сигнал движется наружу по лучу.
@@ -392,9 +392,9 @@ function Effects.draw_boss(scene, sim, boss, time)
             local pixel = 1 / max(.01,scene.scale or 1)
             filament(scene,"beam",root,tip,max(25+8*charge,8*pixel),"171522",0.66+charge*0.18)
             filament(scene,"beam",root,tip,max(9+4*charge,3*pixel),attack.color,0.95)
-            wave(scene,"ring",root,boss.r*.12,attack.color,.34+.26*charge,time*.18)
-            speck(scene,pulse_pos,max(boss.r*.075,4*pixel),attack.color,.72+.26*charge)
-            wave(scene,"ring",tip,boss.r*.105,attack.color,.28+.30*charge,-time*.22)
+            wave(scene,"ring",root,max(boss.r*.12,8*pixel),attack.color,.40+.35*charge,time*.18)
+            speck(scene,pulse_pos,max(boss.r*.075,6*pixel),"fff1d2",.80+.20*charge)
+            wave(scene,"ring",tip,max(boss.r*.105,7*pixel),attack.color,.36+.34*charge,-time*.22)
         end
         -- Отступы в логических пикселях не схлопываются при изменении zoom.
         local unit = 1 / max(.01, scene.scale or 1)

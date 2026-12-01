@@ -43,8 +43,14 @@ void main() {
     float radius = length(p);
     vec4 result = vec4(0.0);
     if (colony) {
-        // Тонкая граница территории, отдельно от объёмного центра колонии.
-        result = over(result,tint,band(radius,0.94,0.015,0.022)*0.32);
+        // Мягкая среда колонии: органическая переходная зона вместо
+        // идеально круглой линии, напоминающей интерфейсный маркер.
+        float outer_angle = atan(p.y,p.x+0.00001);
+        float outer = radius/(0.91+0.025*sin(outer_angle*5.0+phase)
+            +0.018*cos(outer_angle*3.0-phase));
+        float haze = smoothstep(0.63,0.87,outer)*(1.0-smoothstep(0.94,1.06,outer));
+        result = over(result,tint*0.54,haze*0.13);
+        result = over(result,tint,band(outer,0.98,0.009,0.022)*0.24);
         p /= 0.63;
     }
     float pulse = 1.0+0.025*sin(time*1.65+phase);
@@ -89,7 +95,7 @@ void main() {
         : kind < 1.5 ? vec2(0.17,0.15) : vec2(0.20,0.18);
     float vesicle = length((p-anchor)/capsule_size);
     float capsule = (1.0-smoothstep(0.76,1.05,vesicle))*body;
-    float capsuleLight = 1.0-smoothstep(0.02,0.79,length((p-anchor+vec2(0.035,-0.04))/0.17));
+    float capsuleLight = 1.0-smoothstep(0.02,0.79,length((p-anchor+vec2(0.035,-0.04))/capsule_size));
     result = over(result,tint*0.35,capsule*0.70*alive);
     result = over(result,mix(tint,core,0.26),capsuleLight*capsule*0.87*alive);
     result = over(result,core,band(vesicle,0.78,0.055,0.11)*body*0.43*alive);
