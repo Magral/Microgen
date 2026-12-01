@@ -253,7 +253,7 @@ jobs:
                 kill -0 "$pid"
                 if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
                 window_line=$(xwininfo -root -tree | grep "\"Microgen Defold\"" | head -n 1)
-                geometry=$(sed -nE "s/.* ([0-9]+)x([0-9]+)\\+(-?[0-9]+)\\+(-?[0-9]+).*/\\1 \\2 \\3 \\4/p" <<< "$window_line")
+                geometry=$(sed -nE "s/.* ([0-9]+)x([0-9]+)\+(-?[0-9]+)\+(-?[0-9]+).*/\1 \2 \3 \4/p" <<< "$window_line")
                 read -r game_width game_height offset_x offset_y <<< "$geometry"
                 test -n "$game_width" && test -n "$game_height"
                 test "$game_width" -eq "$expected_width" && test "$game_height" -eq "$expected_height"
@@ -263,15 +263,16 @@ jobs:
                 test "$dimensions" = "$expected_width"x"$expected_height"
                 deviation=$(identify -format "%[standard-deviation]" "$visual_image")
                 awk -v value="$deviation" "BEGIN { exit !(value > 0.01) }"
-                printf "MICROGEN VISUAL IMAGE READY scene=%s profile=%s logical=%sx%s pixels=%s sha=%s\\n" \
+                printf "MICROGEN VISUAL IMAGE READY scene=%s profile=%s logical=%sx%s pixels=%s sha=%s\n" \
                   "$scene" "$profile" "$width" "$height" "$dimensions" "$(sha256sum "$visual_image" | cut -d" " -f1)" >> "$visual_log"
                 rm -f "$visual_root"
                 kill "$pid" 2>/dev/null || true
                 wait "$pid" 2>/dev/null || true
                 trap - EXIT
-                printf "Captured %s/%s (%s)\\n" "$scene" "$profile" "$dimensions"
+                printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
               done
             done
+            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 20
             # Полный регрессионный smoke после получения игровых кадров.
             for profile in standard wide taller narrow; do
               case "$profile" in
