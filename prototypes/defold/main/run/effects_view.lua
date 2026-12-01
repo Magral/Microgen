@@ -379,9 +379,11 @@ function Effects.draw_boss(scene, sim, boss, time)
         end
         -- Отступы в логических пикселях не схлопываются при изменении zoom.
         local unit = 1 / max(.01, scene.scale or 1)
-        -- 52 логических пикселя между названием атаки и подсказкой уклонения.
-        local title=scene:place_world_label(point(boss.pos.x,boss.pos.y-boss.r-84*unit),attack.name,.83)
-        local hint=scene:place_world_label(point(boss.pos.x,boss.pos.y-boss.r-32*unit),attack.hint,.72)
+        -- Подписи начинаются за пределами полного силуэта босса, включая
+        -- шипы и ореол; между названием атаки и подсказкой остаётся 38 px.
+        local visual_extent=boss.r*2.15
+        local title=scene:place_world_label(point(boss.pos.x,boss.pos.y-visual_extent-24*unit),attack.name,.83)
+        local hint=scene:place_world_label(point(boss.pos.x,boss.pos.y-visual_extent-62*unit),attack.hint,.72)
         if title then
             scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
             scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
