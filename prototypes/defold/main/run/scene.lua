@@ -657,7 +657,11 @@ function Scene:render(sim, breakup_time, camera)
         self:reserve_world_label_obstacle(colony.pos,170,170)
     end
     for _,actor in ipairs(sim.enemies or {}) do
-        self:reserve_world_label_obstacle(actor.pos,math.max(24,actor.r or 24)*1.12)
+        -- Визуальный силуэт противника шире физического радиуса: учитываем
+        -- шипы, мембранный ореол и телеграфы, особенно у боссов.
+        local visual_extent=actor.kind=="boss" and 2.15
+            or actor.kind=="miniboss" and 1.72 or 1.42
+        self:reserve_world_label_obstacle(actor.pos,math.max(24,actor.r or 24)*visual_extent)
     end
     self:reserve_world_label_obstacle(sim.player,sim:body_radius()*1.08)
     self:render_ground(sim)
