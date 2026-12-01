@@ -387,10 +387,13 @@ function Effects.draw_boss(scene, sim, boss, time)
             local pulse_pos = mix(root,tip,travel)
             -- Тёмная окантовка отделяет опасную траекторию от фона, яркое ядро
             -- сохраняет цвет типа атаки. Сигнал движется наружу по лучу.
-            filament(scene,"beam",root,tip,25+8*charge,"171522",0.48+charge*0.18)
-            filament(scene,"beam",root,tip,9+4*charge,attack.color,0.88)
+            -- Сохраняем видимую толщину при отдалении камеры. Линия
+            -- остаётся предупреждением, а не непрозрачной стеной.
+            local pixel = 1 / max(.01,scene.scale or 1)
+            filament(scene,"beam",root,tip,max(25+8*charge,8*pixel),"171522",0.66+charge*0.18)
+            filament(scene,"beam",root,tip,max(9+4*charge,3*pixel),attack.color,0.95)
             wave(scene,"ring",root,boss.r*.12,attack.color,.34+.26*charge,time*.18)
-            speck(scene,pulse_pos,boss.r*.075,attack.color,.58+.34*charge)
+            speck(scene,pulse_pos,max(boss.r*.075,4*pixel),attack.color,.72+.26*charge)
             wave(scene,"ring",tip,boss.r*.105,attack.color,.28+.30*charge,-time*.22)
         end
         -- Отступы в логических пикселях не схлопываются при изменении zoom.

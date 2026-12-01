@@ -84,8 +84,15 @@ void main()
         // Directional volume on large bodies, preserving the original contour and alpha.
         mediump float dome = sqrt(max(0.0, 1.0 - min(1.0, radius2)));
         mediump float lit = clamp(0.58 + 0.40 * dome + dot(source, vec2(-0.15, 0.22)), 0.48, 1.18);
-        rgba.rgb = min(rgba.rgb * (0.77 + 0.40 * lit)
-            + rim_color * brightness * rim * rim_flow * 0.32, vec3(rgba.a));
+        // Локальное рассеянное освещение: широкое пятно и более глубокая
+        // противоположная сторона; без повторяющейся сетки и новых текстур.
+        mediump vec2 highlight_pos = vec2(-0.31,0.32)+tissue_flow.xy*0.35;
+        mediump float soft_light = 1.0-smoothstep(0.04,0.72,length(source-highlight_pos));
+        mediump float deep_side = smoothstep(0.0,0.85,dot(source,vec2(0.72,-0.69)));
+        mediump float inner_light = soft_light*(1.0-smoothstep(0.74,1.10,radius2));
+        rgba.rgb = min(rgba.rgb * (0.74 + 0.40 * lit - 0.12*deep_side)
+            + rim_color * brightness * rim * rim_flow * 0.32
+            + vec3(0.16,0.19,0.18)*brightness*inner_light*rgba.a, vec3(rgba.a));
     }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already
