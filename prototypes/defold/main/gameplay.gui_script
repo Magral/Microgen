@@ -1881,7 +1881,7 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     assert(scene_name=="run" or scene_name=="organism" or scene_name=="nests"
-        or scene_name=="colonies" or scene_name=="bosses","Неизвестная сцена визуального захвата")
+        or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations","Неизвестная сцена визуального захвата")
     local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
     sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
     local y=sim.world.start.y
@@ -1956,6 +1956,12 @@ local function prepare_visual_capture(app,scene_name)
         enemy("spitter",470,-170,48)
         sim.boss_spawned=true
         camera={x=center,y=y,scale=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom(),hud_visible=true}
+    elseif scene_name=="mutations" then
+        park_landmarks()
+        sim.pending_levels=1
+        sim.current_offers={"tentacle","electric","regen"}
+        sim.offer_quality={tentacle=1,electric=2,regen=0}
+        camera={x=center,y=y,scale=1.5}
     elseif scene_name=="organism" then
         park_landmarks()
         sim.build.organs.armor=6;sim.build.organs.spikes=5;sim.build.organs.devour=5
@@ -1992,11 +1998,13 @@ local function prepare_visual_capture(app,scene_name)
     app.audio_enabled=false
     app:show_run()
     app:draw_hud()
-    if scene_name~="run" then hide_visual_capture_hud(app) end
+    if scene_name=="mutations" then
+        app:level_up()
+    elseif scene_name~="run" then hide_visual_capture_hud(app) end
     app.focused=true
     app.toast_time=0
     gui.set_text(app.toast,"")
-    assert(app.screen=="run","Визуальная фикстура должна оставаться в игровом экране")
+    assert(app.screen==(scene_name=="mutations" and "level" or "run"),"Неверный экран визуальной фикстуры")
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
     assert(#sim.world.nests==4 and #sim.world.colonies==4,"Нужно четыре гнезда и четыре колонии")
     if scene_name=="run" then
@@ -2972,6 +2980,14 @@ function update(self,dt)
                 assert(counts.organisms==6 and counts.nests==4 and counts.colonies==4 and counts.landmark_nodes==8,
                     "Общая сцена должна отрисовать игрока, пять противников, четыре гнезда и четыре колонии")
                 print("MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4")
+            elseif app.capture_scene=="mutations" then
+                assert(app.screen=="level" and #app.sim:prepare_offers()==3,"Нужны три карточки мутаций")
+                local art=app.modal.organ_art or {}
+                local texture=require("visual_core.dynamic_texture")
+                for _,id in ipairs({"tentacle","electric","regen"}) do
+                    assert(art[id] and texture.is_ready(art[id]),"Нет объёмного изображения: "..id)
+                end
+                print("MICROGEN VISUAL CAPTURE READY scene=mutations seed=147 stage=4 level=41 cards=3 volume=3")
             elseif app.capture_scene=="organism" then
                 assert(counts.organisms==1 and counts.nests==0 and counts.colonies==0,
                     "Крупный план должен содержать только организм и его анатомию")
