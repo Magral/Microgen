@@ -227,13 +227,13 @@ function Interface:cards(items,row_y,callback,set_color,preview)
         if has_icon then
             local halo_size=item.recommended and 230 or 380
             local halo=self:image("cells","surge",x,art_y,halo_size,halo_size)
-            gui.set_color(halo,vmath.vector4(shade.x,shade.y,shade.z,.34))
+            gui.set_color(halo,vmath.vector4(shade.x,shade.y,shade.z,.20))
             local has_preview=item.icon and preview and preview(item,x,art_y,106)
             if not has_preview then
                 local atlas=item.image_atlas or "icons"
                 local frame=item.image_frame or ("icon_"..item.icon)
-                local emblem_size=item.recommended and 144 or 176
-                local texture=atlas=="icons" and OrganArt.texture(self,item.id) or nil
+                local emblem_size=math.min(width-96,item.recommended and 164 or 208)
+                local texture=atlas=="icons" and OrganArt.texture(self,item.art_id or item.id) or nil
                 local emblem
                 if texture then
                     local horizontal,vertical=self.horizontal_scale or 1,self.vertical_scale or 1

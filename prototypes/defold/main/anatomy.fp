@@ -15,6 +15,7 @@ uniform fs_uniforms
     mediump vec4 anatomy_edge;
     mediump vec4 anatomy_lip;
     mediump vec4 anatomy_growth;
+    mediump vec4 anatomy_process;
     mediump vec4 anatomy_appendages;
     mediump vec4 tissue_strain;
     mediump vec4 tissue_waves;
@@ -230,10 +231,28 @@ void main()
         float d=length(q);
         float fill=(1.0-smoothstep(0.70,1.0,d))*interior;
         float edge=line_mask(d-0.82,0.06,0.12)*interior;
-        float highlight=(1.0-smoothstep(0.06,0.38,length(q+vec2(0.28,-0.26))))*fill;
+        float highlight=(1.0-smoothstep(0.06,0.38,length(q-tissue_light.xy*.36)))*fill;
         result=layer(result,anatomy_body.rgb*0.31,fill*0.22);
         result=layer(result,anatomy_edge.rgb,edge*0.23);
         result=layer(result,mix(anatomy_edge.rgb,vec3(0.92,1.0,0.95),0.45),highlight*0.28);
+    }
+
+    // Пищеварительные гранулы движутся от пасти к центральной ткани.
+    // Два мягких сигнала, без внешнего эффекта и новых GUI-узлов.
+    if (anatomy_process.x > 0.015 && interior > 0.0) {
+        for (int j=0;j<2;++j) {
+            float u=fract(time*.9+float(j)*.5);
+            vec2 center=vec2(mix(.58,-.12,u),.12*sin(u*3.14159+float(j)*3.14));
+            vec2 q=(p-center)/vec2(.12,.085);
+            float mask=(1.0-smoothstep(.15,1.0,length(q)))*interior;
+            result=layer(result,mix(anatomy_edge.rgb,vec3(.98,.77,.39),.45),mask*anatomy_process.x*.44*sin(u*3.14159));
+        }
+    }
+    // Фактическое восстановление HP запускает мягкое заживление мембраны.
+    if (anatomy_process.y > .002) {
+        float heal_band=line_mask(membrane+.07,.033,.055);
+        float heal_wave=.45+.55*pow(max(0.0,cos(angle*3.0-time*5.0)),3.0);
+        result=layer(result,vec3(.48,.94,.71),heal_band*heal_wave*min(1.0,anatomy_process.y*4.0));
     }
 
     if (anatomy_appendages.x > 0.0 && membrane > -0.17) {

@@ -7,7 +7,7 @@ local Anatomy = {}
 local TAU = 2 * math.pi
 local OVERLAY_DIAMETER = 4.2
 local properties = {}
-for _, name in ipairs({"ranks", "glands", "action", "barrier", "mouth", "body", "edge", "lip", "growth", "appendages",
+for _, name in ipairs({"ranks", "glands", "action", "barrier", "mouth", "body", "edge", "lip", "growth", "appendages", "process",
     "shape_12", "shape_34", "shape_56", "shape_78", "shape_rest"}) do
     properties[name] = hash("anatomy_" .. name)
 end
@@ -227,6 +227,7 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     local time = visual_time or sim.elapsed
     if state.sim~=sim then
         state.sim,state.growth,state.time=sim,{},time
+        state.last_hp,state.recovery,state.digestion=sim.hp,0,0
         for _,kind in ipairs({"tentacle","acid","infection"}) do
             state.growth[kind]=sim.build:evolved(kind) and 1 or 0
         end
@@ -315,6 +316,13 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     local lip = organ_color(build, "devour", edge)
     local wound_seed = ((genome.seed * 73 + genome.identity * 151) % 997) / 997 * TAU
     local distress = smoothstep(0.04, 1, 1 - unit(sim.hp / math.max(1, sim.max_hp)))
+    -- Визуальный отклик только на фактическое изменение HP и захват ткани.
+    local gain=math.max(0,sim.hp-(state.last_hp or sim.hp))
+    state.last_hp=sim.hp
+    state.recovery=math.min(1,(state.recovery or 0)*math.exp(-step*3.1)+gain*3/math.max(1,sim.max_hp))
+    local digest=sim.digesting_id and sim.digesting_id~=-1 and 1 or bite
+    state.digestion=(state.digestion or 0)+(digest-(state.digestion or 0))*(1-math.exp(-step*6))
+    set(node,"process",state.digestion,state.recovery,build:rank("regen"),0)
     set(node, "ranks", build:rank("armor"), spikes, devour, build:rank("pulse"))
     set(node, "glands", acid, enzymes, infection, barrier)
     set(node, "action", time, bite, -phase, mantle)

@@ -122,14 +122,27 @@ jobs:
         env:
           STABLE_UPDATE_VERSION: '1.5.15'
           STABLE_UPDATE_CODE: '165'
+          STABLE_UPDATE_ASSET: '802732053'
+          GH_TOKEN: ${{ github.token }}
           STABLE_UPDATE_SHA256: 0d950960aabf7a9094949190f9f51fbbbf2a8f99e40346d52dbe6e7e158673ab
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
           stable="$RUNNER_TEMP/$stable_name"
-          curl --fail --silent --show-error --location --retry 3 \
-            "https://github.com/Magral/Microgen/releases/download/defold-${STABLE_UPDATE_VERSION}/$stable_name" \
-            --output "$stable"
+          # Один и тот же опубликованный APK, с неизменной контрольной суммой.
+          # Временный сбой CDN (в том числе HTTP 618) не должен мешать тестам.
+          if ! curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+              "https://github.com/Magral/Microgen/releases/download/defold-${STABLE_UPDATE_VERSION}/$stable_name" \
+              --output "$stable"; then
+            rm -f "$stable"
+            echo "CDN unavailable; downloading pinned release asset through GitHub API"
+            curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/octet-stream' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              "https://api.github.com/repos/Magral/Microgen/releases/assets/$STABLE_UPDATE_ASSET" \
+              --output "$stable"
+          fi
           printf '%s  %s\n' "$STABLE_UPDATE_SHA256" "$stable" | sha256sum --check
           "$sdk_tools/apksigner" verify --verbose --print-certs "$stable" > "$RUNNER_TEMP/stable-signature.txt"
           for signature in "$RUNNER_TEMP/stable-signature.txt" APK_SIGNATURE.txt; do

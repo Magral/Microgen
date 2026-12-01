@@ -2174,8 +2174,9 @@ function init(self)
         require("main.run.balance_smoke").run()
     end
     if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
-        require("main.run.organ_art").test(app.modal)
-        print("MICROGEN VOLUME ORGAN ART READY textures=3 deterministic=1")
+        local organ_art=require("main.run.organ_art")
+        organ_art.test(app.modal)
+        print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.count.." deterministic=1")
         require("main.run.world_smoke").run()
         local test_build=Build.new()
         test_build.organs={devour=1}
