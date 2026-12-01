@@ -1117,11 +1117,18 @@ function Simulation:prepare_reward()
             -- Редкая награда позволяет выбрать другой готовый рецепт, а не
             -- навязывает первый в каталоге. Условия и стоимость эволюций прежние.
             if tier == 3 then
-                for _, other in ipairs(candidates) do
-                    if other ~= id then
-                        options[#options + 1] = { kind = "evolution", id = other, quality = build:quality(other) }
-                        break
-                    end
+                local alternatives={}
+                for _,other in ipairs(candidates) do
+                    if other~=id then alternatives[#alternatives+1]=other end
+                end
+                if #alternatives>0 then
+                    -- Стабильный выбор по идентификатору награды, без расхода RNG
+                    -- мира и без повторного броска при открытии сохранения.
+                    local token=tostring(self.reward_queue[1].token or "")
+                    local hash=0
+                    for j=1,#token do hash=(hash*131+token:byte(j))%2147483647 end
+                    local other=alternatives[1+hash%#alternatives]
+                    options[#options+1]={kind="evolution",id=other,quality=build:quality(other)}
                 end
             end
         end

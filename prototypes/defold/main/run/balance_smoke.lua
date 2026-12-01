@@ -2301,16 +2301,26 @@ local function validate_form_evolutions_and_synergies()
     choice.reward_options={}
     local options=choice:prepare_reward()
     assert(#options==3 and options[1].kind=="evolution" and options[1].id=="chemoreceptor_ridge"
-        and options[2].kind=="evolution" and options[2].id=="tentacle" and options[3].kind=="temporary",
+        and options[2].kind=="evolution" and (options[2].id=="tentacle" or options[2].id=="acid") and options[3].kind=="temporary",
         "Rare reward must offer a second eligible evolution and preserve temporary mutation")
     local restored=assert(Simulation.restore(choice:snapshot()))
     local restored_options=restored:prepare_reward()
     assert(#restored_options==3 and restored_options[1].id==options[1].id
         and restored_options[2].id==options[2].id and restored_options[3].id==options[3].id,
         "Evolution choices must survive checkpoint restore")
-    assert(restored:claim_reward(2) and restored.build:evolved("tentacle")
+    local alternative=options[2].id
+    assert(restored:claim_reward(2) and restored.build:evolved(alternative)
         and not restored.build:evolved("chemoreceptor_ridge") and not restored:claim_reward(1),
         "Alternative evolution consumes exactly one reward")
+    local seen={}
+    for n=1,16 do
+        choice.reward_queue={{tier=3,token="mg12-diversity-"..n}}
+        choice.reward_options={}
+        local rolled=choice:prepare_reward()
+        seen[rolled[2].id]=true
+        assert(rolled[1].id=="chemoreceptor_ridge" and rolled[2].id~=rolled[1].id)
+    end
+    assert(seen.tentacle and seen.acid,"Both eligible alternatives must be accessible")
     choice.reward_queue={{tier=2,token="mg12-normal-choice"}}
     choice.reward_options={}
     options=choice:prepare_reward()

@@ -1538,7 +1538,7 @@ local function mutation_card(sim, item, ui)
         local partner=id==first and second or id==second and first or nil
         if partner then
             local missing=build:stored_rank(partner)==0 and ("нужен "..Catalog.item(partner).name)
-                or Recommendations.missing_support(build,sid)
+                or Recommendations.missing_support(build,sid,id)
             local prefix=missing and "НЕ АКТИВНА" or current>0 and "УЖЕ АКТИВНА" or "ВКЛЮЧИТСЯ"
             if not hint or not missing and not available then
                 hint=prefix.." · "..synergy.name..(missing and (" · "..missing) or "")
@@ -2307,6 +2307,21 @@ function init(self)
         hybrid.temporary_mutations={{id="acid_vesicles",rank=3,quality=3}}
         assert(not Recommendations.mark(hybrid,"predator",{{id="acid_vesicles",kind="temporary",quality=3}}),
             "A temporary mutation already at maximum must not be recommended")
+        local support_probe=Build.new()
+        support_probe.organs={synaptic_node=1,barrier=1}
+        local rows=Inspector.synergy_rows(support_probe)
+        for _,row in ipairs(rows) do
+            if row.id=="shared_shell" then
+                assert(not row.active and row.status:find("нужно деление",1,true),"Missing support must be visible")
+            end
+        end
+        local score,reason=Recommendations.score(support_probe,"predator",{id="division"})
+        assert(score>=86 and reason:find("Общий панцирь",1,true),"Recommend the missing support organ")
+        support_probe.organs.division=1
+        for _,row in ipairs(Inspector.synergy_rows(support_probe)) do
+            if row.id=="shared_shell" then assert(row.active,"Support activates the effect") end
+        end
+        print("MICROGEN MG12 SUPPORT HINT READY")
         print("MICROGEN RECOMMENDATIONS READY")
         local sim=app.sim
         CombatMath.test_pigment_cache()

@@ -1,15 +1,16 @@
 local Catalog = require "main.run.catalog"
 local M = {}
 
-function M.missing_support(build, synergy_id)
-    if synergy_id == "shared_shell" and build:stored_rank("division")==0 then
+function M.missing_support(build, synergy_id, proposed)
+    local function present(id) return id==proposed or build:stored_rank(id)>0 end
+    if synergy_id == "shared_shell" and not present("division") then
         return "нужно деление"
     end
-    if synergy_id == "enzyme_target" and build:stored_rank("devour")==0 then
+    if synergy_id == "enzyme_target" and not present("devour") then
         return "нужна пасть"
     end
-    if synergy_id == "acid_bite" and build:stored_rank("acid")==0
-        and build:stored_rank("infection")==0 and build:stored_rank("trail")==0 then
+    if synergy_id == "acid_bite" and not present("acid")
+        and not present("infection") and not present("trail") then
         return "нужен источник яда"
     end
 end
@@ -67,9 +68,12 @@ function M.score(build, form, item)
         local synergy=Catalog.SYNERGIES[sid]
         local a,b=synergy.needs[1],synergy.needs[2]
         local partner=id==a and b or id==b and a or nil
-        if partner and build:stored_rank(partner)>0 and not M.missing_support(build,sid) then
+        if partner and build:stored_rank(partner)>0 and not M.missing_support(build,sid,id) then
             if rank==0 then score=math.max(score,64)+22;reason="Откроет синергию: "..synergy.name
             else score=score+6 end
+        elseif rank==0 and build:stored_rank(a)>0 and build:stored_rank(b)>0
+            and M.missing_support(build,sid) and not M.missing_support(build,sid,id) then
+            score=math.max(score,86);reason="Запустит эффект: "..synergy.name
         end
     end
     if score>0 then score=score+math.min(3,grade) end

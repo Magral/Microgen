@@ -1,5 +1,6 @@
 local Catalog = require("main.run.catalog")
 local Build = require("main.run.build_model")
+local Recommendations = require("main.run.recommendations")
 
 local M = {}
 local format = string.format
@@ -255,7 +256,9 @@ function M.synergy_summary(build, id)
                 (Catalog.item(first).name .. " + " .. Catalog.item(second).name) or
                 rank_a == 0 and Catalog.item(first).name or
                 rank_b == 0 and Catalog.item(second).name or ""
-            local status = active and "✓ Активна" or ("◇ Нужно: ранг 1 · " .. missing)
+            local support=active and Recommendations.missing_support(build,synergy_id)
+            local status = support and ("◇ Пара собрана · "..support)
+                or active and "✓ Активна" or ("◇ Нужно: ранг 1 · " .. missing)
             lines[#lines + 1] = status .. " · " .. synergy.name .. " · " ..
                 Catalog.item(first).name .. " + " .. Catalog.item(second).name .. "\n" .. synergy.desc
         end
@@ -269,7 +272,9 @@ function M.synergy_rows(build, selected)
         local synergy = Catalog.SYNERGIES[id]
         local first, second = synergy.needs[1], synergy.needs[2]
         local has_first, has_second = build:rank(first) > 0, build:rank(second) > 0
-        local active = has_first and has_second
+        local paired = has_first and has_second
+        local support=paired and Recommendations.missing_support(build,id)
+        local active = paired and not support
         local matches = selected == first or selected == second
         local group = matches and related or (active and rows or inactive)
         local first_name,second_name=Catalog.item(first).name,Catalog.item(second).name
@@ -282,7 +287,8 @@ function M.synergy_rows(build, selected)
             requirements = (has_first and "✓ " or "+ ") .. first_name ..
                 " + " .. (has_second and "✓ " or "+ ") .. second_name,
             description = synergy.desc,
-            status = active and "✓ Активна" or ("◇ Неактивна · нужно: "..missing),
+            status = support and ("◇ Пара собрана · "..support)
+                or active and "✓ Активна" or ("◇ Неактивна · нужно: "..missing),
             related = matches,
             active = active,
         }
