@@ -256,8 +256,10 @@ function Scene:render_ground(sim)
             self:draw_landmark_label(nest.pos,NEST_LABELS[kind+1],NEST_LABEL_COLORS[kind+1],.72,-102)
         end
     end
-    for _,colony in ipairs(world.colonies) do
-        self:draw_landmark(colony.pos,339,3,false)
+    for index,colony in ipairs(world.colonies) do
+        -- Три устойчивые палитры делают соседние колонии различимыми даже
+        -- без подписи; индекс фиксирован процедурным порядком мира.
+        self:draw_landmark(colony.pos,339,3+(index-1)%3,false)
         self:draw_landmark_label(colony.pos,"КОЛОНИЯ",vmath.vector4(.65,.94,.85,.96),.67,89)
     end
 end
@@ -507,9 +509,9 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
     gui.set_color(slot.node,color_at(opacity*look.tint.w,look.tint))
 end
 
-function Scene:render(sim, breakup_time)
-    self.x,self.y=sim.player.x,sim.player.y
-    local target=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
+function Scene:render(sim, breakup_time, camera)
+    self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
+    local target=camera and camera.scale or math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
     if self.sim~=sim or self.world~=sim.world then
         self.sim,self.world=sim,sim.world
         self.scale,self.visual_time,self.elapsed,self.reaction=target,0,sim.elapsed,0
@@ -524,7 +526,9 @@ function Scene:render(sim, breakup_time)
     local dt=math.min(.1,math.max(0,sim.elapsed-self.elapsed))
     self.elapsed,self.dt=sim.elapsed,dt
     self.visual_time=self.visual_time+dt
-    if math.abs(target-self.scale)>0.0001 then
+    if camera then
+        self.scale=target
+    elseif math.abs(target-self.scale)>0.0001 then
         self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
     end
     self.ocean:begin(sim,self.x,self.y,self.scale)
@@ -606,7 +610,11 @@ function Scene:render(sim, breakup_time)
         if fx.type=="mutation" and fx.life>fx.max-.12 then self.reaction=1 end
     end
     local pose=self:draw_body(sim,player,true)
-    Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
+    if camera and camera.hide_player_anatomy then
+        Anatomy.hide(self.anatomy)
+    else
+        Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
+    end
     for _,shot in ipairs(sim.shots) do Effects.draw_shot(self,shot) end
     for _,fx in ipairs(sim.effects) do Effects.draw(self,sim,fx) end
     Effects.draw_player(self,sim,sim.elapsed)

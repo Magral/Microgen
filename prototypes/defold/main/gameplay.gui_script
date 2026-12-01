@@ -1871,17 +1871,55 @@ function App:drive()
 end
 
 
--- Создаёт детерминированную игровую сцену для парных визуальных кадров до/после.
--- Фикстура существует только за флагом microgen.visual_capture и не меняет обычный забег.
-local function prepare_visual_capture(app)
+-- Детерминированные художественные сцены. Они запускаются только из CI-флага
+-- microgen.visual_capture=1 и не затрагивают обычный забег, баланс или сохранения.
+local function hide_visual_capture_hud(app)
+    app.hud:visible(false)
+    app.fixed:visible(false)
+    app.modal:visible(false)
+end
+
+local function prepare_visual_capture(app,scene_name)
+    scene_name=scene_name or "run"
+    assert(scene_name=="run" or scene_name=="organism" or scene_name=="nests"
+        or scene_name=="colonies" or scene_name=="bosses","Неизвестная сцена визуального захвата")
     local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
     sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
     local y=sim.world.start.y
     local boundary=sim.world.w*sim.world.tile_size*.5
         +math.sin(y/650+sim.world.boundary_phase)*350+math.sin(y/210)*100
-    sim.player={x=boundary,y=y}
-    sim.previous_player=sim.player
-    sim.world.start=sim.player
+    local function move_player(x,py)
+        sim.player={x=x,y=py}
+        sim.previous_player=sim.player
+        sim.world.start=sim.player
+    end
+    local function park_landmarks()
+        for index,nest in ipairs(sim.world.nests) do
+            nest.pos={x=boundary+9000+index*300,y=y+9000}
+        end
+        for index,colony in ipairs(sim.world.colonies) do
+            colony.pos={x=boundary+9000+index*300,y=y+11000}
+        end
+    end
+    local function clear_details()
+        sim.pickups,sim.cysts,sim.remains,sim.fields,sim.residents,sim.shots,sim.effects={},{},{},{},{},{},{}
+    end
+    local function enemy(kind,dx,dy,radius)
+        local actor=assert(sim:spawn_enemy({x=boundary+dx,y=y+dy},kind))
+        actor.r=radius
+        actor.hp=actor.max_hp*.72
+        if kind=="boss" then
+            actor.boss_windup=.92
+            actor.boss_angle=-.24
+            actor.boss_exposed=0
+        elseif kind=="spitter" then
+            actor.spit_windup=.48
+            actor.spit_angle=.32
+        end
+        return actor
+    end
+
+    move_player(boundary,y)
     sim.world.boss_pos={x=boundary-690,y=y+170}
     local nest_offsets={{-560,-300},{560,-300},{-540,300},{540,300}}
     for index,nest in ipairs(sim.world.nests) do
@@ -1906,51 +1944,106 @@ local function prepare_visual_capture(app)
     sim.build.organs.barrier=3
     sim.build.adaptations.magnet=2
     sim.hp,sim.max_hp,sim.facing=74,100,.18
-    sim.pickups={}
-    sim:_drop({x=boundary-180,y=y+270},"dna",5)
-    sim:_drop({x=boundary+170,y=y-300},"heal",10)
-    sim:_drop({x=boundary+40,y=y+420},"core",1)
-    sim.cysts={}
-    sim:_spawn_cyst({x=boundary-250,y=y-360},1,"visual-low")
-    sim:_spawn_cyst({x=boundary+260,y=y+350},3,"visual-high")
-    sim.remains,sim.fields,sim.residents,sim.shots,sim.effects={}, {}, {}, {}, {}
-    sim.enemies={}
-    local function enemy(kind,dx,dy,radius)
-        local actor=assert(sim:spawn_enemy({x=boundary+dx,y=y+dy},kind))
-        actor.r=radius
-        actor.hp=actor.max_hp*.72
-        if kind=="boss" then
-            actor.boss_windup=.92
-            actor.boss_angle=-.24
-            actor.boss_exposed=0
-        elseif kind=="spitter" then
-            actor.spit_windup=.48
-            actor.spit_angle=.32
+    clear_details()
+    local camera=nil
+
+    if scene_name=="run" then
+        sim:_drop({x=boundary-180,y=y+270},"dna",5)
+        sim:_drop({x=boundary+170,y=y-300},"heal",10)
+        sim:_drop({x=boundary+40,y=y+420},"core",1)
+        sim:_spawn_cyst({x=boundary-250,y=y-360},1,"visual-low")
+        sim:_spawn_cyst({x=boundary+260,y=y+350},3,"visual-high")
+        sim.enemies={
+            enemy("boss",-690,170,145),
+            enemy("miniboss",120,-420,108),
+            enemy("hunter",420,160,86),
+            enemy("hunter",-350,-180,28),
+            enemy("spitter",700,-210,48),
+        }
+        sim.boss_spawned=true
+    elseif scene_name=="organism" then
+        park_landmarks()
+        sim.enemies={}
+        sim.build.organs.armor=6
+        sim.build.organs.spikes=5
+        sim.build.organs.devour=5
+        sim.build.organs.pulse=5
+        sim.build.organs.tentacle=5
+        sim.build.organs.acid=6
+        sim.build.organs.enzymes=6
+        sim.build.organs.infection=6
+        sim.build.organs.barrier=5
+        sim.build.organs.cilia=4
+        sim.build.organs.division=0
+        sim.hp=sim.max_hp
+        camera={x=boundary,y=y,scale=1.62}
+    elseif scene_name=="nests" then
+        park_landmarks()
+        local offsets={-420,-140,140,420}
+        for index,nest in ipairs(sim.world.nests) do
+            nest.pos={x=boundary+offsets[index],y=y}
+            nest.kind=(index-1)%3
+            nest.used=index==4
         end
-        return actor
+        move_player(boundary+12000,y+12000)
+        camera={x=boundary,y=y,scale=1.05,hide_player_anatomy=true}
+    elseif scene_name=="colonies" then
+        park_landmarks()
+        for index,colony in ipairs(sim.world.colonies) do
+            if index==1 then colony.pos={x=boundary-200,y=y-10}
+            elseif index==2 then colony.pos={x=boundary+200,y=y+10}
+            else colony.pos={x=boundary+9000+index*300,y=y+11000} end
+        end
+        move_player(boundary+12000,y+12000)
+        camera={x=boundary,y=y,scale=1.42,hide_player_anatomy=true}
+    elseif scene_name=="bosses" then
+        park_landmarks()
+        local player_x=boundary+40
+        move_player(player_x,y)
+        local boss=enemy("boss",-260,0,145)
+        local miniboss=enemy("miniboss",260,-145,108)
+        local spitter=enemy("spitter",260,145,48)
+        boss.boss_angle=0
+        spitter.spit_angle=math.atan2(sim.player.y-spitter.pos.y,sim.player.x-spitter.pos.x)
+        sim.enemies={boss,miniboss,spitter}
+        sim.world.boss_pos=boss.pos
+        sim.boss_spawned=true
+        camera={x=player_x,y=y,scale=1.0}
     end
-    local boss=enemy("boss",-690,170,145)
-    enemy("miniboss",120,-420,108)
-    enemy("hunter",420,160,86)
-    enemy("hunter",-350,-180,28)
-    enemy("spitter",700,-210,48)
-    sim.boss_spawned=true
+
     sim.spawn_timer=5
     app.sim=sim
     app.visual_capture=true
+    app.capture_scene=scene_name
+    app.capture_camera=camera
+    app.capture_ready=false
     app.show_metrics=false
     app.audio_enabled=false
     app:show_run()
+    if scene_name~="run" then hide_visual_capture_hud(app) end
     app.focused=true
     app.toast_time=0
     gui.set_text(app.toast,"")
     assert(app.screen=="run","Визуальная фикстура должна оставаться в игровом экране")
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
-    assert(#sim.enemies==5 and boss.kind=="boss","Визуальная фикстура должна содержать крупного врага, мини-босса и босса")
-    assert(#sim.world.nests==4 and #sim.world.colonies==4,"Визуальная фикстура должна показывать гнёзда и колонии")
-    assert(#sim.cysts==2 and sim.cysts[1].r>0 and sim.cysts[2].r>0,
-        "Визуальная сцена должна содержать корректные цисты")
-    -- Маркер готовности выдаётся только после успешной отрисовки в update.
+    assert(#sim.world.nests==4 and #sim.world.colonies==4,"Визуальная сцена должна содержать четыре гнезда и четыре колонии")
+    if scene_name=="run" then
+        assert(#sim.enemies==5 and sim.boss_spawned,"Общая сцена должна содержать пять противников и босса")
+        assert(#sim.cysts==2 and sim.cysts[1].r>0 and sim.cysts[2].r>0,
+            "Общая сцена должна содержать штатно созданные цисты")
+    elseif scene_name=="organism" then
+        assert(#sim.enemies==0 and sim.build:rank("acid")==6 and sim.build:rank("enzymes")==6
+            and sim.build:rank("infection")==6,"Крупный план должен показывать три семейства развитых органов")
+    elseif scene_name=="nests" then
+        assert(#sim.enemies==0 and #sim.world.nests==4,"Сцена гнёзд должна показывать четыре типа/состояния")
+    elseif scene_name=="colonies" then
+        assert(#sim.enemies==0 and sim.world.colonies[1].pos.x~=sim.world.colonies[2].pos.x,
+            "Сцена колоний должна показывать две раздельные колонии")
+    elseif scene_name=="bosses" then
+        assert(#sim.enemies==3 and sim.enemies[1].kind=="boss"
+            and sim.enemies[2].kind=="miniboss" and sim.enemies[3].kind=="spitter",
+            "Сцена боссов должна показывать босса, мини-босса и телеграфию Плюющей амёбы")
+    end
 end
 
 function init(self)
@@ -1959,6 +2052,7 @@ function init(self)
     self.app=app
     local smoke=sys.get_config_string("microgen.smoke_run","0")=="1"
     local visual_capture=sys.get_config_string("microgen.visual_capture","0")=="1"
+    local visual_capture_scene=sys.get_config_string("microgen.visual_capture_scene","run")
     if smoke or visual_capture then assert(ScreenLayout.test()) end
     local save_namespace=smoke and "native_smoke" or visual_capture and "native_visual" or nil
     app.store=Save.new(save_namespace)
@@ -2009,7 +2103,7 @@ function init(self)
             end
         end
     end)
-    if visual_capture then prepare_visual_capture(app) end
+    if visual_capture then prepare_visual_capture(app,visual_capture_scene) end
     if smoke then
         local window_width,window_height=window.get_size()
         local scene_width,scene_height=gui.get_width(),gui.get_height()
@@ -2867,13 +2961,33 @@ function update(self,dt)
         if app.capture_width~=width or app.capture_height~=height then
             app.capture_width,app.capture_height=width,height
             app:show_run()
+            if app.capture_scene~="run" then hide_visual_capture_hud(app) end
         end
-        app.scene:render(app.sim)
+        app.scene:render(app.sim,nil,app.capture_camera)
         if not app.capture_ready then
-            assert(#app.scene.landmarks.slots>0 and #app.scene.landmarks.slots<=8,
-                "Visual fixture must use at most one landmark node per nest/colony")
+            if app.capture_scene=="run" then
+                assert(#app.scene.landmarks.slots>0 and #app.scene.landmarks.slots<=8,
+                    "Visual fixture must use at most one landmark node per nest/colony")
+                assert(#app.scene.organisms.slots>=6,"Общая сцена должна отрисовать организм и пять врагов")
+                print("MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4")
+            elseif app.capture_scene=="organism" then
+                assert(#app.scene.organisms.slots>=1,"Крупный план организма должен содержать главный организм")
+                assert(#app.scene.landmarks.slots==0,"Крупный план организма не должен показывать дальние гнёзда")
+                print("MICROGEN VISUAL CAPTURE READY scene=organism seed=147 stage=4 level=41 organs=acid,enzymes,infection")
+            elseif app.capture_scene=="nests" then
+                assert(#app.scene.landmarks.slots==4,"Крупный план должен отрисовать все четыре гнезда")
+                assert(#app.scene.organisms.slots==0,"Сцена гнёзд не должна содержать игрока")
+                print("MICROGEN VISUAL CAPTURE READY scene=nests seed=147 stage=4 level=41 nests=4")
+            elseif app.capture_scene=="colonies" then
+                assert(#app.scene.landmarks.slots==2,"Крупный план должен отрисовать две колонии")
+                assert(#app.scene.organisms.slots==0,"Сцена колоний не должна содержать игрока")
+                print("MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=2")
+            elseif app.capture_scene=="bosses" then
+                assert(#app.scene.organisms.slots==4,"Сцена боссов должна отрисовать игрока, босса, мини-босса и Плюющую амёбу")
+                assert(#app.scene.effects.slots>=8,"Сцена боссов должна показать телеграфию атак")
+                print("MICROGEN VISUAL CAPTURE READY scene=bosses seed=147 stage=4 level=41 boss=miniboss=spitter=1")
+            end
             app.capture_ready=true
-            print("MICROGEN VISUAL CAPTURE READY screen=run seed=147 stage=4 level=41 enemies=5 nests=4")
         end
         return
     end

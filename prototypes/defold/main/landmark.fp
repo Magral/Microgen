@@ -31,10 +31,16 @@ void main() {
     float time = landmark_style.z;
     bool colony = kind > 2.5;
     bool parasite = kind > 1.5 && !colony;
-    vec3 tint = kind < 0.5 ? vec3(0.54,0.30,0.86)
+    vec3 tint = colony
+        ? (kind < 3.5 ? vec3(0.21,0.64,0.58)
+            : kind < 4.5 ? vec3(0.43,0.62,0.25) : vec3(0.66,0.34,0.58))
+        : kind < 0.5 ? vec3(0.54,0.30,0.86)
         : kind < 1.5 ? vec3(0.28,0.72,0.36)
         : parasite ? vec3(0.81,0.26,0.37) : vec3(0.21,0.64,0.58);
-    vec3 core = kind < 0.5 ? vec3(0.88,0.70,1.0)
+    vec3 core = colony
+        ? (kind < 3.5 ? vec3(0.66,1.0,0.88)
+            : kind < 4.5 ? vec3(0.91,0.98,0.52) : vec3(1.0,0.73,0.88))
+        : kind < 0.5 ? vec3(0.88,0.70,1.0)
         : kind < 1.5 ? vec3(0.95,0.95,0.45)
         : parasite ? vec3(1.0,0.59,0.24) : vec3(0.66,1.0,0.88);
     // Отработанное гнездо остаётся узнаваемым, но теряет живое свечение.
@@ -64,11 +70,16 @@ void main() {
     float theta = atan(p.y,p.x+0.00001);
     // У каждого типа своя анатомия: ДНК-узел, питательные камеры,
     // паразитический венец или многоклеточная колония.
-    float lobes = colony ? 9.0 : parasite ? 5.0 : 6.0;
+    float lobes = colony ? (kind < 3.5 ? 9.0 : kind < 4.5 ? 7.0 : 11.0)
+        : parasite ? 5.0 : 6.0;
     float thorn = parasite ? pow(max(0.0,cos(theta*5.0+phase)),12.0) : 0.0;
     float shape = 0.72 + (parasite ? 0.12 : 0.07)*cos(theta*lobes+phase)
         + 0.045*sin(theta*3.0-phase) + 0.025*sin(theta*7.0+phase*1.7);
-    if (colony) shape += 0.08*cos(theta*2.0-phase)+0.05*sin(theta*4.0+phase);
+    if (colony) {
+        float variant=clamp(kind-3.0,0.0,2.0);
+        shape += (0.08+0.018*variant)*cos(theta*(2.0+variant)-phase)
+            +(0.05+0.012*variant)*sin(theta*(4.0-variant)+phase);
+    }
     if (kind < 0.5) shape += 0.085*cos(theta*2.0+phase);
     if (parasite) shape += 0.23*thorn;
     if (used > 0.5) shape *= 0.72;
@@ -91,7 +102,9 @@ void main() {
     float sector = floor(cellAngle*lobes/TAU+0.5)*TAU/lobes-phase/lobes;
     float cell_variation = colony ? 0.085*cos(sector*3.0+phase) : 0.0;
     vec2 anchor = vec2(cos(sector),sin(sector))*((colony?0.50:0.43)+cell_variation);
-    vec2 capsule_size = colony ? vec2(0.20,0.18)*(1.0+0.18*sin(sector*2.0-phase))
+    vec2 colony_shape = kind < 3.5 ? vec2(1.0,1.0)
+        : kind < 4.5 ? vec2(1.18,0.88) : vec2(0.90,1.15);
+    vec2 capsule_size = colony ? vec2(0.20,0.18)*colony_shape*(1.0+0.18*sin(sector*2.0-phase))
         : kind < 1.5 ? vec2(0.17,0.15) : vec2(0.20,0.18);
     float vesicle = length((p-anchor)/capsule_size);
     float capsule = (1.0-smoothstep(0.76,1.05,vesicle))*body;
