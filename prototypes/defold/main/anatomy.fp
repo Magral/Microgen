@@ -90,13 +90,23 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     float glint = 1.0 - smoothstep(0.015, 0.16, length(body + vec2(0.27, -0.32)));
     float vessel = line_mask(body.y - 0.11 * sin(body.x * 2.7 + anchor), 0.026, 0.018)
         * smoothstep(0.18, 0.42, edge) * (1.0 - smoothstep(0.66, 0.88, edge));
+    float capillary = line_mask(body.x - 0.10 * sin(body.y * 2.6 - anchor * 1.3),0.016,0.012)
+        * smoothstep(0.24,0.43,edge) * (1.0-smoothstep(0.58,0.78,edge));
+    float perfusion = 0.76+0.24*sin(time*2.6-body.x*4.2+anchor);
     float halo = 1.0 - smoothstep(1.0, 1.35, edge);
     base = layer(base, pigment * 0.28, halo * 0.18);
     base = layer(base, pigment * 0.48, volume * 0.72);
     base = layer(base, pigment * 0.16, shadow * 0.20);
     base = layer(base, pigment * 0.92, nucleus * 0.48);
     base = layer(base, pigment * 1.08, rim * 0.53);
-    base = layer(base, pigment * 1.24, vessel * 0.22);
+    base = layer(base, pigment * 1.24, vessel * 0.22 * perfusion);
+    base = layer(base, mix(pigment,vec3(1.0),0.22), capillary * 0.20 * perfusion);
+    // Две малые вакуоли добавляют глубину, не превращая железу в россыпь точек.
+    float vacuole_a = 1.0-smoothstep(0.035,0.085,length(body-vec2(-0.23,0.14)));
+    float vacuole_b = 1.0-smoothstep(0.028,0.071,length(body-vec2(0.24,0.13)));
+    base = layer(base,pigment*0.34,(vacuole_a*0.24+vacuole_b*0.18)*volume);
+    float vacuole_glint = 1.0-smoothstep(0.008,0.027,length(body-vec2(-0.25,0.16)));
+    base = layer(base,vec3(1.0),vacuole_glint*0.20*volume);
     return layer(base, vec3(1.0), glint * 0.27);
 }
 

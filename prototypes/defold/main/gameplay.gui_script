@@ -2422,12 +2422,16 @@ function init(self)
             and math.abs(spitter_probe.shots[1].velocity.y)<.001
             and test_spitter.shot_cd==2,
             "Spitter shot must follow the telegraphed aim after its windup")
-        local boss_beams,boss_labels,boss_label_positions=0,{},{}
+        local boss_beams,boss_rings,boss_pulses,boss_labels,boss_label_positions=0,0,0,{},{}
         local boss_fx={
             scale=1,
             effects={},
             draw_combat=function(_,_,frame)
-                if frame=="beam" then boss_beams=boss_beams+1 end
+                if frame=="beam" then boss_beams=boss_beams+1
+                elseif frame=="ring" then boss_rings=boss_rings+1 end
+            end,
+            draw_effect=function(_,_,frame)
+                if frame=="speck" then boss_pulses=boss_pulses+1 end
             end,
             draw_number=function(_,position,label)
                 boss_labels[#boss_labels+1]=label
@@ -2436,10 +2440,11 @@ function init(self)
         }
         local boss_pattern=sim:boss_attack()
         Effects.draw_boss(boss_fx,sim,{pos=vmath.vector3(),r=100,boss_angle=0,boss_windup=.5},1)
-        assert(boss_beams==boss_pattern.count and boss_labels[1]==boss_pattern.name
-            and boss_labels[2]==boss_pattern.hint
+        assert(boss_beams==boss_pattern.count*2 and boss_rings>=boss_pattern.count*2
+            and boss_pulses==boss_pattern.count
+            and boss_labels[1]==boss_pattern.name and boss_labels[2]==boss_pattern.hint
             and math.abs(boss_label_positions[1].y-boss_label_positions[2].y)>=50,
-            "Boss warning must show all firing directions with separated name and dodge hint")
+            "Boss warning must show layered directional rays, travelling pulses and separated labels")
         print("MICROGEN SPITTER TELEGRAPH READY")
         local function update_fixture(version, prerelease)
             local tag="defold-"..version

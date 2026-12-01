@@ -368,7 +368,7 @@ function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_attack()
         local charge = 1 - clamp(boss.boss_windup / 1.1)
-        local pulse = 0.5 + 0.5 * sin(time * 8)
+        local pulse = 0.5 + 0.5 * sin(time * (8 + charge * 7))
         wave(scene, "corona", boss.pos, boss.r * 1.43, attack.color, .25 + pulse * .17, time * .045)
         wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
         wave(scene, "membrane", boss.pos, boss.r * (.24 + .035 * pulse), attack.color, .18 + .16 * charge, -time * .12)
@@ -376,8 +376,15 @@ function Effects.draw_boss(scene, sim, boss, time)
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)
             local tip = offset(boss.pos, angle, attack.speed * 2)
-            -- Тонкий опасный луч оставляет читаемыми промежутки между направлениями.
-            filament(scene, "beam", root, tip, 13 + 7 * charge, attack.color, 0.56 + charge * 0.40)
+            local travel = 0.20 + charge * 0.46
+            local pulse_pos = mix(root,tip,travel)
+            -- Тёмная окантовка отделяет опасную траекторию от фона, яркое ядро
+            -- сохраняет цвет типа атаки. Сигнал движется наружу по лучу.
+            filament(scene,"beam",root,tip,25+8*charge,"171522",0.48+charge*0.18)
+            filament(scene,"beam",root,tip,9+4*charge,attack.color,0.88)
+            wave(scene,"ring",root,boss.r*.12,attack.color,.34+.26*charge,time*.18)
+            speck(scene,pulse_pos,boss.r*.075,attack.color,.58+.34*charge)
+            wave(scene,"ring",tip,boss.r*.105,attack.color,.28+.30*charge,-time*.22)
         end
         -- Отступы в логических пикселях не схлопываются при изменении zoom.
         local unit = 1 / max(.01, scene.scale or 1)
