@@ -334,6 +334,18 @@ function Scene:place_world_label(p,message,scale)
         {0,-step*2},{0,step*2},{step*2,0},{-step*2,0},
         {step*2,-step},{-step*2,-step},{step*2,step},{-step*2,step},
         {0,-step*3},{0,step*3},{step*3,0},{-step*3,0}}
+    -- Подпись у верхней левой панели должна получить полноценную полосу
+    -- справа от HUD или место под ним: коротких шагов от якоря недостаточно.
+    if self.hud_visible and anchor_x-width*.5<900 and anchor_y+height*.5>HEIGHT-374 then
+        local right_x=900+width*.5+16
+        local below_y=HEIGHT-374-height*.5-16
+        for _,dy in ipairs({0,-step,step,-step*2,step*2,-step*3,step*3}) do
+            candidates[#candidates+1]={right_x-anchor_x,dy}
+        end
+        for _,dx in ipairs({0,step,-step,step*2,-step*2,step*3,-step*3}) do
+            candidates[#candidates+1]={dx,below_y-anchor_y}
+        end
+    end
     local best_x,best_y,best_cost=nil,nil,math.huge
     for index,offset in ipairs(candidates) do
         local x,y=anchor_x+offset[1],anchor_y+offset[2]
@@ -587,7 +599,7 @@ end
 function Scene:render(sim, breakup_time, camera)
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
     self.hud_visible=not camera or camera.hud_visible==true
-    self.world_label_positions={}
+    self:reset_world_label_layout()
     local target=camera and camera.scale or math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom()
     if self.sim~=sim or self.world~=sim.world then
         self.sim,self.world=sim,sim.world
