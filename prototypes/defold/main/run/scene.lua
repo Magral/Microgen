@@ -234,7 +234,7 @@ function Scene:render_ground(sim)
         local kind=math.max(0,math.min(2,nest.kind or 0))
         if self:draw_landmark(nest.pos,232,kind,nest.used) then
             if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
-            self:draw_world_label({x=nest.pos.x,y=nest.pos.y-112},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
+            self:draw_world_label({x=nest.pos.x,y=nest.pos.y-148},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
                 nest.used and vmath.vector4(.78,.83,.88,1) or NEST_LABEL_COLORS[kind+1],.72)
         end
     end
@@ -242,7 +242,7 @@ function Scene:render_ground(sim)
         local variant=(index-1)%4
         if self:draw_landmark(colony.pos,339,3+variant,false) then
             if self.capture_counts then self.capture_counts.colonies=self.capture_counts.colonies+1 end
-            self:draw_world_label({x=colony.pos.x,y=colony.pos.y+139},"КОЛОНИЯ "..tostring(index),
+            self:draw_world_label({x=colony.pos.x,y=colony.pos.y+194},"КОЛОНИЯ "..tostring(index),
                 vmath.vector4(.83,.96,.91,1),.68)
         end
     end
