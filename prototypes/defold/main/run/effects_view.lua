@@ -1,4 +1,5 @@
 local V = require "main.run.combat_math"
+local Geometry = require "visual_core.effect_geometry"
 local Effects = {}
 
 local min, max, sin = math.min, math.max, math.sin
@@ -36,11 +37,10 @@ end
 
 local function filament(scene, frame, a, b, width, color, alpha)
     if alpha <= 0 then return end
-    local dx, dy = b.x - a.x, b.y - a.y
-    local length = math.sqrt(dx * dx + dy * dy)
-    if length < 0.8 then return end
-    scene:draw_combat(scene.effects, frame, mix(a, b, 0.5), length / 0.85, width,
-        rgb(color, alpha), heading(dx, dy))
+    local x,y,length,angle=Geometry.segment(a.x,a.y,b.x,b.y,.8)
+    if not length then return end
+    scene:draw_combat(scene.effects, frame, point(x,y), length / 0.85, width,
+        rgb(color, alpha), angle)
 end
 
 local function thread(scene, a, b, width, color, alpha, phase)
@@ -287,7 +287,7 @@ end
 function Effects.draw_spitter(scene, sim, enemy, time)
     local windup = enemy.spit_windup or 0
     if windup <= 0 then return end
-    local charge = 1 - clamp(windup / 0.65)
+    local charge = Geometry.charge(windup,0.65)
     local angle = enemy.spit_angle or 0
     local aim = sim.player
     local dx, dy = aim.x - enemy.pos.x, aim.y - enemy.pos.y
@@ -299,11 +299,10 @@ function Effects.draw_spitter(scene, sim, enemy, time)
     local pulse_pos = mix(root,tip,0.24+charge*0.56+sin(time*12)*0.035)
     -- Контрастный контур отделяет линию прицеливания от биома, а импульс
     -- движется по ней к игроку и показывает направление будущего выстрела.
-    filament(scene,"beam",root,tip,22+charge*6,"202719",0.48+charge*0.20)
-    filament(scene,"beam",root,tip,7+charge*5,"d8ef8b",0.88)
-    wave(scene,"ring",root,enemy.r*0.13,"d8ef8b",0.38+charge*0.28,time*0.4)
+    local pixel=1/max(.01,scene.scale or 1)
+    filament(scene,"beam",root,tip,max(16+charge*5,7*pixel),"202719",0.48+charge*0.20)
+    filament(scene,"beam",root,tip,max(5+charge*4,3*pixel),"d8ef8b",0.76+charge*.16)
     speck(scene,pulse_pos,enemy.r*0.095,"f4ffd0",0.82)
-    wave(scene,"ring",tip,enemy.r*0.12,"d8ef8b",0.30+charge*0.34,-time*0.5)
     wave(scene, "ring", enemy.pos, enemy.r * (0.75 + pulse * 0.12), "d8ef8b",
         0.26 + charge * 0.30, time * 0.4)
     wave(scene, "plume", root, enemy.r * (0.18 + charge * 0.08), "eff7ad",
@@ -326,7 +325,7 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
         local pulse = 0.5 + 0.5 * sin(time * tau / 0.8)
         wave(scene, "ring", actor.pos, radius, "123c35", 0.95, 0)
         wave(scene, "ring", actor.pos, radius, "70ffbb", 0.85 + 0.15 * pulse, 0)
-        wave(scene, "ring", actor.pos, radius + (5 + 7 * pulse) / scale, "70ffbb", 0.28 + 0.18 * (1 - pulse), 0)
+        -- Одного яркого кольца с тёмной подложкой достаточно; третье не нужно.
         local label=scene:place_world_label(point(actor.pos.x,actor.pos.y-radius-14/scale),"ПОГЛОТИТЬ",.74)
         if label then
             scene:draw_number(point(label.x+1/scale,label.y+1/scale),"ПОГЛОТИТЬ",rgb("102c26",1),.74)
@@ -341,7 +340,7 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
     -- Обычная метка охотника больше не использует абстрактный оранжевый значок.
     if kind == "hunter" and actor.r > sim:body_radius() * 1.08 then
         local pulse = 0.5 + 0.5 * sin(time * 2.4)
-        wave(scene, "corona", actor.pos, actor.r * 1.48, "ff8398", .34 + pulse * .14, time * .10)
+        wave(scene, "corona", actor.pos, actor.r * 1.38, "ff8398", .13 + pulse * .09, time * .10)
         wave(scene, "ring", actor.pos, actor.r * 1.23, "ff8398", .78, 0)
         for index = 0, 3 do
             local angle = index * tau / 4 + time * .08
@@ -356,7 +355,7 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
     -- остаётся только для превышающего игрока противника. Геном и контур тела неизменны.
     if kind == "hunter" and sim.stage_index >= 4 and actor.r >= sim:body_radius() * .82 then
         local pulse = .5 + .5 * sin(time * 2.4)
-        wave(scene, "corona", actor.pos, actor.r * 1.30, "ffc680", .22 + pulse * .12, time * .06)
+        wave(scene, "corona", actor.pos, actor.r * 1.24, "ffc680", .10 + pulse * .08, time * .06)
         wave(scene, "membrane", actor.pos, actor.r * 1.12, "ffc680", .62, 0)
     end
     local marker = ENEMY_MARKERS[kind]
@@ -369,14 +368,11 @@ end
 function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_attack()
-        local charge = 1 - clamp(boss.boss_windup / 1.1)
+        local charge = Geometry.charge(boss.boss_windup,1.1)
         local pulse = 0.5 + 0.5 * sin(time * (8 + charge * 7))
-        wave(scene, "corona", boss.pos, boss.r * 1.43, attack.color, .25 + pulse * .17, time * .045)
-        -- Внешний импульс отделяет зону угрозы от фона биома и нарастает
-        -- вместе с зарядом атаки, не перекрывая сам силуэт босса.
-        wave(scene, "ring", boss.pos, boss.r * (1.68 + pulse * .08), attack.color, .14 + .14 * charge, -time * .035)
-        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
-        wave(scene, "membrane", boss.pos, boss.r * (.24 + .035 * pulse), attack.color, .18 + .16 * charge, -time * .12)
+        -- Два локальных сигнала заряда вместо четырёх перекрывающихся ореолов.
+        wave(scene, "corona", boss.pos, boss.r * 1.32, attack.color, .13 + pulse * .09, time * .045)
+        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .52 + .38 * charge, 0)
         for ray = 0, attack.count - 1 do
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)
@@ -390,11 +386,9 @@ function Effects.draw_boss(scene, sim, boss, time)
             local pixel = 1 / max(.01,scene.scale or 1)
             -- Два контрастных слоя: широкая тёмная кромка отделяет телеграф
             -- от текстуры биома, яркое ядро показывает тип и направление атаки.
-            filament(scene,"beam",root,tip,max(32+8*charge,9*pixel),"171522",0.86+charge*0.10)
-            filament(scene,"beam",root,tip,max(15+5*charge,5*pixel),attack.color,0.98)
-            wave(scene,"ring",root,max(boss.r*.12,8*pixel),attack.color,.40+.35*charge,time*.18)
-            speck(scene,pulse_pos,max(boss.r*.075,6*pixel),"fff1d2",.80+.20*charge)
-            wave(scene,"ring",tip,max(boss.r*.105,7*pixel),attack.color,.36+.34*charge,-time*.22)
+            filament(scene,"beam",root,tip,max(23+7*charge,8*pixel),"171522",0.72+charge*0.20)
+            filament(scene,"beam",root,tip,max(9+5*charge,4*pixel),attack.color,.72+.26*charge)
+            speck(scene,pulse_pos,max(boss.r*.055,5*pixel),"fff1d2",.80+.20*charge)
         end
         -- Отступы в логических пикселях не схлопываются при изменении zoom.
         local unit = 1 / max(.01, scene.scale or 1)
@@ -471,8 +465,8 @@ function Effects.draw_player(scene, sim, time)
     local rank = sim.build:rank("acid")
     if rank > 0 then
         local reach = (75 + rank * 9) * sim.build:specialization_value("acid", "radius_mult") * sim:ability_scale()
-        wave(scene, "skin", sim.player, reach, "8cd34d", 0.16, 0)
-        wave(scene, "ring", sim.player, reach, "99d966", 0.19, time * 0.07)
+        wave(scene, "skin", sim.player, reach, "8cd34d", 0.085, 0)
+        wave(scene, "ring", sim.player, reach, "99d966", 0.12, time * 0.07)
     end
     if (sim.invuln or 0) > 0 then
         wave(scene, "ring", sim.player, radius * 1.4, "f2c3d1", 0.2 + 0.2 * sin(time * 24), time * 0.4)

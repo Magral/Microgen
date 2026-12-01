@@ -2489,13 +2489,15 @@ function init(self)
             and math.abs(spitter_probe.shots[1].velocity.y)<.001
             and test_spitter.shot_cd==2,
             "Spitter shot must follow the telegraphed aim after its windup")
-        local boss_beams,boss_labels,boss_specks=0,{},0
+        local boss_beams,boss_labels,boss_specks,boss_nodes=0,{},0,0
         local boss_fx={
             effects={},
             draw_combat=function(_,_,frame)
+                boss_nodes=boss_nodes+1
                 if frame=="beam" then boss_beams=boss_beams+1 end
             end,
             draw_effect=function(_,_,frame)
+                boss_nodes=boss_nodes+1
                 if frame=="speck" then boss_specks=boss_specks+1 end
             end,
             place_world_label=function(_,position,label)
@@ -2511,6 +2513,8 @@ function init(self)
             ("Boss warning must render two contrast layers and one travelling pulse per ray "
                 .."(beams=%d/%d, pulses=%d/%d)"):format(
                     boss_beams,boss_pattern.count*2,boss_specks,boss_pattern.count))
+        assert(boss_nodes==2+boss_pattern.count*3,
+            "Boss warning must use only two local cues and three nodes per ray")
         local label_fixture=setmetatable({
             x=730,y=321,scale=1,width=WIDTH,height=HEIGHT,hud_visible=true,
             world_label_positions={},test_labels={}

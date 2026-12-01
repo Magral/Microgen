@@ -213,8 +213,26 @@ void main()
     vec2 drift = vec2(sin(time*0.43), cos(time*0.37))*0.065;
     float plasma_a = 1.0-smoothstep(0.04,0.46,length((p+vec2(0.28,-0.18)+drift)*vec2(0.76,1.3)));
     float plasma_b = 1.0-smoothstep(0.05,0.32,length((p-vec2(0.27,0.19)-drift)*vec2(1.2,0.83)));
-    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.32),
-        interior*(plasma_a*0.10+plasma_b*0.075));
+    result = layer(result, anatomy_body.rgb*0.25, interior*plasma_b*0.12);
+    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.46),
+        interior*(plasma_a*0.16+plasma_b*0.08));
+    // Три небольшие полупрозрачные вакуоли с освещённым краем и тёмным объёмом.
+    // Держим их под железами, не вводим новый игровой орган или отдельный узел.
+    for (int i=0; i<3; ++i) {
+        float fi=float(i);
+        float phase=fi*2.39+time*0.19;
+        vec2 center=vec2(cos(fi*2.39+0.8),sin(fi*2.39+0.8))*0.28
+            + vec2(cos(phase),sin(phase))*0.033;
+        float radius=0.105+fi*0.014;
+        vec2 q=(p-center)/radius;
+        float d=length(q);
+        float fill=(1.0-smoothstep(0.70,1.0,d))*interior;
+        float edge=line_mask(d-0.82,0.06,0.12)*interior;
+        float highlight=(1.0-smoothstep(0.06,0.38,length(q+vec2(0.28,-0.26))))*fill;
+        result=layer(result,anatomy_body.rgb*0.31,fill*0.22);
+        result=layer(result,anatomy_edge.rgb,edge*0.23);
+        result=layer(result,mix(anatomy_edge.rgb,vec3(0.92,1.0,0.95),0.45),highlight*0.28);
+    }
 
     if (anatomy_appendages.x > 0.0 && membrane > -0.17) {
         float count = anatomy_appendages.x;

@@ -20,6 +20,7 @@ uniform fs_uniforms
 };
 
 #include "/main/tissue_deform.glsl"
+#include "/visual_core/materials/noise.glsl"
 
 void main()
 {
@@ -95,10 +96,19 @@ void main()
         mediump float wet_rim = facing*facing*facing*rim;
         // Плавное перетекание света вслед за внутренним движением ткани.
         mediump float shimmer = 0.86 + 0.14 * clamp(0.5 + circulation * 4.0,0.0,1.0);
-        rgba.rgb = min(rgba.rgb * (0.74 + 0.40 * lit - 0.12*deep_side)
-            + rim_color * brightness * rim * rim_flow * 0.32
-            + vec3(0.16,0.19,0.18)*brightness*inner_light*rgba.a
-            + vec3(0.09,0.13,0.11)*wet_rim*brightness*rgba.a*shimmer, vec3(rgba.a));
+        // Непериодическая микрофактура общей библиотеки: только подробный LOD.
+        // Два масштаба рельефа привязаны к деформированной ткани, не к экрану.
+        mediump vec2 grain_uv = source*9.0 + vec2(3.1,7.3);
+        mediump float coarse = value_noise(grain_uv*0.52);
+        mediump float grain = value_noise(grain_uv+vec2(coarse*0.7,-coarse*0.5));
+        mediump float interior = 1.0-smoothstep(0.52,0.95,radius2);
+        mediump float depth_shade = 0.84 + 0.29*lit - 0.17*deep_side;
+        depth_shade += (coarse-0.5)*0.12*interior+(grain-0.5)*0.09;
+        mediump vec3 glow_tint = mix(vec3(0.13,0.19,0.18),tissue_pigment.rgb*0.20,0.36);
+        rgba.rgb = min(max(vec3(0.0),rgba.rgb * depth_shade
+            + rim_color * brightness * rim * rim_flow * 0.38
+            + glow_tint*brightness*inner_light*rgba.a*1.35
+            + vec3(0.12,0.16,0.14)*wet_rim*brightness*rgba.a*shimmer), vec3(rgba.a));
     }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already

@@ -55,7 +55,7 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
     local camera_x,camera_y=center_x+dx,center_y+dy
     local count=0
     for _,p in ipairs(state.points) do
-        local radius=math.max(24,math.min(144,94*p.scale*scale))
+        local radius=math.max(30,math.min(160,115*p.scale*scale))
         local tx,ty=cx+(p.x-camera_x)*scale,cy-(p.y-camera_y)*scale
         if tx>=-radius and tx<=w+radius and ty>=-radius and ty<=h+radius then
             local name=texture(state,p.variant)
@@ -77,8 +77,8 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
                 gui.set_rotation(n,vmath.vector3(0,0,p.rotation+rotation))
                 local pulse=.5+.5*math.sin(time*1.25+p.phase)
                 -- Слабая пульсация яркости, не отдельный световой проход.
-                local tint=p.biome==2 and vmath.vector4(.78,.89,.53,.19+.06*pulse)
-                    or vmath.vector4(.62,.87,.96,.20+.07*pulse)
+                local tint=p.biome==2 and vmath.vector4(.94,.96,.65,.31+.09*pulse)
+                    or vmath.vector4(.74,.97,1,.32+.10*pulse)
                 gui.set_color(n,tint)
                 if count==MAX_VISIBLE then break end
             end
