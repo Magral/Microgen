@@ -2507,7 +2507,7 @@ function init(self)
                 .."(beams=%d/%d, pulses=%d/%d)"):format(
                     boss_beams,boss_pattern.count*2,boss_specks,boss_pattern.count))
         local label_fixture=setmetatable({
-            x=730,y=-310,scale=1,width=WIDTH,height=HEIGHT,hud_visible=true,
+            x=730,y=321,scale=1,width=WIDTH,height=HEIGHT,hud_visible=true,
             world_label_positions={},test_labels={}
         },{__index=Scene})
         label_fixture.draw_number=function(self,p,message)
