@@ -199,6 +199,17 @@ function Scene:terrain_frame(world,col,row)
     return entry
 end
 
+-- Держим подписи ориентиров внутри кадра на широких и высоких экранах.
+function Scene:draw_landmark_label(p,message,color,scale,offset)
+    local x,y=self:project(p)
+    if not visibly_inside(x,y,50) then return end
+    local label={x=p.x,y=p.y+offset}
+    local _,screen_y=self:project(label)
+    screen_y=math.max(48,math.min(HEIGHT-48,screen_y))
+    label.y=self.y-(screen_y-CY)/self.scale
+    self:draw_number(label,message,color,scale)
+end
+
 function Scene:render_ground(sim)
     local world, scale = sim.world, self.scale
     local tile = world.tile_size
@@ -232,12 +243,12 @@ function Scene:render_ground(sim)
         local kind=math.max(0,math.min(2,nest.kind or 0))
         self:draw_landmark(nest.pos,232,kind,nest.used)
         if not nest.used then
-            self:draw_number({x=nest.pos.x,y=nest.pos.y-102},NEST_LABELS[kind+1],NEST_LABEL_COLORS[kind+1],.72)
+            self:draw_landmark_label(nest.pos,NEST_LABELS[kind+1],NEST_LABEL_COLORS[kind+1],.72,-102)
         end
     end
     for _,colony in ipairs(world.colonies) do
         self:draw_landmark(colony.pos,339,3,false)
-        self:draw_number({x=colony.pos.x,y=colony.pos.y+89},"КОЛОНИЯ",vmath.vector4(.65,.94,.85,.96),.67)
+        self:draw_landmark_label(colony.pos,"КОЛОНИЯ",vmath.vector4(.65,.94,.85,.96),.67,89)
     end
 end
 

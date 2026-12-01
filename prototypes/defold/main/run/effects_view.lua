@@ -370,9 +370,10 @@ function Effects.draw_boss(scene, sim, boss, time)
             filament(scene, "beam", root, tip, 13 + 7 * charge, attack.color, 0.56 + charge * 0.40)
         end
         -- Отступы в логических пикселях не схлопываются при изменении zoom.
-        local unit = 1 / max(.01, scene.scale)
-        local title = point(boss.pos.x,boss.pos.y-boss.r-65*unit)
-        local hint = point(boss.pos.x,boss.pos.y-boss.r-29*unit)
+        local unit = 1 / max(.01, scene.scale or 1)
+        -- 52 логических пикселя между названием атаки и подсказкой уклонения.
+        local title = point(boss.pos.x,boss.pos.y-boss.r-84*unit)
+        local hint = point(boss.pos.x,boss.pos.y-boss.r-32*unit)
         scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
         scene:draw_number(point(hint.x+2*unit,hint.y+2*unit),attack.hint,rgb("101421",1),.72)
         scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
