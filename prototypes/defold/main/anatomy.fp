@@ -70,19 +70,76 @@ float silhouette(vec2 normal)
 }
 
 vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
-           float radius, float size, vec3 pigment, float time)
+           float radius, float size, vec3 pigment, float time, float kind)
 {
     vec2 sector = radial_cell(angle - offset, count);
     float anchor = sector.y * TAU / count + offset;
     vec2 normal = vec2(cos(anchor), sin(anchor));
     vec2 origin = radius * silhouette(normal) * normal;
-    float pulse = 1.0 + 0.12 * sin(time * 2.7 + anchor * 1.9);
-    vec2 body = (p - origin) / (size * pulse);
+    float pulse = 1.0 + 0.10 * sin(time * 2.7 + anchor * 1.9);
+    // Локальные оси железы привязаны к мембране, а не к экрану.
+    vec2 delta = (p - origin) / (size * pulse);
+    vec2 body = vec2(dot(delta,normal),dot(delta,vec2(-normal.y,normal.x)));
+    // Кислотный мешок, вытянутая ферментная камера, парная инфекционная железа.
+    vec2 proportion = kind < 0.5 ? vec2(0.82,1.10)
+        : kind < 1.5 ? vec2(1.30,0.64) : vec2(0.86,1.13);
+    body /= proportion;
     float r = length(body);
-    base = layer(base, pigment * 0.34, (1.0 - smoothstep(0.56, 1.05, r)) * 0.61);
-    base = layer(base, pigment, line_mask(r - 0.81, 0.14, 0.15) * 0.31);
-    float kernel = 1.0 - smoothstep(0.05, 0.69, length(body + vec2(0.12, -0.20)));
-    return layer(base, pigment, kernel * 0.58);
+    float theta = atan(body.y, body.x+0.00001);
+    float organic = 1.0 + 0.065 * sin(theta * 3.0 + anchor * 1.7)
+        + 0.035 * sin(theta * 5.0 - anchor * 1.1);
+    if (kind > 1.5) organic += 0.17*cos(theta*2.0+3.14159265);
+    float edge = r / organic;
+    float volume = 1.0 - smoothstep(0.58, 1.02, edge);
+    float rim = line_mask(edge - 0.84, 0.075, 0.10);
+    float shadow = 1.0 - smoothstep(0.10, 0.82, length(body + vec2(-0.18, 0.24)));
+    float nucleus;
+    if (kind < 0.5) {
+        // Один большой резервуар кислоты с тёмным ободом.
+        nucleus = 1.0-smoothstep(0.15,0.65,length(body+vec2(0.08,-0.10)));
+    } else if (kind < 1.5) {
+        // Секреторный канал с двумя камерами на его концах.
+        nucleus = 1.0-smoothstep(0.08,0.39,length(vec2(abs(body.x)-0.37,body.y)));
+    } else {
+        // Два ядра в общей оболочке инфекции.
+        nucleus = 1.0-smoothstep(0.10,0.42,length(vec2(body.x,abs(body.y)-0.38)));
+    }
+    float glint = 1.0 - smoothstep(0.015, 0.16, length(body + vec2(0.27, -0.32)));
+    float vessel = line_mask(body.y - 0.11 * sin(body.x * 2.7 + anchor), 0.036, 0.022)
+        * smoothstep(0.16, 0.38, edge) * (1.0 - smoothstep(0.70, 0.91, edge));
+    float capillary = line_mask(body.x - 0.10 * sin(body.y * 2.6 - anchor * 1.3),0.024,0.016)
+        * smoothstep(0.22,0.40,edge) * (1.0-smoothstep(0.62,0.84,edge));
+    float branch = line_mask(body.x+body.y*0.52-0.085*sin(body.y*3.1+anchor),0.014,0.012)
+        * smoothstep(0.32,0.49,edge) * (1.0-smoothstep(0.67,0.83,edge));
+    float perfusion = 0.64+0.36*sin(time*2.6-body.x*4.2+anchor);
+    float halo = 1.0 - smoothstep(1.0, 1.35, edge);
+    base = layer(base, pigment * 0.28, halo * 0.24);
+    base = layer(base, pigment * 0.48, volume * 0.72);
+    base = layer(base, pigment * 0.16, shadow * 0.20);
+    base = layer(base, pigment * 0.24, nucleus * 0.88);
+    base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.94);
+    base = layer(base, pigment * 1.08, rim * 0.72);
+    if (kind < 0.5) {
+        float meniscus = line_mask(length(body+vec2(0.08,-0.10))-0.46,0.055,0.035);
+        base = layer(base,vec3(0.86,1.0,0.47),meniscus*0.72*volume);
+    } else if (kind < 1.5) {
+        float duct = line_mask(body.y-0.09*sin(body.x*5.0),0.075,0.032)
+            * (1.0-smoothstep(0.43,0.76,abs(body.x)));
+        base = layer(base,vec3(1.0,0.79,0.39),duct*0.87*volume);
+    } else {
+        float split = line_mask(body.y,0.045,0.035)*(1.0-smoothstep(0.30,0.63,abs(body.x)));
+        base = layer(base,vec3(0.27,0.09,0.29),split*0.76*volume);
+    }
+    base = layer(base, pigment * 1.24, vessel * 0.36 * perfusion);
+    base = layer(base, mix(pigment,vec3(1.0),0.28), capillary * 0.31 * perfusion);
+    base = layer(base, mix(pigment,vec3(1.0),0.38), branch * 0.24 * perfusion);
+    // Две малые вакуоли добавляют глубину, не превращая железу в россыпь точек.
+    float vacuole_a = 1.0-smoothstep(0.035,0.085,length(body-vec2(-0.23,0.14)));
+    float vacuole_b = 1.0-smoothstep(0.028,0.071,length(body-vec2(0.24,0.13)));
+    base = layer(base,pigment*0.34,(vacuole_a*0.30+vacuole_b*0.24)*volume);
+    float vacuole_glint = 1.0-smoothstep(0.008,0.027,length(body-vec2(-0.25,0.16)));
+    base = layer(base,vec3(1.0),vacuole_glint*0.26*volume);
+    return layer(base, vec3(1.0), glint * 0.27);
 }
 
 void sample_segment(vec2 p, vec2 a, vec2 b, float index, inout vec3 nearest)
@@ -207,15 +264,15 @@ void main()
 
     if (anatomy_glands.x > 0.0) {
         result = gland(result, p, angle, 3.0 + anatomy_growth.y * 3.0, 0.75 + anatomy_action.z, 0.69,
-            min(0.16, contour * 0.23), mix(vec3(0.68,0.85,0.40), vec3(0.89,1.0,0.60),anatomy_action.w), time);
+            min(0.18, contour * 0.25), mix(vec3(0.68,0.85,0.40), vec3(0.89,1.0,0.60),anatomy_action.w), time,0.0);
     }
     if (anatomy_glands.y > 0.0) {
         result = gland(result, p, angle, 4.0, 1.59 + anatomy_action.z, 0.54,
-            min(0.125, contour * 0.21), vec3(0.96,0.68,0.39), time);
+            min(0.145, contour * 0.23), vec3(0.96,0.68,0.39), time,1.0);
     }
     if (anatomy_glands.z > 0.0) {
         result = gland(result, p, angle, 3.0 + anatomy_growth.z * 3.0, 1.88 + anatomy_action.z, 0.76,
-            min(0.15, contour * 0.22), vec3(0.82,0.51,0.72) + vec3(0.03,0.07,0.05)*min(3.0,anatomy_barrier.w), time);
+            min(0.17, contour * 0.24), vec3(0.82,0.51,0.72) + vec3(0.03,0.07,0.05)*min(3.0,anatomy_barrier.w), time,2.0);
     }
 
     // The front is a pliant pair of lips over the working throat. Both are

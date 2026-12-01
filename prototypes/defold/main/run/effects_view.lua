@@ -296,18 +296,18 @@ function Effects.draw_spitter(scene, sim, enemy, time)
     local root = offset(enemy.pos, angle, enemy.r * 0.8)
     local tip = offset(enemy.pos, angle, length)
     local pulse = 0.5 + 0.5 * sin(time * 18)
-    local rail=angle+pi*.5
-    filament(scene, "beam", root, tip, 12 + charge * 7, "d8ef8b", 0.52 + charge * 0.40)
-    for side=-1,1,2 do
-        local start=offset(root,rail,side*enemy.r*.13)
-        local finish=offset(tip,rail,side*enemy.r*.13)
-        filament(scene,"thread_1",start,finish,4+charge*2,"f3ffb5",.48+charge*.34)
-    end
-    wave(scene, "ring", enemy.pos, enemy.r * (0.78 + pulse * 0.14), "d8ef8b",
-        0.32 + charge * 0.36, time * 0.4)
-    wave(scene, "plume", root, enemy.r * (0.20 + charge * 0.10), "eff7ad",
-        0.38 + charge * 0.38, angle)
-    wave(scene,"corona",tip,14+charge*5,"f3ffb5",.58+charge*.24,angle)
+    local pulse_pos = mix(root,tip,0.24+charge*0.56+sin(time*12)*0.035)
+    -- Контрастный контур отделяет линию прицеливания от биома, а импульс
+    -- движется по ней к игроку и показывает направление будущего выстрела.
+    filament(scene,"beam",root,tip,22+charge*6,"202719",0.48+charge*0.20)
+    filament(scene,"beam",root,tip,7+charge*5,"d8ef8b",0.88)
+    wave(scene,"ring",root,enemy.r*0.13,"d8ef8b",0.38+charge*0.28,time*0.4)
+    speck(scene,pulse_pos,enemy.r*0.095,"f4ffd0",0.82)
+    wave(scene,"ring",tip,enemy.r*0.12,"d8ef8b",0.30+charge*0.34,-time*0.5)
+    wave(scene, "ring", enemy.pos, enemy.r * (0.75 + pulse * 0.12), "d8ef8b",
+        0.26 + charge * 0.30, time * 0.4)
+    wave(scene, "plume", root, enemy.r * (0.18 + charge * 0.08), "eff7ad",
+        0.30 + charge * 0.35, angle)
 end
 
 local ENEMY_MARKERS = {
@@ -352,20 +352,40 @@ function Effects.draw_boss(scene, sim, boss, time)
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_attack()
         local charge = 1 - clamp(boss.boss_windup / 1.1)
+        local pulse = 0.5 + 0.5 * sin(time * (8 + charge * 7))
+        wave(scene, "corona", boss.pos, boss.r * 1.43, attack.color, .25 + pulse * .17, time * .045)
+        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .55 + .35 * charge, 0)
+        wave(scene, "membrane", boss.pos, boss.r * (.24 + .035 * pulse), attack.color, .18 + .16 * charge, -time * .12)
         for ray = 0, attack.count - 1 do
             local angle = sim:boss_ray_angle(boss.boss_angle, attack, ray)
             local root = offset(boss.pos, angle, boss.r * 0.85)
             local tip = offset(boss.pos, angle, attack.speed * 2)
-            filament(scene, "beam", root, tip, 24 + 8 * charge, attack.color, 0.70 + charge * 0.28)
-            wave(scene,"thorn",tip,11+charge*5,attack.color,.52+charge*.30,angle)
+            local travel = 0.16 + charge * 0.67
+            local pulse_pos = mix(root,tip,travel)
+            -- Тёмная окантовка отделяет опасную траекторию от фона, яркое ядро
+            -- сохраняет цвет типа атаки. Сигнал движется наружу по лучу.
+            -- Сохраняем видимую толщину при отдалении камеры. Линия
+            -- остаётся предупреждением, а не непрозрачной стеной.
+            local pixel = 1 / max(.01,scene.scale or 1)
+            filament(scene,"beam",root,tip,max(25+8*charge,8*pixel),"171522",0.66+charge*0.18)
+            filament(scene,"beam",root,tip,max(9+4*charge,3*pixel),attack.color,0.95)
+            wave(scene,"ring",root,max(boss.r*.12,8*pixel),attack.color,.40+.35*charge,time*.18)
+            speck(scene,pulse_pos,max(boss.r*.075,6*pixel),"fff1d2",.80+.20*charge)
+            wave(scene,"ring",tip,max(boss.r*.105,7*pixel),attack.color,.36+.34*charge,-time*.22)
         end
-        wave(scene, "ring", boss.pos, boss.r * (1.13 - .15 * charge), attack.color, .62 + .34 * charge, 0)
-        wave(scene, "membrane", boss.pos, boss.r * (1.25 - .10 * charge), attack.color, .22 + .22 * charge, time*.12)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), attack.name, rgb(attack.color, 1), .83)
-        scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 49), attack.hint, rgb("f8efe3", .97), .72)
+        -- Отступы в логических пикселях не схлопываются при изменении zoom.
+        local unit = 1 / max(.01, scene.scale or 1)
+        -- 52 логических пикселя между названием атаки и подсказкой уклонения.
+        local title = point(boss.pos.x,boss.pos.y-boss.r-84*unit)
+        local hint = point(boss.pos.x,boss.pos.y-boss.r-32*unit)
+        scene:draw_number(point(title.x+2*unit,title.y+2*unit),attack.name,rgb("101421",1),.83)
+        scene:draw_number(point(hint.x+2*unit,hint.y+2*unit),attack.hint,rgb("101421",1),.72)
+        scene:draw_number(title,attack.name,rgb(attack.color,1),.83)
+        scene:draw_number(hint,attack.hint,rgb("f8efe3",.97),.72)
     end
     if (boss.boss_exposed or 0) > 0 then
         local pulse = 0.5 + 0.5 * sin(time * 12)
+        wave(scene, "corona", boss.pos, boss.r * .48, "80ffe6", .44 + pulse * .18, time * .18)
         wave(scene, "skin", boss.pos, boss.r * 0.28, "80ffe6", 0.65 + pulse * 0.35, time)
         wave(scene, "membrane", boss.pos, boss.r * 0.29, "a2ffe1", 0.96, -time)
         scene:draw_number(point(boss.pos.x, boss.pos.y - boss.r - 24), "УЯЗВИМ", rgb("a2ffe1", .98), .82)

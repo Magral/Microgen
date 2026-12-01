@@ -24,6 +24,18 @@ end
 
 M.safe_bounds = safe_bounds
 
+-- Дополнительная область фона за пределами вписанной логической сцены.
+-- Не растягивает GUI, организмы или координаты мира.
+function M.cover_size(scene_width,scene_height,window_width,window_height)
+    if window_width<=0 or window_height<=0 or scene_width<=0 or scene_height<=0 then
+        return scene_width,scene_height
+    end
+    local fit=math.min(window_width/scene_width,window_height/scene_height)
+    return math.max(scene_width,window_width/fit),math.max(scene_height,window_height/fit)
+end
+
+
+
 -- Слот между паузой и верхними кнопками. При экстремальных отступах скрываем
 -- его вместо наложения на карту, организм, награду или системную область.
 function M.ability_slot(left,right,top,bottom)
@@ -88,6 +100,18 @@ function M.test()
     near(right, 2418)
     near(top, 1047)
     near(bottom, 33)
+
+    -- Фон покрывает фактическое окно, сохраняя исходный масштаб мира.
+    local cover_w,cover_h=M.cover_size(2460,1080,2460,1080)
+    near(cover_w,2460); near(cover_h,1080)
+    cover_w,cover_h=M.cover_size(2460,1080,2800,1080)
+    near(cover_w,2800); near(cover_h,1080)
+    cover_w,cover_h=M.cover_size(2460,1080,2400,1200)
+    near(cover_w,2460); near(cover_h,1230)
+    cover_w,cover_h=M.cover_size(2460,1080,2000,1080)
+    near(cover_w,2460); near(cover_h,1328.4)
+    cover_w,cover_h=M.cover_size(2460,1080,0,0)
+    near(cover_w,2460); near(cover_h,1080)
 
     local x,y,w,h = M.ability_slot(90,2346,1007,65)
     assert(x+w/2<=2346 and y-h/2>65+85 and y+h/2<1007-291,"Attack ability slot overlaps HUD")

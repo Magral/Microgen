@@ -11,6 +11,7 @@ textures { name: "combat" texture: "/main/combat.atlas" }
 textures { name: "collectibles" texture: "/main/collectibles.atlas" }
 materials { name: "tissue" material: "/main/tissue.material" }
 materials { name: "anatomy" material: "/main/anatomy.material" }
+materials { name: "landmark" material: "/main/landmark.material" }
 materials { name: "liquid" material: "/main/liquid.material" }
 layers { name: "water" }
 layers { name: "deepwater" }

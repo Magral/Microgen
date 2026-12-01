@@ -13,23 +13,11 @@ local WIDTH, HEIGHT = Fixture.size[1], Fixture.size[2]
 local CX, CY = WIDTH / 2, HEIGHT * .49
 local PINK = vmath.vector4(1,.46,.52,1)
 local WHITE = vmath.vector4(1,1,1,1)
-local NEST_BASE = vmath.vector4(.43,.25,.63,1)
-local NEST_RIM = vmath.vector4(.84,.62,1,.93)
-local NEST_BUD = vmath.vector4(.91,.66,.95,1)
-local NEST_CORE = vmath.vector4(1,.75,.54,1)
-
-local NEST_NAMES = {"ГЕНОМ", "ПИТАНИЕ", "ПАРАЗИТ"}
-local NEST_PALETTES = {
-    {base=vmath.vector4(.29,.25,.58,1),rim=vmath.vector4(.74,.72,1,1),bud=vmath.vector4(.73,.67,1,1),core=vmath.vector4(.88,.90,1,1),aura=vmath.vector4(.53,.57,1,1),label=vmath.vector4(.83,.86,1,1)},
-    {base=vmath.vector4(.30,.48,.29,1),rim=vmath.vector4(.75,.91,.47,1),bud=vmath.vector4(.91,.82,.46,1),core=vmath.vector4(1,.86,.48,1),aura=vmath.vector4(.74,.92,.35,1),label=vmath.vector4(.91,.96,.63,1)},
-    {base=vmath.vector4(.55,.23,.39,1),rim=vmath.vector4(.98,.51,.63,1),bud=vmath.vector4(.97,.61,.75,1),core=vmath.vector4(1,.68,.45,1),aura=vmath.vector4(.98,.34,.52,1),label=vmath.vector4(1,.72,.76,1)},
+local NEST_LABELS = {"ГЕНОМ", "ПИТАНИЕ", "ПАРАЗИТ"}
+local NEST_LABEL_COLORS = {
+    vmath.vector4(.87,.75,1,1), vmath.vector4(.70,1,.70,1), vmath.vector4(1,.63,.61,1)
 }
-local COLONY_PALETTES = {
-    {base=vmath.vector4(.24,.57,.53,1),rim=vmath.vector4(.62,.96,.83,1),cell=vmath.vector4(.43,.80,.69,1),core=vmath.vector4(.75,1,.85,1),aura=vmath.vector4(.39,.90,.76,1),label=vmath.vector4(.70,.96,.84,1)},
-    {base=vmath.vector4(.55,.49,.25,1),rim=vmath.vector4(.98,.85,.48,1),cell=vmath.vector4(.81,.72,.37,1),core=vmath.vector4(1,.94,.62,1),aura=vmath.vector4(.94,.77,.34,1),label=vmath.vector4(1,.91,.62,1)},
-    {base=vmath.vector4(.43,.32,.64,1),rim=vmath.vector4(.84,.72,1,1),cell=vmath.vector4(.65,.52,.86,1),core=vmath.vector4(.92,.83,1,1),aura=vmath.vector4(.72,.58,.98,1),label=vmath.vector4(.90,.82,1,1)},
-    {base=vmath.vector4(.63,.34,.39,1),rim=vmath.vector4(1,.70,.65,1),cell=vmath.vector4(.87,.51,.54,1),core=vmath.vector4(1,.84,.72,1),aura=vmath.vector4(1,.54,.48,1),label=vmath.vector4(1,.82,.77,1)},
-}
+local LANDMARK_STYLE=hash("landmark_style")
 local BIOME_TINT = {vmath.vector4(.72,.88,1,1), vmath.vector4(1,.89,.60,1)}
 local WORLD_GRAIN = 2147483647
 local TAU = 2*math.pi
@@ -38,7 +26,7 @@ local FRAMES = {
     prey = {"actor_00", "actor_03", "actor_10"},
     hunter = {"actor_01", "actor_07", "actor_14"},
     spitter = {"actor_02", "actor_06", "actor_12"},
-    miniboss = {"actor_18"},
+    miniboss = {"actor_15"},
     boss = {"actor_18"},
 }
 
@@ -242,67 +230,38 @@ function Scene:render_ground(sim)
     end
     local time=self.visual_time
     for _,nest in ipairs(world.nests) do
-        local x,y=self:project(nest.pos)
-        if visibly_inside(x,y,124*scale) then
+        local kind=math.max(0,math.min(2,nest.kind or 0))
+        if self:draw_landmark(nest.pos,232,kind,nest.used) then
             if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
-            local palette=NEST_PALETTES[math.max(1,math.min(3,(nest.kind or 0)+1))]
-            local phase=time*.7+nest.pos.x*.002
-            if nest.used then
-                self:draw_combat(self.landmarks,"ring",nest.pos,208,208,color_at(.30,palette.aura),phase)
-                self:draw_combat(self.landmarks,"skin",nest.pos,164,150,color_at(.72,palette.base),0)
-                self:draw_combat(self.landmarks,"membrane",nest.pos,150,140,color_at(.78,palette.rim),0)
-                for index=0,3 do
-                    local angle=index*TAU/4+phase*.12
-                    local bud={x=nest.pos.x+math.cos(angle)*48,y=nest.pos.y+math.sin(angle)*48}
-                    self:draw_combat(self.landmarks,"petal",bud,48,22,color_at(.72,palette.bud),angle)
-                end
-                self:draw_combat(self.landmarks,"shard_0",nest.pos,38,38,color_at(.82,palette.core),phase*.12)
-                self:draw_number({x=nest.pos.x,y=nest.pos.y-83},"ИСТОЩЕНО",color_at(.88,palette.label),.58)
-            else
-                local pulse=1+.065*math.sin(time*2.1+nest.pos.x*.01)
-                self:draw_combat(self.landmarks,"ring",nest.pos,224*pulse,224*pulse,color_at(.30,palette.aura),phase)
-                self:draw_combat(self.landmarks,"skin",nest.pos,184,172,palette.base,0)
-                self:draw_combat(self.landmarks,"membrane",nest.pos,178,166,palette.rim,0)
-                self:draw_combat(self.landmarks,"vessel",nest.pos,112,112,color_at(.34,palette.rim),-phase*.18)
-                for index=0,5 do
-                    local angle=index*TAU/6+math.sin(time*.35+index)*.035
-                    local separation=43+5*math.sin(index*2.4+phase)
-                    local bud={x=nest.pos.x+math.cos(angle)*separation,y=nest.pos.y+math.sin(angle)*separation}
-                    self:draw_combat(self.landmarks,"skin",bud,51,37,palette.bud,angle)
-                end
-                local core=nest.kind==2 and "thorn" or "reward"
-                self:draw_combat(self.landmarks,core,nest.pos,54*pulse,54*pulse,palette.core,phase*.1)
-                self:draw_number({x=nest.pos.x,y=nest.pos.y-78},NEST_NAMES[(nest.kind or 0)+1] or "ГНЕЗДО",palette.label,.68)
-            end
+            self:draw_number({x=nest.pos.x,y=nest.pos.y-112},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
+                nest.used and vmath.vector4(.78,.83,.88,1) or NEST_LABEL_COLORS[kind+1],.72)
         end
     end
     for index,colony in ipairs(world.colonies) do
-        local x,y=self:project(colony.pos)
-        if visibly_inside(x,y,205*scale) then
+        local variant=(index-1)%4
+        if self:draw_landmark(colony.pos,339,3+variant,false) then
             if self.capture_counts then self.capture_counts.colonies=self.capture_counts.colonies+1 end
-            local id=colony.id or index-1
-            local palette=COLONY_PALETTES[id%#COLONY_PALETTES+1]
-            local phase=time*.36+id*.83
-            local pulse=1+.035*math.sin(time*1.6+id*1.7)
-            local glow=colony.visited and .34 or .25
-            self:draw_combat(self.landmarks,"ring",colony.pos,390*pulse,390*pulse,color_at(glow,palette.aura),phase)
-            self:draw_combat(self.landmarks,"vessel",colony.pos,252,252,color_at(.36,palette.rim),-phase*.35)
-            local lobes=6+id%3
-            local separation=55+(id%2)*5
-            for cell=0,lobes-1 do
-                local a=cell*TAU/lobes+math.sin(time*.4+id)*.045
-                local distance=separation+4*math.sin(cell*2.1+id)
-                local p={x=colony.pos.x+math.cos(a)*distance,y=colony.pos.y+math.sin(a)*distance}
-                local width=58+(id%2)*5
-                local height=48+((id+cell)%3)*4
-                self:draw_combat(self.landmarks,"skin",p,width,height,color_at(.82,palette.cell),a)
-            end
-            self:draw_combat(self.landmarks,"skin",colony.pos,104,96,color_at(.88,palette.base),phase*.18)
-            self:draw_combat(self.landmarks,"membrane",colony.pos,94,86,color_at(.86,palette.rim),0)
-            self:draw_combat(self.landmarks,"reward",colony.pos,38,38,palette.core,phase*.12)
-            self:draw_number({x=colony.pos.x,y=colony.pos.y+111},"КОЛОНИЯ "..tostring(id+1),palette.label,.60)
+            self:draw_number({x=colony.pos.x,y=colony.pos.y+139},"КОЛОНИЯ "..tostring(index),
+                vmath.vector4(.83,.96,.91,1),.68)
         end
     end
+end
+
+function Scene:draw_landmark(p,diameter,kind,used)
+    local x,y=self:project(p)
+    local extent=diameter*self.scale
+    if not visibly_inside(x,y,extent*.5) then return end
+    local slot=take(self.landmarks)
+    if not slot.landmark then
+        gui.set_material(slot.node,"landmark")
+        gui.set_color(slot.node,WHITE)
+        slot.landmark=true
+    end
+    position(slot.node,x,y)
+    size(slot.node,extent,extent)
+    local phase=(p.x*.013+p.y*.021)%TAU
+    gui.set(slot.node,LANDMARK_STYLE,vmath.vector4(kind,used and 1 or 0,self.visual_time,phase))
+    return true
 end
 
 function Scene:draw_effect(group, frame, p, radius, color, angle)
