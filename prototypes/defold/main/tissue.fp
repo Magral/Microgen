@@ -74,9 +74,21 @@ void main()
     mediump float circulation = dot(source, tissue_flow.xy);
     mediump float stain = tissue_pigment.w * (0.24 + 0.24 * membrane + 0.55 * circulation);
     rgba.rgb = mix(rgba.rgb, tissue_pigment.rgb * brightness, stain);
-    // Do not overlay periodic procedural fibers: their intersecting bands create
-    // a visible square/grid pattern on the membrane. The source portrait already
-    // carries the intended soft organic surface detail.
+    // Нерегулярная микрофактура и влажный краевой блик усиливают ощущение
+    // живой мембраны. Несоизмеримые частоты не образуют периодическую сетку.
+    mediump float surface_radius=sqrt(radius2);
+    mediump vec2 surface_normal=source/max(0.001,surface_radius);
+    mediump float edge_sheen=smoothstep(0.48,0.92,surface_radius)
+        *(1.0-smoothstep(0.94,1.08,surface_radius));
+    mediump float light_facing=max(0.0,dot(surface_normal,normalize(vec2(-0.52,0.84))));
+    mediump float wet_highlight=pow(light_facing,4.0)*edge_sheen*(0.18+0.08*tissue_flow.w);
+    mediump float ripple=sin(source.x*8.3+sin(source.y*6.7+tissue_flow.w*0.2))
+        *sin(source.y*10.9-source.x*4.1);
+    mediump float grain=sin(source.x*19.7+source.y*13.1+ripple)
+        *cos(source.y*17.3-source.x*7.1);
+    mediump float mottling=grain*membrane*(1.0-smoothstep(0.86,1.08,surface_radius));
+    rgba.rgb=min(rgba.rgb*(1.0+mottling*0.025),vec3(rgba.a));
+    rgba.rgb=mix(rgba.rgb,min(vec3(rgba.a),rgba.rgb*1.18+vec3(0.025,0.055,0.045)),wet_highlight*0.36);
     mediump float wound = clamp(cut * (0.50 + 0.13 * tissue_wounds.z) * membrane, 0.0, 0.48);
     rgba.rgb = mix(rgba.rgb, vec3(0.56, 0.23, 0.34) * brightness, wound);
     rgba.rgb = min(rgba.rgb * (1.0 + bite * (0.23 + 0.12 * tissue_contact.w)), vec3(rgba.a));
