@@ -374,6 +374,7 @@ jobs:
               grep -Fq "MICROGEN CYST CARDS READY" "$log"
               grep -Fq "MICROGEN RECOMMENDATIONS READY" "$log"
               grep -Fq "MICROGEN MG12 SUPPORT HINT READY" "$log"
+              grep -Fq "MICROGEN MG15 FAMILY GOALS UI READY" "$log"
               grep -Fq "MICROGEN MG13 ECOLOGY READY seeds=8 ticks=300 checkpoint=1" "$log"
               grep -Fq "MICROGEN MG13 ECOLOGY MOTION READY" "$log"
               grep -Fq "MICROGEN VOLUME ORGAN ART READY textures=30 deterministic=1" "$log"
@@ -465,6 +466,7 @@ jobs:
                 grep -Fq "MICROGEN MG15 RESEARCH READY prerequisites=1 focus=1 discount=3 queue=1 checkpoint=1" "$log"
                 test "$(grep -c 'MICROGEN MG15 CORE PACE CASE' "$log")" -eq 18
                 grep -Fq "MICROGEN MG15 CORE PACE READY cases=18" "$log"
+                grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
                 grep -Fq "MICROGEN COLONY COVERAGE READY" "$log"

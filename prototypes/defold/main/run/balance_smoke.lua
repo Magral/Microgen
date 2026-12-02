@@ -2781,7 +2781,25 @@ local function validate_mg15_research_progress()
     print("MICROGEN MG15 RESEARCH READY prerequisites=1 focus=1 discount=3 queue=1 checkpoint=1")
 end
 
+local function validate_mg15_family_goals()
+    local profile={cores=17,best_stage=3,legacy={research={"memory","sensory","memory"}},
+        discovered={"acid","acid","devour","invalid"},synergies={"acid_bite","acid_bite","invalid"}}
+    local goals=Legacy.goals(profile)
+    assert(#goals==4 and goals[1].current==2 and goals[1].target==4)
+    assert(goals[2].current==2 and goals[2].target==5)
+    assert(goals[3].current==1 and goals[3].target==3)
+    assert(goals[4].current==3 and goals[4].target==6 and not goals[4].complete)
+    assert(profile.cores==17 and #profile.legacy.research==3 and #profile.discovered==4)
+    local empty=Legacy.goals({})
+    assert(empty[1].current==0 and empty[2].current==0 and empty[3].current==0 and empty[4].current==0)
+    local complete=Legacy.goals({best_stage=7,legacy={research=Legacy.RESEARCH_IDS},
+        discovered=Catalog.ORGAN_IDS,synergies=Catalog.SYNERGY_IDS})
+    for _,goal in ipairs(complete) do assert(goal.complete and goal.current>=goal.target) end
+    print("MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1")
+end
+
 function M.run()
+    validate_mg15_family_goals()
     validate_mg15_research_progress()
     validate_mg15_elite_economy()
     validate_mg14_boss_phases()

@@ -2556,6 +2556,13 @@ function init(self)
         for _,section in ipairs({"form","trait","imprint","presets","research","upgrades"}) do
             Panels.legacy(app,section,1);check_window()
         end
+        Panels.legacy(app,"goals",1);check_window()
+        assert(has_modal_text("Цели семейства") and has_modal_text("Древо исследований")
+            and has_modal_text("Разнообразие органов") and has_modal_text("Новые сочетания")
+            and has_modal_text("Освоение среды"),"Four family goals must be visible")
+        assert(press_modal_button("Исследования") and app.screen=="legacy_research","Goal must link to research")
+        check_window()
+        print("MICROGEN MG15 FAMILY GOALS UI READY")
         app:inventory(1,true);check_window()
         app:stock_sources(true);check_window()
         app:pause();check_window()

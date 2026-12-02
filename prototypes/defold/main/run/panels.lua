@@ -337,11 +337,12 @@ function Panels.legacy(app,section,page,leave)
             {"Органы","equipment","icons","icon_enzymes","Органы тела и семейный запас",Interface.color("e3ca83")},
             {"Наборы","presets","collectibles","core",#legacy.presets.." сохранённых сборок",Interface.color("8fb8ed")},
             {"Постоянные улучшения","upgrades","icons","icon_regen","Усиления для следующих поколений",Interface.color("86e29b")},
+            {"Цели семейства","goals","collectibles","core","Открытия и освоение новых стадий",Interface.color("e3ca83")},
         }
         for i,item in ipairs(categories) do
             local column=(i-1)%3
             local row=math.floor((i-1)/3)
-            local x=i==7 and 1230 or 520+column*710
+            local x=i>=7 and (875+(i-7)*710) or 520+column*710
             local y=690-row*230
             local callback=item[2]=="equipment" and function() app:inventory(1,false) end
                 or function() Panels.legacy(app,item[2],1,back) end
@@ -353,6 +354,21 @@ function Panels.legacy(app,section,page,leave)
             ui:fit_text(x-147,y+29,item[1],.93,ui.colors.pale,405,54)
             ui:fit_text(x-147,y-25,item[5],.70,item[6],405,48)
         end
+        return
+    elseif section=="goals" then
+        local descriptions={
+            research={"Древо исследований","Открывай формы и наследственные признаки.","Исследования",function() Panels.legacy(app,"research",1,root) end},
+            organs={"Разнообразие органов","Используй новые органы в своём организме.","Кодекс",function() Panels.catalog(app,"organs",1,root) end},
+            synergies={"Новые сочетания","Собирай действующие синергии органов.","Кодекс",function() Panels.catalog(app,"synergies",1,root) end},
+            stages={"Освоение среды","Побеждай главные угрозы и открывай следующие стадии."},
+        }
+        for _,goal in ipairs(Legacy.goals(profile)) do
+            local item=descriptions[goal.id]
+            rows[#rows+1]={title=item[1],badge=string.format("%d/%d",math.min(goal.current,goal.target),goal.target),
+                meta=goal.complete and "ЦЕЛЬ ДОСТИГНУТА" or ("Следующая цель · "..goal.current.." / "..goal.target),
+                color=goal.complete and ui.colors.mint or ui.colors.gold,detail=item[2],label=item[3],action=item[4]}
+        end
+        Panels.list(ui,"Цели семейства","Достижения сохраняются · свободный выбор пути",rows,1,open_page,root)
         return
     elseif section=="form" then
         for _,id in ipairs(legacy.forms) do

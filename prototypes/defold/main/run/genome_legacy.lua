@@ -194,6 +194,33 @@ function M.focus_progress(profile, id)
     return M.focus_progress_in(profile, M.normalize(profile), id)
 end
 
+-- Цели вычисляются из уже сохранённых открытий семьи. Не начисляют
+-- валюту, не требуют отдельного состояния и не ограничивают новый забег.
+function M.goals(profile)
+    profile=util.table(profile)
+    local legacy=M.normalize(profile)
+    local function known_count(values,allowed)
+        local count=0
+        for _,id in ipairs(allowed) do
+            if util.index(util.array_or_empty(values),id) then count=count+1 end
+        end
+        return count
+    end
+    local function goal(id,current,milestones)
+        local target=milestones[#milestones]
+        for _,threshold in ipairs(milestones) do
+            if current<threshold then target=threshold;break end
+        end
+        return {id=id,current=current,target=target,complete=current>=milestones[#milestones]}
+    end
+    return {
+        goal("research",known_count(legacy.research,M.RESEARCH_IDS),{2,4,#M.RESEARCH_IDS}),
+        goal("organs",known_count(profile.discovered,catalog.ORGAN_IDS),{5,10,#catalog.ORGAN_IDS}),
+        goal("synergies",known_count(profile.synergies,catalog.SYNERGY_IDS),{1,3,#catalog.SYNERGY_IDS}),
+        goal("stages",math.max(0,util.integer(profile.best_stage)),{1,3,6}),
+    }
+end
+
 function M.can_start(profile)
     return #M.normalize(profile).pending_queue < M.MAX_PENDING_QUEUE
 end
