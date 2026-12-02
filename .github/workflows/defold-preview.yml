@@ -461,6 +461,7 @@ jobs:
                 test "$(grep -c 'MICROGEN MG14 LATE COMBAT RESULT' "$log")" -eq 3
                 grep -Fq "MICROGEN MG15 ELITE ECONOMY READY cases=4 checkpoint=1" "$log"
                 test "$(grep -c 'MICROGEN MG15 ELITE ECONOMY CASE' "$log")" -eq 4
+                grep -Fq "MICROGEN MG15 RESEARCH READY prerequisites=1 focus=1 discount=3 queue=1 checkpoint=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
                 grep -Fq "MICROGEN COLONY COVERAGE READY" "$log"

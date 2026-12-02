@@ -2723,7 +2723,53 @@ local function validate_mg15_elite_economy()
     print("MICROGEN MG15 ELITE ECONOMY READY cases=4 checkpoint=1")
 end
 
+local function validate_mg15_research_progress()
+    local records,fail={},false
+    local backend={
+        get_save_file=function(_,name) return name end,
+        load=function(path) return Util.copy(records[path]) end,
+        save=function(path,data)
+            if fail then return false end
+            records[path]=Util.copy(data)
+            return true
+        end,
+    }
+    local store=SaveStore.new("mg15_research",backend)
+    assert(store:create_family("Исследования","predator"))
+    assert(store:focus_research("folds"))
+    local progress=Legacy.focus_progress(store.profile)
+    assert(progress.id=="folds" and progress.requires[1]=="sensory" and not progress.ready)
+    assert(store:bank(4) and store:research("sensory"))
+    assert(store.profile.cores==0 and Legacy.focus_progress(store.profile).remaining==6)
+    assert(store:bank(6))
+    fail=true
+    assert(not store:research("folds") and store.profile.cores==6)
+    fail=false
+    assert(store:research("folds") and store.profile.cores==0 and store.profile.legacy.focus=="")
+    assert(store:bank(4) and store:research("memory"))
+    local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
+    local imprint={id="devour",recipe=sim.player_genome,origin={generation=1,biome=1,elapsed=60}}
+    local profile=Util.copy(store.profile)
+    profile.legacy.imprints={imprint}
+    profile.legacy.pending={imprint}
+    for i=1,Legacy.MAX_PENDING_QUEUE do profile.legacy.pending_queue[i]={imprint} end
+    assert(store:write_profile(profile) and not Legacy.can_start(store.profile))
+    assert(store:claim_imprint("devour") and Legacy.can_start(store.profile))
+    for i=1,3 do assert(store:claim_imprint("devour")) end
+    assert(store.profile.legacy.knowledge.structure==3)
+    assert(store:focus_research("colony") and Legacy.focus_progress(store.profile).cost==5)
+    assert(store:bank(5))
+    local reopened=SaveStore.new("mg15_research",backend)
+    reopened:load_profile()
+    assert(Legacy.focus_progress(reopened.profile).ready)
+    assert(reopened:research("colony") and reopened.profile.cores==0)
+    assert(reopened.profile.legacy.knowledge.structure==0 and reopened.profile.legacy.focus=="")
+    assert(Util.index(reopened.profile.legacy.forms,"colony") and Util.index(reopened.profile.unlocked,"division"))
+    print("MICROGEN MG15 RESEARCH READY prerequisites=1 focus=1 discount=3 queue=1 checkpoint=1")
+end
+
 function M.run()
+    validate_mg15_research_progress()
     validate_mg15_elite_economy()
     validate_mg14_boss_phases()
     validate_mg14_miniboss_patterns()

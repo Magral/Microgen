@@ -179,8 +179,14 @@ local function research_tree(app,back)
     local legacy=Legacy.normalize(profile)
     app:overlay("legacy_research")
     app.close_current=back
-    ui:panel("Наследие генома · исследования",
-        string.format("Ядра %d · открытия переходят между поколениями",profile.cores or 0),back,2340)
+    local focus=Legacy.focus_progress(profile)
+    local subtitle=string.format("Ядра %d · открытия %d/%d",profile.cores or 0,#legacy.research,#Legacy.RESEARCH_IDS)
+    if focus.id then
+        subtitle=subtitle.." · Цель: "..Legacy.RESEARCH[focus.id].name
+        if #focus.requires>0 then subtitle=subtitle.." · сначала "..Legacy.RESEARCH[focus.requires[1]].name
+        else subtitle=subtitle..(focus.ready and " · доступно" or (" · нужно ещё "..focus.remaining.." ядер")) end
+    end
+    ui:panel("Наследие генома · исследования",subtitle,back,2340)
     local columns={
         {x=470,name="СТРОЕНИЕ",desc="Формы и базовая анатомия",color=Interface.color("65d8bc")},
         {x=1230,name="ПРИСПОСОБЛЕНИЕ",desc="Наследуемые признаки",color=Interface.color("83c9ee")},
@@ -215,7 +221,8 @@ local function research_tree(app,back)
         local known=false
         for _,owned in ipairs(legacy.research) do if owned==id then known=true;break end end
         local branch=columns[item.branch=="structure" and 1 or item.branch=="adaptation" and 2 or 3]
-        local accent=known and ui.colors.mint or progress.ready and ui.colors.gold or branch.color
+        local focused=legacy.focus==id
+        local accent=known and ui.colors.mint or (progress.ready or focused) and ui.colors.gold or branch.color
         ui:surface(x,y,690,160,"panel")
         ui:surface(x,y,682,152,"card")
         ui:box(x-335,y,5,118,accent)
@@ -235,7 +242,15 @@ local function research_tree(app,back)
         local action=known and nil or progress.ready and function()
             if app.store:research(id) then research_tree(app,back) else app:notice(app.store.last_error or "Исследование недоступно") end
         end or nil
-        ui:button(x+177,y-49,300,48,known and "Изучено" or ("Изучить · "..progress.cost),action,progress.ready,.70)
+        local label=known and "Изучено" or ("Изучить · "..progress.cost)
+        if not known and not progress.ready then
+            label=focused and "Снять цель" or ("Цель · "..progress.cost)
+            action=function()
+                if app.store:focus_research(focused and "" or id) then research_tree(app,back)
+                else app:notice(app.store.last_error) end
+            end
+        end
+        ui:button(x+177,y-49,300,48,label,action,not known,.70)
     end
 end
 
@@ -361,7 +376,7 @@ function Panels.legacy(app,section,page,leave)
         for _,item in ipairs(legacy.pending) do
             local trait_id=item.id:match("^trait:(.+)$")
             rows[#rows+1] = {title=item.name,art_id=item.id,icon=Catalog.ORGANS[item.id] and item.id or trait_id and trait_icons[trait_id],
-                meta="НОВЫЙ ОТПЕЧАТОК",detail="Ожидает записи",label="Сохранить",action=function() edit("claim_imprint",item.id) end}
+                meta=require("main.run.meta_util").find(legacy.imprints,item.id) and "ПОВТОРНЫЙ ОТПЕЧАТОК" or "НОВЫЙ ОТПЕЧАТОК",detail="Ожидает записи · поколений в очереди "..(1+#legacy.pending_queue),label="Сохранить",action=function() edit("claim_imprint",item.id) end}
         end
         for _,item in ipairs(legacy.imprints) do
             local trait_id=item.id:match("^trait:(.+)$")

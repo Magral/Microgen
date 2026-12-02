@@ -1796,6 +1796,11 @@ function App:finish()
         if self.store:finish_run(sim) then
             self.sim=nil
             self:show_home()
+        elseif not Legacy.can_start(self.store.profile) and self.store.last_error=="Выберите ожидающий отпечаток" then
+            -- Старый/перенесённый checkpoint может завершиться при полной очереди.
+            -- Не теряем жизнь: освобождаем одно место и возвращаемся к завершению.
+            Panels.legacy(self,"imprint",1,function() self:finish() end)
+            self:notice("Сохрани один отпечаток, затем вернись к завершению жизни")
         else self:notice(self.store.last_error) end
     end
     self.close_current=finish_to_menu
