@@ -2677,7 +2677,54 @@ local function validate_mg14_miniboss_patterns()
     print("MICROGEN MG14 MINIBOSS PATTERNS READY patterns=2 rays=5 checkpoint=1")
 end
 
+local function validate_mg15_elite_economy()
+    -- Независимые семейства; одинаковое число убийств и разное число
+    -- появившихся/поверженных элит. Старые балансы не пересчитываются.
+    for i,scenario in ipairs({
+        {spawned=0,defeated=0,credited=0},
+        {spawned=2,defeated=0,credited=0},
+        {spawned=2,defeated=1,credited=2},
+        {spawned=2,defeated=2,credited=4},
+    }) do
+        local records,fail={},false
+        local backend={
+            get_save_file=function(_,name) return name end,
+            load=function(path) return Util.copy(records[path]) end,
+            save=function(path,data)
+                if fail then return false end
+                records[path]=Util.copy(data)
+                return true
+            end,
+        }
+        local store=SaveStore.new("mg15_elite_economy",backend)
+        assert(store:create_family("Проверка","predator"))
+        local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
+        sim.family_id=store:family_id()
+        sim.outcome,sim.elapsed,sim.kills="death",45,8
+        sim.minibosses_spawned,sim.minibosses_defeated=scenario.spawned,scenario.defeated
+        -- Моделируем уже сохранённые события GUI, а не повторную выдачу.
+        local profile=Util.copy(store.profile)
+        profile.organium=17+scenario.credited
+        for n=1,scenario.defeated do
+            profile.credited[#profile.credited+1]=sim.run_id..":organium:elite:"..n
+        end
+        assert(store:write_profile(profile))
+        local expected=19+scenario.credited
+        fail=true
+        assert(not store:finish_run(sim) and store.profile.organium==17+scenario.credited)
+        fail=false
+        assert(store:finish_run(sim) and store.profile.organium==expected)
+        local reopened=SaveStore.new("mg15_elite_economy",backend)
+        reopened:load_profile()
+        assert(reopened.profile.organium==expected and reopened.profile.runs==1)
+        assert(reopened:finish_run(sim) and reopened.profile.organium==expected and reopened.profile.runs==1)
+        print(string.format("MICROGEN MG15 ELITE ECONOMY CASE spawned=%d defeated=%d credited=%d final_delta=2",scenario.spawned,scenario.defeated,scenario.credited))
+    end
+    print("MICROGEN MG15 ELITE ECONOMY READY cases=4 checkpoint=1")
+end
+
 function M.run()
+    validate_mg15_elite_economy()
     validate_mg14_boss_phases()
     validate_mg14_miniboss_patterns()
     require("main.run.mg14_progression_smoke").run()

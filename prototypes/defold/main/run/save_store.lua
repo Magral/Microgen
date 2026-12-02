@@ -470,7 +470,9 @@ function Store:finish_run(sim, token, amount)
     local organium_token = type(sim.run_id) == "string" and sim.run_id .. ":organium" or token .. ":organium"
     if not util.index(profile.credited, organium_token) then
         profile.credited[#profile.credited + 1] = organium_token
-        local organium = math.max(1, math.floor(util.integer(sim.kills) / 4)) + util.integer(sim.minibosses_spawned) * 2
+        -- Элита уже выдаёт +2 органиума отдельным событием при победе.
+        -- Итог жизни не награждает повторно и не оплачивает появление врага.
+        local organium = math.max(1, math.floor(util.integer(sim.kills) / 4))
         if outcome == "victory" then organium = organium + 5 end
         profile.organium = math.min(util.MAX_INTEGER, profile.organium + organium)
     end
