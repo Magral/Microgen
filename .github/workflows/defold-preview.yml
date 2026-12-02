@@ -123,11 +123,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.15'
-          STABLE_UPDATE_CODE: '165'
-          STABLE_UPDATE_ASSET: '802732053'
+          STABLE_UPDATE_VERSION: '1.5.16'
+          STABLE_UPDATE_CODE: '166'
+          STABLE_UPDATE_ASSET: '813147662'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: 0d950960aabf7a9094949190f9f51fbbbf2a8f99e40346d52dbe6e7e158673ab
+          STABLE_UPDATE_SHA256: edf62555f30e7442a9bbac43310ba2d6e0cecaab66e0f0635345adffb0def9be
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
@@ -487,6 +487,14 @@ jobs:
                 test "$(grep -c 'MICROGEN MG17 BOSS ENGAGEMENT form=' "$log")" -eq 4
                 grep -Fq "MICROGEN MG17 LATE READY cases=4 transition=1 start_stage=4 age=600 horizon=600" "$log"
                 test "$(grep -c 'MICROGEN MG17 LATE RESULT form=' "$log")" -eq 4
+                # Ворота выпуска: реальная победа каждой формы, а не 100% побед на всех seed.
+                if [[ "$GITHUB_REF" == refs/heads/release/defold-* || "$GITHUB_REF" == refs/tags/defold-* ]]; then
+                  grep -Eq 'MICROGEN MG14 LATE COMBAT RESULT form=predator .*stage=5 .*reason=stage5_reached' "$log"
+                  for form in toxic colony; do
+                    grep -Eq "MICROGEN MG17 LATE RESULT form=$form .*stage=5 .*reason=stage5_reached" "$log"
+                  done
+                  echo "MICROGEN RELEASE LATE VICTORY READY forms=3"
+                fi
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"

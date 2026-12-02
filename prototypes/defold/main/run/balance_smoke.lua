@@ -3390,7 +3390,9 @@ function M.run()
                 -- у реактора сохраняем прогноз траекторий.
                 late.late_predictive=late.form=="toxic"
                 late.late_recovery=true
-                late.late_engage=late.form=="colony"
+                -- Для релиза воспроизводим принятый сценарий 9346224.
+                -- Эксперимент выбора новой орбиты остаётся отдельно проверяемым.
+                late.late_engage=false
                 late.name="предрелизная поздняя диагностика с восстановлением"
                 late.run_marker="MICROGEN MG17 LATE RUN"
                 local result=run(seed,late,600)
