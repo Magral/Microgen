@@ -320,12 +320,7 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
         local pulse = 0.5 + 0.5 * sin(time * tau / 0.8)
         wave(scene, "ring", actor.pos, radius, "123c35", 0.95, 0)
         wave(scene, "ring", actor.pos, radius, "70ffbb", 0.85 + 0.15 * pulse, 0)
-        -- Одного яркого кольца с тёмной подложкой достаточно; третье не нужно.
-        local label=scene:place_world_label(point(actor.pos.x,actor.pos.y-radius-14/scale),"ПОГЛОТИТЬ",.74)
-        if label then
-            scene:draw_number(point(label.x+1/scale,label.y+1/scale),"ПОГЛОТИТЬ",rgb("102c26",1),.74)
-            scene:draw_number(label,"ПОГЛОТИТЬ",rgb("a2ffcf",1),.74)
-        end
+        -- Только визуальное кольцо; текстовая подсказка больше не нужна.
         return
     end
     if sim:is_chemoreceptor_marked(actor) then

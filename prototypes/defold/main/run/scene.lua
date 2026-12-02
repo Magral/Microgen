@@ -14,7 +14,8 @@ local Scene = {}
 Scene.__index = Scene
 local WIDTH, HEIGHT = Fixture.size[1], Fixture.size[2]
 local CX, CY = WIDTH / 2, HEIGHT * .49
-local PINK = vmath.vector4(1,.46,.52,1)
+local HP_TRACK = vmath.vector4(.04,.11,.14,.42)
+local HP_FILL = vmath.vector4(.70,.80,.79,.60)
 local WHITE = vmath.vector4(1,1,1,1)
 local NEST_LABELS = {"ГЕНОМ", "ПИТАНИЕ", "ПАРАЗИТ"}
 local NEST_LABEL_COLORS = {
@@ -146,6 +147,7 @@ function Scene.new(tissue_atlas)
         walls=pool("substrate",nil,1024), bed=pool("bed",nil,512), landmarks=pool("substrate",nil,48),
         fields=pool("fields",nil,96), organisms=pool("organisms",nil,64), fragments=pool("organisms",nil,96),
         objects=pool("objects",nil,96), effects=pool("effects",nil,192), labels=pool("world_labels",true,96),
+        health_bars=pool("world_labels",nil,128),
         motions=setmetatable({},{__mode="k"}), scale=1,width=WIDTH,height=HEIGHT,
         hud_visible=true,world_label_positions={},
         impact_x=0,impact_y=0,impact_strength=0,
@@ -461,6 +463,15 @@ local function body_art(kind, id, genome, is_player)
     return frame,Art[frame],Fixture.actors[frame_index(frame)+1].radius/1.18
 end
 
+-- Размер сравнивается с фактическим радиусом игрока, не с типом врага.
+local function enemy_health_fraction(actor, player_radius, is_player)
+    if is_player or actor.captured or not actor.r or actor.r<=player_radius
+        or not actor.hp or actor.hp<=0 or not actor.max_hp or actor.max_hp<=0 then return nil end
+    local kind=actor.kind
+    if kind~="prey" and kind~="hunter" and kind~="spitter" and kind~="miniboss" and kind~="boss" then return nil end
+    return math.min(1,actor.hp/actor.max_hp)
+end
+
 function Scene:draw_body(sim, actor, is_player, serial)
     local radius=is_player and sim:body_radius() or actor.r
     local genome=is_player and sim.player_genome or actor.genome
@@ -534,14 +545,21 @@ function Scene:draw_body(sim, actor, is_player, serial)
         look.angle,look.tint,look.pose,look.frozen=angle,tint,slot.pose,nil
         self.next_body_looks[actor.id]=look
     end
-    if not is_player and not actor.captured and actor.max_hp and actor.hp < actor.max_hp then
-        local bar = take(self.effects)
-        sprite(bar,"cells","speck")
-        local bx, by = x, y+radius*self.scale+20
-        position(bar.node,bx,by)
-        size(bar.node,math.max(2, actor.hp/actor.max_hp * radius*self.scale),5)
-        gui.set_color(bar.node,PINK)
-        gui.set_rotation(bar.node,vmath.vector3())
+    local fraction=enemy_health_fraction(actor,sim:body_radius(),is_player)
+    if fraction then
+        -- Тонкая нейтральная шкала с фиксированным экранным пределом.
+        -- Отдельный ленивый пул: не конкурирует с боевыми эффектами.
+        local width=math.max(24,math.min(60,radius*self.scale*.45))
+        local by=y+radius*self.scale+10
+        local track=take(self.health_bars)
+        position(track.node,x,by)
+        size(track.node,width,4)
+        gui.set_color(track.node,HP_TRACK)
+        local bar=take(self.health_bars)
+        local filled=width*fraction
+        position(bar.node,x-width*.5+filled*.5,by)
+        size(bar.node,filled,2.6)
+        gui.set_color(bar.node,HP_FILL)
     end
     if not is_player and not actor.captured then
         if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,phase)
@@ -778,16 +796,17 @@ function Scene:render(sim, breakup_time, camera)
     end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)
-    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end
+    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels,self.health_bars}) do finish(group) end
 end
 
 function Scene:hide()
     Anatomy.hide(self.anatomy)
     self.ocean:hide()
-    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end
+    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels,self.health_bars}) do finish(group) end
 end
 
 -- Exposed for deterministic visual regression tests; gameplay uses the same helper.
+Scene.enemy_health_fraction=enemy_health_fraction
 Scene.feeding_pose=feeding_pose
 Scene.feeding_turn=feeding_turn
 Scene.breathing_scale=breathing_scale

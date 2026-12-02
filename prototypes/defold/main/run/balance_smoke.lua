@@ -2092,6 +2092,7 @@ local function validate_enemy_markers()
         end,
         place_world_label = function(_, position) return position end,
         draw_number = function(_, _, label) labels[#labels + 1] = label end,
+        draw_world_label = function(_, _, label) labels[#labels + 1] = label end,
     }
     local function inspect(kind, ratio, hp, captured)
         frames, labels = {}, {}
@@ -2103,9 +2104,8 @@ local function validate_enemy_markers()
             assert(item.frame ~= "barb", "Hunter must never show the old orange icon")
             if item.frame == "ring" and item.color.y > 0.9 and item.color.x < 0.6 then green = true end
         end
-        local marked = #labels > 0 and labels[#labels] == "ПОГЛОТИТЬ"
-        assert(green == marked, "Absorption label and green ring must agree")
-        return marked, actor
+        assert(#labels==0,"Ordinary enemy markers must not display absorption or flank text")
+        return green, actor
     end
     assert(inspect("prey", 0.5, 100), "Small prey must be clearly marked")
     assert(inspect("hunter", 1.0, 10), "Weakened edible hunter must be marked")
@@ -2137,6 +2137,14 @@ local function validate_enemy_markers()
     assert(not inspect(nil, 0.5, 100) and #frames == 0, "Inactive resident must not be marked")
     assert(not inspect("spitter", 1.0, 100) and #frames == 1 and frames[1].frame == "plume",
         "Non-edible spitter must retain its distinct marker")
+    local function bar(kind,ratio,hp,captured,is_player)
+        return Scene.enemy_health_fraction({kind=kind,r=radius*ratio,hp=hp,max_hp=100,captured=captured},radius,is_player)
+    end
+    assert(bar("hunter",1.01,100)==1 and bar("hunter",2,35)==.35)
+    assert(bar("boss",3,80)==.8 and bar("miniboss",2,10)==.1)
+    assert(bar("prey",.99,10)==nil and bar("hunter",1,100)==nil)
+    assert(bar("hunter",2,0)==nil and bar("hunter",2,100,true)==nil)
+    assert(bar("clone",2,100)==nil and bar("prey",2,100,false,true)==nil)
     print("MICROGEN ENEMY MARKERS READY")
 end
 
