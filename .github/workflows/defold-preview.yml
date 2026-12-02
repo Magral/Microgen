@@ -338,7 +338,7 @@ jobs:
               profile_home="$2/home-$profile"
               log="$2/linux-smoke-$profile.log"
               balance_args=()
-              if [[ "$profile" == standard ]]; then balance_args+=(--config=microgen.smoke_balance=1); fi
+              if [[ "$profile" == standard ]]; then balance_args+=(--config=microgen.smoke_balance=1 --config=microgen.smoke_audio=1); fi
               mkdir -p "$profile_home"
               HOME="$profile_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
                 --config=display.window_width="$width" --config=display.window_height="$height" \
@@ -365,7 +365,10 @@ jobs:
                 if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
                 ready=1
                 grep -Fq "MICROGEN MEMBRANE HIT RESPONSE READY" "$log" || ready=0
-                if [[ "$profile" == standard ]] && ! grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"; then ready=0; fi
+                if [[ "$profile" == standard ]]; then
+                  grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
+                  grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log" || ready=0
+                fi
                 if (( ready )); then break; fi
                 kill -0 "$pid"
                 sleep 0.25
@@ -474,6 +477,8 @@ jobs:
                 grep -Fq "MICROGEN MG15 ACTIVE PACE READY cases=6" "$log"
                 grep -Fq "MICROGEN MG16 AUDIO MIX READY variants=3 voices=6 priority=1 pause=1" "$log"
                 grep -Fq "MICROGEN MG16 AUDIO GAIN READY variants=3 reward_menu=1 completion=1" "$log"
+                grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log"
+                test "$(grep -c 'MICROGEN MG16 NATIVE CUE READY clip=' "$log")" -eq 14
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"

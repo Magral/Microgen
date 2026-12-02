@@ -2181,6 +2181,9 @@ function init(self)
     app.store=Save.new(smoke and "native_smoke" or visual_capture and "native_visual" or nil)
     app.store:load_profile()
     app.audio=Audio.new()
+    if smoke and sys.get_config_string("microgen.smoke_audio","0")=="1" then
+        app.native_audio_smoke=require("main.run.audio_native_smoke").new()
+    end
     app.audio_enabled=app.store.profile.audio_enabled~=false
     app.show_metrics=app.store.profile.show_metrics~=false
     app.diag=Diagnostics.new()
@@ -3147,6 +3150,12 @@ end
 
 function update(self,dt)
     local app=self.app
+    if app.native_audio_smoke then
+        if require("main.run.audio_native_smoke").step(app.native_audio_smoke,dt) then
+            app.native_audio_smoke=nil
+        end
+        return
+    end
     if app.visual_capture then
         app.scene:render(app.sim,nil,app.capture_camera)
         if app.capture_camera.visual_step>0 then
