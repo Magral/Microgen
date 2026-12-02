@@ -2633,6 +2633,7 @@ end
 function M.run()
     validate_mg14_boss_phases()
     validate_mg14_miniboss_patterns()
+    require("main.run.mg14_progression_smoke").run()
     require("main.run.build_diversity_smoke").run()
     validate_world_label_layout()
     validate_pickup_metrics()

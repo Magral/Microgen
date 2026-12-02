@@ -474,6 +474,7 @@ function Simulation:_update_minibosses()
     local nest = self.world.nests[min(#self.world.nests, self.minibosses_spawned * 2 + 2)]
     local p = nest and nest.pos or offset(self.player, self.minibosses_spawned * math.pi + 0.3, 330)
     local enemy = self:spawn_enemy(p, "miniboss")
+    if not enemy then return end
     enemy.r = clamp(self:body_radius() * 1.22, 48, 110)
     enemy.max_hp = (380 + self.elapsed * 0.2) * (1 + 0.14 * (self.stage_index - 1))
     enemy.hp, enemy.speed = enemy.max_hp, 28
@@ -483,6 +484,17 @@ function Simulation:_update_minibosses()
     self.minibosses_spawned, self.next_miniboss_at = self.minibosses_spawned + 1, self.elapsed
     self:_feedback("miniboss", p)
     self:_message("Минибосс: " .. enemy.title)
+end
+
+-- MG-14: открытие главной угрозы фиксируется только после успешного спавна.
+function Simulation:_update_boss_gate()
+    if self.stage_transition or self.boss_spawned or self.minibosses_defeated < self:stage_miniboss_target()
+        or #self.enemies >= ENEMY_CAP then return false end
+    local enemy = self:spawn_enemy(self.world.boss_pos, "boss")
+    if not enemy then return false end
+    self.boss_spawned, self.boss_marker = true, self.world.boss_pos
+    self:_message("Открыт путь к главной угрозе: " .. self:boss_title() .. ". Найди её на карте.")
+    return true
 end
 
 function Simulation:_contact_shape()
@@ -971,11 +983,7 @@ function Simulation:step(dt, x, y)
     self:_update_minibosses()
     self:_update_enemies(dt)
     if self.stage_transition or self:_check_run_death() then return end
-    if not self.boss_spawned and self.minibosses_defeated >= self:stage_miniboss_target() and #self.enemies < ENEMY_CAP then
-        self.boss_spawned, self.boss_marker = true, self.world.boss_pos
-        self:spawn_enemy(self.world.boss_pos, "boss")
-        self:_message("Открыт путь к главной угрозе: " .. self:boss_title() .. ". Найди её на карте.")
-    end
+    self:_update_boss_gate()
     if self.form_action.kind == "rally" then self:_advance_rally(dt) end
     self:_advance_rally_echo()
     self:_attack(dt)
