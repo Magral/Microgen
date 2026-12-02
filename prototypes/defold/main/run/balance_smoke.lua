@@ -2955,6 +2955,25 @@ function M.run()
             results=run_batch("MICROGEN OBJECTIVE RUN",objective,SPECIALIZATION_SEEDS),
         }
     end
+    -- Целевой пилот оценивается отдельно от пассивного контроля: здесь
+    -- доступны гнёзда, элиты и главный босс. Награды за незавершённую
+    -- жизнь не моделируются, события уже получены в ходе забега.
+    local active_cases,active_cores,active_seconds,active_zero=0,0,0,0
+    for _,scenario in ipairs(BRANCHES) do
+        for _,seed in ipairs(SPECIALIZATION_SEEDS) do
+            local result=assert(natural_progression_runs[scenario.form].results[seed])
+            if result.stage>=2 then assert(result.core_events>=13,"Stage clear must credit boss cores") end
+            active_cases=active_cases+1
+            active_cores=active_cores+result.earned_cores
+            active_seconds=active_seconds+result.seconds
+            if result.earned_cores==0 then active_zero=active_zero+1 end
+            print(string.format("MICROGEN MG15 ACTIVE PACE CASE form=%s seed=%d seconds=%.1f stage=%d events=%d finish=%d total=%d outcome=%s",
+                scenario.form,seed,result.seconds,result.stage,result.core_events,result.finish_cores,result.earned_cores,result.outcome))
+        end
+    end
+    assert(active_cases==6)
+    print(string.format("MICROGEN MG15 ACTIVE PACE READY cases=6 cores=%d seconds=%.1f zero=%d cores_per_min=%.3f",
+        active_cores,active_seconds,active_zero,60*active_cores/math.max(1,active_seconds)))
     local natural_colony=assert(natural_progression_runs.colony,"Missing natural colony progression results")
     for _,seed in ipairs(SPECIALIZATION_SEEDS) do
         print_colony_death_diagnostic(seed,"natural",assert(natural_colony.results[seed]))

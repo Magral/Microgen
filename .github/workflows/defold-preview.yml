@@ -218,7 +218,7 @@ jobs:
             cd "$(dirname "$1")"
             # Семнадцать сцен на четырёх разрешениях, включая три фазы босса.
             # Всего 68 PNG; балансная проверка остаётся отдельной.
-            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology boss_phase1 boss_phase2 boss_phase3 research imprints; do
+            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology boss_phase1 boss_phase2 boss_phase3 research imprints family_goals; do
               for profile in standard wide taller narrow; do
                 case "$profile" in
                   standard) width=1230; height=540 ;;
@@ -244,6 +244,7 @@ jobs:
                   colonies) expected_marker="MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4" ;;
                   bosses) expected_marker="MICROGEN VISUAL CAPTURE READY scene=bosses seed=147 stage=4 level=41 boss=1 miniboss=1 spitter=1 telegraphs=ready" ;;
                   mutations) expected_marker="MICROGEN VISUAL CAPTURE READY scene=mutations seed=147 stage=4 level=41 cards=3 volume=3" ;;
+                  family_goals) expected_marker="MICROGEN VISUAL CAPTURE READY scene=family_goals seed=147 stage=4 level=41 goals=4 progress=2,5,1,3" ;;
                   research|imprints) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 legacy=ready focus=colony pending=2" ;;
                   body_menu|inventory|colony_menu|evolution) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 menu=ready" ;;
                   ultimate_predator|ultimate_toxic|ultimate_colony) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 ultimate=ready" ;;
@@ -294,7 +295,7 @@ jobs:
                 printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
               done
             done
-            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 76
+            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 80
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
           python3 tools/verify_visual_captures.py "$RUNNER_TEMP/defold-smoke"
 
@@ -466,6 +467,8 @@ jobs:
                 grep -Fq "MICROGEN MG15 RESEARCH READY prerequisites=1 focus=1 discount=3 queue=1 checkpoint=1" "$log"
                 test "$(grep -c 'MICROGEN MG15 CORE PACE CASE' "$log")" -eq 18
                 grep -Fq "MICROGEN MG15 CORE PACE READY cases=18" "$log"
+                test "$(grep -c 'MICROGEN MG15 ACTIVE PACE CASE' "$log")" -eq 6
+                grep -Fq "MICROGEN MG15 ACTIVE PACE READY cases=6" "$log"
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
