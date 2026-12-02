@@ -321,7 +321,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/defold-smoke"
           mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
           test "${#executables[@]}" -eq 1
-          xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
+          cat > "$RUNNER_TEMP/defold-native-smoke.sh" <<'MICROGEN_NATIVE_SMOKE'
             cd "$(dirname "$1")"
             for profile in standard wide taller narrow; do
               case "$profile" in
@@ -484,7 +484,10 @@ jobs:
               trap - EXIT
               printf "Passed %s profile (%sx%s)\\n" "$profile" "$width" "$height"
             done
-          ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
+          MICROGEN_NATIVE_SMOKE
+          bash -n "$RUNNER_TEMP/defold-native-smoke.sh"
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail \
+            "$RUNNER_TEMP/defold-native-smoke.sh" "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
 
       # Внутренняя сборка для проверки на устройстве. Не создаёт тег или публичный релиз.
       - name: Prepare verified Android candidate for Poco X8 Pro acceptance
