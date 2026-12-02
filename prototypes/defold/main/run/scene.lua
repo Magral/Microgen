@@ -226,8 +226,10 @@ function Scene:render_ground(sim)
         local kind=math.max(0,math.min(2,nest.kind or 0))
         if self:draw_landmark(nest.pos,232,kind,nest.used,world.seed_value) then
             if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
-            self:draw_world_label({x=nest.pos.x,y=nest.pos.y-148},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
-                nest.used and vmath.vector4(.78,.83,.88,1) or NEST_LABEL_COLORS[kind+1],.72)
+            -- Истощённое гнездо отличается видом; подпись оставляем только активным.
+            if not nest.used then
+                self:draw_world_label({x=nest.pos.x,y=nest.pos.y-148},NEST_LABELS[kind+1],NEST_LABEL_COLORS[kind+1],.72)
+            end
         end
     end
     for index,colony in ipairs(world.colonies) do
