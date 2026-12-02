@@ -560,8 +560,46 @@ local function objective_attack_range(sim,enemy)
     return damage_contact+35
 end
 
+-- MG-17: прогноз фактического перемещения с той же инерцией, что в Simulation:step.
+-- Только диагностический пилот, не игровая механика.
+local function late_predicted_position(p,velocity,dx,dy,speed,inertia,t)
+    local response=inertia*(1-math.exp(-t/inertia))
+    return p.x+dx*speed*t+(velocity.x-dx*speed)*response,
+        p.y+dy*speed*t+(velocity.y-dy*speed)*response
+end
+
+local function late_shot_penalty(p,velocity,dx,dy,speed,inertia,r,shot)
+    local closest=math.huge
+    local horizon=math.min(.65,math.max(0,shot.life or 0))
+    if horizon<=0 then return 0 end
+    for i=1,5 do
+        local t=horizon*i/5
+        local px,py=late_predicted_position(p,velocity,dx,dy,speed,inertia,t)
+        local sx,sy=shot.pos.x+shot.vel.x*t,shot.pos.y+shot.vel.y*t
+        closest=math.min(closest,math.sqrt((px-sx)^2+(py-sy)^2))
+    end
+    return math.max(0,r*.78+22-closest)*.16
+end
+
+local function late_heal_goal(sim)
+    if sim.hp>=sim.max_hp*.72 then return nil end
+    local best,best_distance
+    for _,item in ipairs(sim.pickups) do
+        if item.type=="heal" and not item.captured and item.pos then
+            local d=distance(sim.player,item.pos)
+            if d<=780 and (not best or d<best_distance) then best,best_distance=item,d end
+        end
+    end
+    return best and best.pos or nil
+end
+
 local function progression_direction(sim,tick,cache,diagnostics)
     local goal,enemy=progression_target(sim)
+    local predictive=cache and cache.late_predictive and sim.stage_index>=4
+    if predictive then
+        local heal=late_heal_goal(sim)
+        if heal then goal,enemy=heal,nil end
+    end
     if not goal then
         if diagnostics then diagnostics.no_goal_ticks=diagnostics.no_goal_ticks+1 end
         return direction(sim,tick)
@@ -635,6 +673,13 @@ local function progression_direction(sim,tick,cache,diagnostics)
     end
     local len=math.sqrt(dx*dx+dy*dy)
     if len>.001 then dx,dy=dx/len,dy/len end
+    local speed,inertia
+    if predictive then
+        local condition=sim.world.conditions[sim.world:biome(p.x,p.y)]
+        speed=(72+r*.6)*(1+sim.build:passive("speed"))*(condition==1 and .85 or 1)
+        if sim:has_trait("sensory") then speed=speed*.95 end
+        inertia=sim:has_trait("elastic") and .13 or .2
+    end
     local best_x,best_y,best_score=0,0,-math.huge
     for _,candidate in ipairs(DIRECTIONS) do
         local nx,ny=p.x+candidate[1]*22,p.y+candidate[2]*22
@@ -678,17 +723,27 @@ local function progression_direction(sim,tick,cache,diagnostics)
                     local dfield=math.sqrt(fx*fx+fy*fy)
                     local safe=field.r+r*.65+35
                     score=score-math.max(0,safe-dfield)*.045
+                    if predictive and field.life>.15 then
+                        local t=math.min(.45,field.life)
+                        local px,py=late_predicted_position(p,sim.player_velocity,candidate[1],candidate[2],speed,inertia,t)
+                        local future=math.sqrt((px-field.pos.x)^2+(py-field.pos.y)^2)
+                        score=score-math.max(0,field.r+r*.65+15-future)*.055
+                    end
                 end
             end
             for _,shot in ipairs(sim.shots) do
                 if shot.hostile then
-                    local vx,vy=shot.vel.x,shot.vel.y
-                    local speed2=vx*vx+vy*vy
-                    if speed2>1 then
-                        local t=math.max(0,math.min(.65,((nx-shot.pos.x)*vx+(ny-shot.pos.y)*vy)/speed2))
-                        local sx,sy=shot.pos.x+vx*t,shot.pos.y+vy*t
-                        local separation=math.sqrt((nx-sx)^2+(ny-sy)^2)
-                        score=score-math.max(0,r*.78+20-separation)*.12
+                    if predictive then
+                        score=score-late_shot_penalty(p,sim.player_velocity,candidate[1],candidate[2],speed,inertia,r,shot)
+                    else
+                        local vx,vy=shot.vel.x,shot.vel.y
+                        local speed2=vx*vx+vy*vy
+                        if speed2>1 then
+                            local t=math.max(0,math.min(.65,((nx-shot.pos.x)*vx+(ny-shot.pos.y)*vy)/speed2))
+                            local sx,sy=shot.pos.x+vx*t,shot.pos.y+vy*t
+                            local separation=math.sqrt((nx-sx)^2+(ny-sy)^2)
+                            score=score-math.max(0,r*.78+20-separation)*.12
+                        end
                     end
                 end
             end
@@ -696,6 +751,26 @@ local function progression_direction(sim,tick,cache,diagnostics)
         end
     end
     return best_x,best_y
+end
+
+local function validate_mg17_predictive_pilot()
+    local p,velocity={x=0,y=0},{x=0,y=0}
+    local x,y=late_predicted_position(p,velocity,1,0,100,.2,.4)
+    assert(x>22 and x<24 and y==0,"Prediction must include inertia")
+    local shot={pos={x=-100,y=0},vel={x=200,y=0},life=1}
+    local stationary=late_shot_penalty(p,velocity,0,0,110,.2,25,shot)
+    local evade=late_shot_penalty(p,velocity,0,1,110,.2,25,shot)
+    assert(stationary>evade,"Predictive pilot must prefer a lateral dodge")
+    shot.life=0
+    assert(late_shot_penalty(p,velocity,0,0,110,.2,25,shot)==0)
+    local sim=Simulation.new(147,nil,nil,"toxic",{form="toxic",branch="toxic",seed=147})
+    local heal={type="heal",pos={x=sim.player.x+650,y=sim.player.y}}
+    sim.pickups={heal}
+    sim.hp=sim.max_hp*.65
+    assert(late_heal_goal(sim)==heal.pos,"Recover before critical damage")
+    sim.hp=sim.max_hp*.9
+    assert(not late_heal_goal(sim))
+    print("MICROGEN MG17 PREDICTIVE PILOT READY inertia=1 dodge=1 expiry=1 healing=1")
 end
 
 local function validate_colony_combat_pilot()
@@ -1090,7 +1165,7 @@ local function run(seed, scenario, horizon_seconds)
         end
     end
 
-    local pilot_cache={}
+    local pilot_cache={late_predictive=scenario.late_predictive==true}
     local route_diagnostics={no_goal_ticks=0,route_fallbacks=0}
     local nests_seen,minibosses,boss_damage,exposed_damage,boss_hp_remaining=0,0,0,0,0
     local minibosses_spawned,boss_spawned=0,false
@@ -2907,6 +2982,7 @@ function M.run()
     validate_toxin_overlap()
     validate_mg17_toxin_limit()
     validate_mg17_reactor_resistance()
+    validate_mg17_predictive_pilot()
     validate_colony_coverage()
     validate_contact_balance()
     validate_resident_start_safety()
@@ -3179,7 +3255,8 @@ function M.run()
                 local late=Util.copy(scenario)
                 late.start_stage,late.start_level,late.start_elapsed=4,41,600
                 late.enter_late_stage,late.evolve,late.progression=true,true,true
-                late.name="предрелизная поздняя диагностика"
+                late.late_predictive=true
+                late.name="предрелизная поздняя диагностика с прогнозом"
                 late.run_marker="MICROGEN MG17 LATE RUN"
                 local result=run(seed,late,600)
                 assert(result.stage>=4 and result.stage<=5 and result.max_boss_phase<=3
