@@ -593,10 +593,43 @@ local function late_heal_goal(sim)
     return best and best.pos or nil
 end
 
+-- Восстановление только в существующих безопасных зонах.
+-- Не лечим игрока из теста: ждём штатной регенерации, удерживая цель
+-- до восстановления, чтобы не метаться между боем и убежищем.
+local function late_recovery_goal(sim,cache)
+    local health=sim.hp/math.max(1,sim.max_hp)
+    if health>=.85 then cache.recovery_goal=nil;return nil,false end
+    if not cache.recovery_goal and health<.42 then
+        local best,best_distance
+        local clearance=math.min(26,sim:body_radius()*.65)
+        for _,colony in ipairs(sim.world.colonies) do
+            local d=distance(sim.player,colony.pos)
+            if d<=900 and (not best or d<best_distance)
+                and route_waypoint(sim.world,sim.player,colony.pos,clearance,{}) then
+                best,best_distance=colony.pos,d
+            end
+        end
+        cache.recovery_goal=best
+    end
+    local goal=cache.recovery_goal
+    if not goal then return nil,false end
+    return goal,distance(sim.player,goal)<70 and sim:_safe_zone(sim.player)
+end
+
+local function late_colony_exposed_range(sim,enemy)
+    return math.max(enemy.r+80,enemy.r+sim:body_radius()*.75+24)
+end
+
 local function progression_direction(sim,tick,cache,diagnostics)
     local goal,enemy=progression_target(sim)
     local predictive=cache and cache.late_predictive and sim.stage_index>=4
-    if predictive then
+    local recovering=false
+    if cache and cache.late_recovery and sim.stage_index>=4 then
+        local shelter,wait=late_recovery_goal(sim,cache)
+        if wait then return 0,0 end
+        if shelter then goal,enemy,recovering=shelter,nil,true end
+    end
+    if predictive and not recovering then
         local heal=late_heal_goal(sim)
         if heal then goal,enemy=heal,nil end
     end
@@ -612,6 +645,13 @@ local function progression_direction(sim,tick,cache,diagnostics)
     local combat_range
     if enemy then
         combat_range=objective_attack_range(sim,enemy)
+        if cache and cache.late_recovery and sim.stage_index>=4 and sim.run_loadout.form=="colony"
+            and enemy.kind=="boss" and (enemy.boss_exposed or 0)>0 and sim.hp>=sim.max_hp*.65 then
+            -- Копии проводят большую часть орбиты за пределом ткани босса
+            -- при старом радиусе r+111. В окно уязвимости сокращаем дистанцию,
+            -- оставляя запас 24 над повреждающим контактом.
+            combat_range=late_colony_exposed_range(sim,enemy)
+        end
         local ux,uy=(p.x-goal.x)/math.max(d,.001),(p.y-goal.y)/math.max(d,.001)
         waypoint={x=goal.x+ux*combat_range,y=goal.y+uy*combat_range}
         -- Поздние крупные тела: точка безопасной орбиты может лежать в стене,
@@ -771,6 +811,32 @@ local function validate_mg17_predictive_pilot()
     sim.hp=sim.max_hp*.9
     assert(not late_heal_goal(sim))
     print("MICROGEN MG17 PREDICTIVE PILOT READY inertia=1 dodge=1 expiry=1 healing=1")
+end
+
+local function validate_mg17_recovery_pilot()
+    local sim=Simulation.new(147,nil,nil,"colony",{form="colony",branch="colony",seed=147})
+    local p=sim.player
+    sim.world.colonies={{pos=p}}
+    local cache={late_recovery=true}
+    sim.hp=sim.max_hp*.40
+    local hp=sim.hp
+    local goal,wait=late_recovery_goal(sim,cache)
+    assert(goal==p and wait and sim.hp==hp,"Shelter recovery must wait without granting HP")
+    sim.hp=sim.max_hp*.70
+    goal,wait=late_recovery_goal(sim,cache)
+    assert(goal==p and wait,"Recovery must retain shelter until sufficiently healed")
+    sim.hp=sim.max_hp*.86
+    goal,wait=late_recovery_goal(sim,cache)
+    assert(not goal and not wait and not cache.recovery_goal,"Recovery must resume objective after healing")
+    sim.hp=sim.max_hp*.40
+    sim.world.colonies={}
+    assert(not late_recovery_goal(sim,cache),"Missing shelter must not prevent ordinary objectives")
+    local boss={r=140}
+    local range=late_colony_exposed_range(sim,boss)
+    assert(range>=boss.r+sim:body_radius()*.75+24 and range<=boss.r+123,
+        "Exposed-boss orbit must avoid contact and permit clone hits")
+    assert(range<colony_attack_range(sim,boss),"Exposed orbit should provide more clone contact")
+    print("MICROGEN MG17 RECOVERY PILOT READY shelter=1 hysteresis=1 no_free_heal=1 orbit=1")
 end
 
 local function validate_colony_combat_pilot()
@@ -1165,7 +1231,7 @@ local function run(seed, scenario, horizon_seconds)
         end
     end
 
-    local pilot_cache={late_predictive=scenario.late_predictive==true}
+    local pilot_cache={late_predictive=scenario.late_predictive==true,late_recovery=scenario.late_recovery==true}
     local route_diagnostics={no_goal_ticks=0,route_fallbacks=0}
     local nests_seen,minibosses,boss_damage,exposed_damage,boss_hp_remaining=0,0,0,0,0
     local minibosses_spawned,boss_spawned=0,false
@@ -2983,6 +3049,7 @@ function M.run()
     validate_mg17_toxin_limit()
     validate_mg17_reactor_resistance()
     validate_mg17_predictive_pilot()
+    validate_mg17_recovery_pilot()
     validate_colony_coverage()
     validate_contact_balance()
     validate_resident_start_safety()
@@ -3255,8 +3322,12 @@ function M.run()
                 local late=Util.copy(scenario)
                 late.start_stage,late.start_level,late.start_elapsed=4,41,600
                 late.enter_late_stage,late.evolve,late.progression=true,true,true
-                late.late_predictive=true
-                late.name="предрелизная поздняя диагностика с прогнозом"
+                -- Одинаковые правила для обоих seed каждой формы.
+                -- У колонии возвращаем проверенную орбитальную стратегию;
+                -- у реактора сохраняем прогноз траекторий.
+                late.late_predictive=late.form=="toxic"
+                late.late_recovery=true
+                late.name="предрелизная поздняя диагностика с восстановлением"
                 late.run_marker="MICROGEN MG17 LATE RUN"
                 local result=run(seed,late,600)
                 assert(result.stage>=4 and result.stage<=5 and result.max_boss_phase<=3

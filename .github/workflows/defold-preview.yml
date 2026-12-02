@@ -482,6 +482,7 @@ jobs:
                 grep -Fq "MICROGEN MG17 TOXIN LIMIT READY forms=3 early=1 single=1 overlap=1 expiry=1 safe=1" "$log"
                 grep -Fq "MICROGEN MG17 REACTOR READY early=1 unevolved=1 toxin=1 projectile=1 armor=1 restore=1 cocoon=1" "$log"
                 grep -Fq "MICROGEN MG17 PREDICTIVE PILOT READY inertia=1 dodge=1 expiry=1 healing=1" "$log"
+                grep -Fq "MICROGEN MG17 RECOVERY PILOT READY shelter=1 hysteresis=1 no_free_heal=1 orbit=1" "$log"
                 grep -Fq "MICROGEN MG17 LATE READY cases=4 transition=1 start_stage=4 age=600 horizon=600" "$log"
                 test "$(grep -c 'MICROGEN MG17 LATE RESULT form=' "$log")" -eq 4
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
