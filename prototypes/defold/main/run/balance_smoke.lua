@@ -933,9 +933,26 @@ local function run(seed, scenario, horizon_seconds)
     local target_stage=start_stage+1
     if scenario.start_stage then
         -- Изолированная диагностическая фикстура позднего уровня, не новый старт игры.
-        sim.stage_index=start_stage
-        sim.level=scenario.start_level or 41
+        if scenario.enter_late_stage then
+            -- Подготовленная фикстура уровня, но мир/экосистема/ресурсы
+            -- создаются штатным переходом, а не переименованием первой стадии.
+            sim.stage_index=start_stage-1
+            sim.level=scenario.start_level or 41
+            sim.elapsed=scenario.start_elapsed or 600
+            sim.stage_transition=true
+            sim.pending_stage_seed=seed
+            assert(sim:enter_next_stage(),"Late fixture must use stage transition")
+            assert(sim.stage_index==start_stage and sim.world.seed_value==seed
+                and #sim.enemies==0 and sim.minibosses_spawned==0 and sim.minibosses_defeated==0
+                and not sim.boss_spawned and not sim.stage_transition)
+            for _,nest in ipairs(sim.world.nests) do assert(not nest.used) end
+            initial_world_seed=sim.world.seed_value
+        else
+            sim.stage_index=start_stage
+            sim.level=scenario.start_level or 41
+        end
     end
+    local initial_elapsed=sim.elapsed
     assert(sim.build:rank(starter) == 1, "Balance run must start with its form's organ")
     assert(sim.build:rank(signature) > 0, "Balance run must equip its form signature organ")
     for id,rank in pairs(scenario.seed_organs or {}) do sim.build.organs[id]=rank end
@@ -1282,7 +1299,7 @@ local function run(seed, scenario, horizon_seconds)
         synergy_triggers.acid_bite,synergy_triggers.enzyme_target,synergy_triggers.shared_shell,
         pickups.dna,pickups.dna_xp,pickups.early_dna,pickups.heal,pickups.heal_hp))
     local finish_cores=sim.outcome=="victory" and 2 or (sim.outcome=="death" and sim.elapsed>=60 and 1 or 0)
-    return {core_events=core_events,finish_cores=finish_cores,earned_cores=core_events+finish_cores,
+    return {duration=sim.elapsed-initial_elapsed,core_events=core_events,finish_cores=finish_cores,earned_cores=core_events+finish_cores,
         alive=sim.outcome=="",losses=sim.outcome=="death" and 1 or 0,seconds=sim.elapsed,hp=sim.hp,
         level=sim.level,kills=sim.kills,absorbed=sim.absorbed or 0,stage=sim.stage_index,biomass=sim.build.biomass,
         dna_pickups=pickups.dna,dna_xp=pickups.dna_xp,early_dna=pickups.early_dna,
@@ -3085,6 +3102,32 @@ function M.run()
         collectgarbage("collect")
     end
     print("MICROGEN MG14 LATE COMBAT READY cases="..late_count.." horizon=600 start_stage=4")
+    -- MG-17: предрелизный риск. Не подменяем прежние три контрольных
+    -- забега и не форсируем победу. Вход на стадию через штатный метод,
+    -- фиксированный поздний возраст, два seed для каждой проблемной формы.
+    local risk_cases=0
+    for _,scenario in ipairs(EVOLUTION_SCENARIOS) do
+        if scenario.form~="predator" then
+            for _,seed in ipairs(SPECIALIZATION_SEEDS) do
+                local late=Util.copy(scenario)
+                late.start_stage,late.start_level,late.start_elapsed=4,41,600
+                late.enter_late_stage,late.evolve,late.progression=true,true,true
+                late.name="предрелизная поздняя диагностика"
+                late.run_marker="MICROGEN MG17 LATE RUN"
+                local result=run(seed,late,600)
+                assert(result.stage>=4 and result.stage<=5 and result.max_boss_phase<=3
+                    and result.world_seed==seed and result.duration>=0 and result.duration<=600.01)
+                print(string.format("MICROGEN MG17 LATE RESULT form=%s seed=%d duration=%.1f stage=%d nests=%d elites=%d boss=%d phase=%d hp=%.1f boss_hp=%.1f damage=%.1f fallback=%d reason=%s",
+                    late.form,seed,result.duration,result.stage,result.nests_seen,result.minibosses,
+                    result.boss_spawned and 1 or 0,result.max_boss_phase,result.hp,result.boss_hp_remaining,
+                    result.boss_damage,result.route_fallbacks,result.stop_reason))
+                risk_cases=risk_cases+1
+                collectgarbage("collect")
+            end
+        end
+    end
+    assert(risk_cases==4)
+    print("MICROGEN MG17 LATE READY cases=4 transition=1 start_stage=4 age=600 horizon=600")
     print("MICROGEN STAGE SIX BALANCE READY")
     print("MICROGEN BALANCE SMOKE READY")
 end
