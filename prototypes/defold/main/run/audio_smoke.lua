@@ -1,0 +1,57 @@
+local Audio=require "main.run.audio"
+local M={}
+
+function M.run()
+    local calls,stopped,posts,pauses={}, {}, {}, {}
+    local backend={
+        play=function(url,options,callback)
+            local id=#calls+1
+            calls[id]={url=url,gain=options.gain,callback=callback}
+            return id
+        end,
+        stop=function(url,options) stopped[#stopped+1]={url=url,id=options.play_id} end,
+        pause=function(url,paused) pauses[url]=paused end,
+        post=function(url,kind,data) posts[#posts+1]={url=url,gain=data.gain} end,
+    }
+    local audio=Audio.new(backend)
+    local sim={run_id="audio-fixture",elapsed=0,player_velocity={x=110,y=0},
+        body_radius=function() return 34 end,feedback={}}
+    local function step(dt,events,paused,enabled)
+        sim.elapsed=sim.elapsed+dt
+        sim.feedback=events or {}
+        audio:consume(sim,enabled~=false,paused,dt)
+    end
+    step(.1,{{kind="hurt",source="projectile",amount=8},{kind="hurt",source="toxin",amount=1}})
+    assert(calls[1].url=="/audio#hurt_projectile")
+    step(.1,{{kind="hurt",source="toxin",amount=3}})
+    assert(#calls==1,"Shared damage cooldown must suppress a burst")
+    step(.9,{{kind="hurt",source="toxin",amount=3}})
+    assert(calls[2].url=="/audio#hurt_toxin")
+    step(.9,{{kind="hurt",source="collision",amount=5}})
+    assert(calls[3].url=="/audio#hurt")
+    step(.5,{{kind="reward",tier=3}})
+    assert(calls[4].url=="/audio#reward_rare")
+    step(.5,{{kind="absorb"}})
+    step(.8,{{kind="absorb"}})
+    assert(#calls==6)
+    step(.1,{{kind="attack_warning"}})
+    assert(#calls==7 and calls[7].url=="/audio#attack_warning" and stopped[1].url=="/audio#absorb",
+        "Immediate warning must replace the lowest-priority voice")
+    step(.8,{{kind="biome"}})
+    step(.7,{{kind="biome"}})
+    -- At most one remaining absorb can be replaced; biome cannot evict itself or warnings below its priority.
+    assert(#calls<=9 and #audio.voices==6)
+    for _,entry in ipairs(stopped) do assert(entry.url~="/audio#attack_warning") end
+    assert(#posts>0)
+    step(.1,{},true)
+    assert(posts[#posts].gain==0 and pauses["/audio#hurt_projectile"] and pauses["/audio#hurt_toxin"])
+    step(.5,{{kind="level_up"}},true)
+    assert(calls[#calls].url=="/audio#level_up")
+    step(.1,{},false,false)
+    for _,voice in ipairs(audio.voices) do assert(not voice.id) end
+    audio:stop()
+    assert(audio.clock==-1 and not next(audio.pending))
+    print("MICROGEN MG16 AUDIO MIX READY variants=3 voices=6 priority=1 pause=1")
+end
+
+return M

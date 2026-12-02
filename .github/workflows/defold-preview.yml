@@ -469,6 +469,7 @@ jobs:
                 grep -Fq "MICROGEN MG15 CORE PACE READY cases=18" "$log"
                 test "$(grep -c 'MICROGEN MG15 ACTIVE PACE CASE' "$log")" -eq 6
                 grep -Fq "MICROGEN MG15 ACTIVE PACE READY cases=6" "$log"
+                grep -Fq "MICROGEN MG16 AUDIO MIX READY variants=3 voices=6 priority=1 pause=1" "$log"
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"

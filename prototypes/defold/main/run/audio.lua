@@ -5,12 +5,15 @@ local VOICE_CAP = 6
 local GLOBAL_INTERVAL = 0.4
 local PRIORITY = {"miniboss", "danger", "hurt", "level_up", "organ", "heal", "reward", "nest", "biome"}
 local MENU_CUE = {level_up = true, organ = true, heal = true}
+local WEIGHT = {attack_warning=100,miniboss=90,danger=80,hurt=70,level_up=60,organ=50,heal=40,reward=30,nest=20,biome=10,absorb=1}
 local PENDING_KIND = {}
 for _, kind in ipairs(PRIORITY) do PENDING_KIND[kind] = true end
 local CUE = {
     miniboss = "/audio#miniboss",
     danger = "/audio#danger",
     hurt = "/audio#hurt",
+    hurt_projectile = "/audio#hurt_projectile",
+    hurt_toxin = "/audio#hurt_toxin",
     attack_warning = "/audio#attack_warning",
     level_up = "/audio#level_up",
     organ = "/audio#organ",
@@ -31,9 +34,10 @@ local GAIN = {
     level_up = .34, organ = .29, heal = .29, nest = .32, biome = .25,
 }
 
-function Audio.new()
+function Audio.new(backend)
+    backend = backend or {play=sound.play,stop=sound.stop,pause=sound.pause,post=msg.post}
     local mixer = setmetatable({
-        clock = -1, last_global = -100, last = {}, pending = {}, voices = {},
+        backend=backend, clock = -1, last_global = -100, last = {}, pending = {}, voices = {},
         paused = false, movement_gain = 0, sent_gain = 0, sent_rate = 0,
     }, Audio)
     for i = 1, VOICE_CAP do mixer.voices[i] = {} end
@@ -50,7 +54,7 @@ end
 
 local function stop_movement(self)
     if self.sent_gain > 0 then
-        msg.post("/audio#movement_driver", "movement_sound", {gain = 0})
+        self.backend.post("/audio#movement_driver", "movement_sound", {gain = 0})
         self.sent_gain = 0
     end
 end
@@ -58,7 +62,7 @@ end
 local function stop_sounds(self)
     for _, voice in ipairs(self.voices) do
         if voice.id then
-            sound.stop(voice.url, {play_id = voice.id})
+            self.backend.stop(voice.url, {play_id = voice.id})
             voice.id = nil
         end
     end
@@ -76,7 +80,11 @@ end
 local function set_paused(self, paused)
     if paused == self.paused then return end
     for kind, url in pairs(CUE) do
-        if not MENU_CUE[kind] then sound.pause(url, paused) end
+        if not MENU_CUE[kind] then self.backend.pause(url, paused) end
+    end
+    if paused then
+        stop_movement(self)
+        self.movement_gain=0
     end
     self.paused = paused
 end
@@ -93,7 +101,7 @@ local function update_movement(self, sim, dt)
     end
     local rate = math.max(0.72, math.min(1.25, 1.07 - sim:body_radius() * 0.003 + speed * 0.001))
     if self.sent_gain == 0 or math.abs(gain - self.sent_gain) >= 0.001 or math.abs(rate - self.sent_rate) >= 0.005 then
-        msg.post("/audio#movement_driver", "movement_sound", {gain = gain, rate = rate})
+        self.backend.post("/audio#movement_driver", "movement_sound", {gain = gain, rate = rate})
         self.sent_gain, self.sent_rate = gain, rate
     end
 end
@@ -104,19 +112,23 @@ local function play(self, kind, now, event)
     local clip = kind
     if kind == "reward" and (event.tier or 1) >= 2 then
         clip = "reward_rare"
+    elseif kind=="hurt" then
+        if event.source=="projectile" then clip="hurt_projectile"
+        elseif event.source=="toxin" then clip="hurt_toxin" end
     end
 
-    local chosen = self.voices[1]
+    local weight=WEIGHT[kind]
+    local chosen
     for _, voice in ipairs(self.voices) do
-        if not voice.id then
-            chosen = voice
-            break
-        end
-        if voice.started < chosen.started then chosen = voice end
+        if not voice.id then chosen=voice;break end
+        if not chosen or voice.weight<chosen.weight or
+            (voice.weight==chosen.weight and voice.started<chosen.started) then chosen=voice end
     end
-    if chosen.id then sound.stop(chosen.url, {play_id = chosen.id}) end
-    chosen.url, chosen.started = CUE[clip], now
-    chosen.id = sound.play(chosen.url, {gain = GAIN[group]}, self.on_sound_finished)
+    -- Слабый эффект не обрывает уже звучащий телеграф или важную награду.
+    if chosen.id and chosen.weight>weight then return false end
+    if chosen.id then self.backend.stop(chosen.url, {play_id = chosen.id}) end
+    chosen.url, chosen.started, chosen.weight = CUE[clip], now, weight
+    chosen.id = self.backend.play(chosen.url, {gain = GAIN[group]}, self.on_sound_finished)
     self.last[group], self.last_global = now, now
     return true
 end
@@ -135,7 +147,12 @@ function Audio:consume(sim, enabled, paused, dt)
     local absorb, attack_warning
     for _, event in ipairs(sim.feedback) do
         local kind = event.kind
-        if PENDING_KIND[kind] then self.pending[kind] = {event = event, time = now}
+        if PENDING_KIND[kind] then
+            local prior=self.pending[kind]
+            -- При серии попаданий не заменяем сильный сигнал слабым.
+            if kind~="hurt" or not prior or (event.amount or 0)>=(prior.event.amount or 0) then
+                self.pending[kind] = {event = event, time = now}
+            end
         elseif kind == "attack_warning" then attack_warning = event
         elseif kind == "absorb" then absorb = event end
     end

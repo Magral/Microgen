@@ -2799,6 +2799,7 @@ local function validate_mg15_family_goals()
 end
 
 function M.run()
+    require("main.run.audio_smoke").run()
     validate_mg15_family_goals()
     validate_mg15_research_progress()
     validate_mg15_elite_economy()
