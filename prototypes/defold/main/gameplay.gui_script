@@ -1919,7 +1919,7 @@ local function prepare_visual_capture(app,scene_name)
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
-        or scene_name=="ecology" or boss_phase_capture,
+        or scene_name=="ecology" or scene_name=="research" or scene_name=="imprints" or boss_phase_capture,
         "Неизвестная сцена визуального захвата")
     local ultimate_form=({ultimate_predator="predator",ultimate_toxic="toxic",ultimate_colony="colony"})[scene_name]
     local form=ultimate_form or "predator"
@@ -2015,6 +2015,24 @@ local function prepare_visual_capture(app,scene_name)
             }
             sim.build.biomass=30
         end
+    elseif scene_name=="research" or scene_name=="imprints" then
+        park_landmarks()
+        camera={x=center,y=y,scale=1.5}
+        local profile=Copy(app.store.profile)
+        profile.cores=2
+        profile.legacy=Legacy.defaults()
+        profile.legacy.research={"memory","sensory"}
+        profile.legacy.focus="colony"
+        profile.legacy.knowledge.structure=3
+        local imprint={id="devour",recipe=sim.player_genome,origin={generation=1,biome=1,elapsed=60}}
+        local other={id="acid",recipe=sim.player_genome,origin={generation=2,biome=2,elapsed=120}}
+        profile.legacy.imprints={imprint}
+        profile.legacy.pending={imprint,other}
+        profile.legacy.pending_queue={{other}}
+        profile.legacy.selected_imprint="devour"
+        app.store.profile=profile
+        local progress=Legacy.focus_progress(profile)
+        assert(progress.id=="colony" and progress.cost==5 and progress.remaining==3)
     elseif scene_name=="mutations" then
         park_landmarks()
         sim.pending_levels=1
@@ -2109,13 +2127,15 @@ local function prepare_visual_capture(app,scene_name)
     app.audio_enabled=false
     app:show_run()
     app:draw_hud()
-    local menu_screens={mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry"}
+    local menu_screens={mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry",research="legacy_research",imprints="legacy"}
     local menu_start=socket.gettime()
     if scene_name=="mutations" then app:level_up()
     elseif scene_name=="body_menu" then app:body(true)
     elseif scene_name=="inventory" then app:inventory(1,true,"equipped")
     elseif scene_name=="colony_menu" then app:colony(1)
     elseif scene_name=="evolution" then Panels.catalog(app,"evolutions",1,function() end,"tentacle")
+    elseif scene_name=="research" then Panels.legacy(app,"research",1,function() end)
+    elseif scene_name=="imprints" then Panels.legacy(app,"imprint",1,function() end)
     elseif scene_name~="run" then hide_visual_capture_hud(app) end
     app.focused=true
     app.toast_time=0
@@ -3148,6 +3168,13 @@ function update(self,dt)
                     assert(app.modal.live_portrait,"Нужен живой портрет организма")
                 end
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4 level=41 menu=ready")
+            elseif app.capture_scene=="research" or app.capture_scene=="imprints" then
+                local inheritance=Legacy.normalize(app.store.profile)
+                local progress=Legacy.focus_progress(app.store.profile)
+                assert(inheritance.focus=="colony" and progress.remaining==3 and #inheritance.pending==2
+                    and #inheritance.pending_queue==1 and #inheritance.imprints==1)
+                assert(app.screen==(app.capture_scene=="research" and "legacy_research" or "legacy"))
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4 level=41 legacy=ready focus=colony pending=2")
             elseif app.capture_scene=="mutations" then
                 assert(app.screen=="level" and #app.sim:prepare_offers()==3,"Нужны три карточки мутаций")
                 local art=app.modal.organ_art or {}

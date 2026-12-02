@@ -918,6 +918,17 @@ local function run(seed, scenario, horizon_seconds)
     end
     local sim = Simulation.new(seed, unlocked, nil, branch, {form = branch, branch = branch, seed = seed, imprint = signature})
     local initial_world_seed=sim.world.seed_value
+    -- Считаем те же уникальные события, которые GUI зачисляет в профиль.
+    -- Не добавляем наград и не меняем порядок событий симуляции.
+    local core_tokens,core_events={},0
+    local original_event=sim._event
+    sim._event=function(self,kind,entry)
+        if kind=="core" and entry.token and not core_tokens[entry.token] then
+            core_tokens[entry.token]=true
+            core_events=core_events+entry.amount
+        end
+        return original_event(self,kind,entry)
+    end
     local start_stage=scenario.start_stage or 1
     local target_stage=start_stage+1
     if scenario.start_stage then
@@ -1270,7 +1281,9 @@ local function run(seed, scenario, horizon_seconds)
         sim.outcome=="" and "alive" or sim.outcome,steps,max_enemies,max_fields,max_remains,
         synergy_triggers.acid_bite,synergy_triggers.enzyme_target,synergy_triggers.shared_shell,
         pickups.dna,pickups.dna_xp,pickups.early_dna,pickups.heal,pickups.heal_hp))
-    return {alive=sim.outcome=="",losses=sim.outcome=="death" and 1 or 0,seconds=sim.elapsed,hp=sim.hp,
+    local finish_cores=sim.outcome=="victory" and 2 or (sim.outcome=="death" and sim.elapsed>=60 and 1 or 0)
+    return {core_events=core_events,finish_cores=finish_cores,earned_cores=core_events+finish_cores,
+        alive=sim.outcome=="",losses=sim.outcome=="death" and 1 or 0,seconds=sim.elapsed,hp=sim.hp,
         level=sim.level,kills=sim.kills,absorbed=sim.absorbed or 0,stage=sim.stage_index,biomass=sim.build.biomass,
         dna_pickups=pickups.dna,dna_xp=pickups.dna_xp,early_dna=pickups.early_dna,
         heal_pickups=pickups.heal,pickup_heal_hp=pickups.heal_hp,damage_dealt=sim.combat_stats.damage_dealt,
@@ -2800,6 +2813,7 @@ function M.run()
     local form_ability_counters={}
     local survival_baseline=require("main.run.survival_baseline")
     local survival_controls=0
+    local economy_cores,economy_seconds,economy_zero=0,0,0
     for _,scenario in ipairs(BRANCHES) do
         local seconds,levels,kills,absorbed,dealt,damage,stages,survivors=0,0,0,0,0,0,0,0
         local paired={}
@@ -2807,6 +2821,12 @@ function M.run()
             local result=run(seed,scenario)
             survival_baseline.check(scenario.form,seed,result)
             survival_controls=survival_controls+1
+            assert(result.earned_cores>=0 and result.earned_cores==result.core_events+result.finish_cores)
+            economy_cores=economy_cores+result.earned_cores
+            economy_seconds=economy_seconds+result.seconds
+            if result.earned_cores==0 then economy_zero=economy_zero+1 end
+            print(string.format("MICROGEN MG15 CORE PACE CASE form=%s seed=%d seconds=%.1f events=%d finish=%d total=%d outcome=%s",
+                scenario.form,seed,result.seconds,result.core_events,result.finish_cores,result.earned_cores,result.outcome))
             paired[seed]=result
             seconds,levels,kills,absorbed,dealt,damage,stages=seconds+result.seconds,levels+result.level,
                 kills+result.kills,absorbed+result.absorbed,dealt+result.damage_dealt,
@@ -2821,6 +2841,8 @@ function M.run()
     end
     assert(survival_controls==18,"All survival controls must be checked")
     print("MICROGEN MG12 SURVIVAL CONTROL READY forms=3 seeds=6 exact_outcomes=18")
+    print(string.format("MICROGEN MG15 CORE PACE READY cases=18 cores=%d seconds=%.1f zero=%d cores_per_min=%.3f",
+        economy_cores,economy_seconds,economy_zero,60*economy_cores/math.max(1,economy_seconds)))
     -- BRANCHES — контрольные базовые забеги без высшей эволюции; обе способности закрыты.
     for _,scenario in ipairs(HYBRID_SCENARIOS) do
         local active=run_batch("MICROGEN HYBRID BALANCE RUN",scenario,HYBRID_SEEDS)
