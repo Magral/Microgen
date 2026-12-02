@@ -620,6 +620,22 @@ local function late_colony_exposed_range(sim,enemy)
     return math.max(enemy.r+80,enemy.r+sim:body_radius()*.75+24)
 end
 
+-- Во время активного боя не выбираем орбиту внутри убежища:
+-- там босс не начинает заряд, а закрытая мембрана не пропускает
+-- обычные атаки копий. Отступление на восстановление остаётся отдельной целью.
+local function late_boss_orbit_point(sim,enemy,range,clearance)
+    local best,best_distance
+    for i=0,15 do
+        local angle=i*math.pi/8
+        local q={x=enemy.pos.x+math.cos(angle)*range,y=enemy.pos.y+math.sin(angle)*range}
+        if sim.world:walkable(q.x,q.y,clearance) and not sim:_safe_zone(q) then
+            local d=distance(sim.player,q)
+            if not best or d<best_distance then best,best_distance=q,d end
+        end
+    end
+    return best
+end
+
 local function progression_direction(sim,tick,cache,diagnostics)
     local goal,enemy=progression_target(sim)
     local predictive=cache and cache.late_predictive and sim.stage_index>=4
@@ -643,6 +659,9 @@ local function progression_direction(sim,tick,cache,diagnostics)
     local dx,dy=0,0
     local waypoint=goal
     local combat_range
+    local forced_orbit=false
+    local engage=enemy and enemy.kind=="boss" and cache and cache.late_engage
+        and sim.stage_index>=4 and sim.run_loadout.form=="colony"
     if enemy then
         combat_range=objective_attack_range(sim,enemy)
         if cache and cache.late_recovery and sim.stage_index>=4 and sim.run_loadout.form=="colony"
@@ -654,6 +673,14 @@ local function progression_direction(sim,tick,cache,diagnostics)
         end
         local ux,uy=(p.x-goal.x)/math.max(d,.001),(p.y-goal.y)/math.max(d,.001)
         waypoint={x=goal.x+ux*combat_range,y=goal.y+uy*combat_range}
+        if engage and (sim:_safe_zone(p) or sim:_safe_zone(waypoint)
+            or not sim.world:walkable(waypoint.x,waypoint.y,clearance)) then
+            local outside=late_boss_orbit_point(sim,enemy,combat_range,clearance)
+            if outside then
+                waypoint=outside
+                forced_orbit=true
+            end
+        end
         -- Поздние крупные тела: точка безопасной орбиты может лежать в стене,
         -- даже когда сам противник достижим. Ищем другую сторону кольца.
         if sim.stage_index>=4 and not sim.world:walkable(waypoint.x,waypoint.y,clearance) then
@@ -678,7 +705,7 @@ local function progression_direction(sim,tick,cache,diagnostics)
             end
         end
     end
-    if enemy and d<combat_range+50 and (sim.stage_index<4 or direct) then
+    if enemy and not forced_orbit and d<combat_range+50 and (sim.stage_index<4 or direct) then
         local ux,uy=(goal.x-p.x)/math.max(d,.001),(goal.y-p.y)/math.max(d,.001)
         local error=d-combat_range
         local radial=math.max(-1,math.min(1,error/34))
@@ -726,6 +753,7 @@ local function progression_direction(sim,tick,cache,diagnostics)
         if sim.world:walkable(nx,ny,clearance) then
             local next_pos={x=nx,y=ny}
             local score=candidate[1]*dx+candidate[2]*dy
+            if engage and sim:_safe_zone(next_pos) then score=score-2 end
             if enemy then
                 local next_distance=distance(next_pos,enemy.pos)
                 local safe_distance=enemy.r+r*.75+24
@@ -837,6 +865,22 @@ local function validate_mg17_recovery_pilot()
         "Exposed-boss orbit must avoid contact and permit clone hits")
     assert(range<colony_attack_range(sim,boss),"Exposed orbit should provide more clone contact")
     print("MICROGEN MG17 RECOVERY PILOT READY shelter=1 hysteresis=1 no_free_heal=1 orbit=1")
+end
+
+local function validate_mg17_engagement_pilot()
+    local sim=Simulation.new(147,nil,nil,"colony",{form="colony",branch="colony",seed=147})
+    local p=sim.player
+    local enemy={kind="boss",pos={x=p.x+220,y=p.y},r=140}
+    sim.world.colonies={{pos=p}}
+    local original=sim.world.walkable
+    sim.world.walkable=function() return true end
+    local q=assert(late_boss_orbit_point(sim,enemy,220,26))
+    assert(not sim:_safe_zone(q) and math.abs(distance(q,enemy.pos)-220)<1e-6,
+        "Boss engagement must select a walkable attack orbit outside shelters")
+    sim.world.walkable=function() return false end
+    assert(not late_boss_orbit_point(sim,enemy,220,26),"No valid orbit must fall back to ordinary navigation")
+    sim.world.walkable=original
+    print("MICROGEN MG17 ENGAGEMENT PILOT READY outside_shelter=1 orbit=1 fallback=1")
 end
 
 local function validate_colony_combat_pilot()
@@ -1231,13 +1275,15 @@ local function run(seed, scenario, horizon_seconds)
         end
     end
 
-    local pilot_cache={late_predictive=scenario.late_predictive==true,late_recovery=scenario.late_recovery==true}
+    local pilot_cache={late_predictive=scenario.late_predictive==true,late_recovery=scenario.late_recovery==true,
+        late_engage=scenario.late_engage==true}
     local route_diagnostics={no_goal_ticks=0,route_fallbacks=0}
     local nests_seen,minibosses,boss_damage,exposed_damage,boss_hp_remaining=0,0,0,0,0
     local minibosses_spawned,boss_spawned=0,false
     local boss_healing,boss_regen=0,false
     local max_boss_phase=0
     local closest_boss_distance, boss_charge_ticks, boss_exposed_ticks=math.huge,0,0
+    local boss_ticks,boss_safe_ticks,boss_exposed_reach_ticks,boss_blocked_hits,boss_attempts=0,0,0,0,0
     if scenario.progression then
         local original_status=sim._update_enemy_status
         sim._update_enemy_status=function(self,enemy,dt,radius)
@@ -1253,6 +1299,8 @@ local function run(seed, scenario, horizon_seconds)
             local exposed=(enemy.boss_exposed or 0)>0
             local dealt=original_hit(self,enemy,...)
             if enemy.kind=="boss" then
+                boss_attempts=boss_attempts+1
+                if dealt<=0 then boss_blocked_hits=boss_blocked_hits+1 end
                 boss_damage=boss_damage+dealt
                 if exposed then exposed_damage=exposed_damage+dealt end
                 boss_hp_remaining=math.max(0,enemy.hp)
@@ -1326,6 +1374,18 @@ local function run(seed, scenario, horizon_seconds)
                     closest_boss_distance=math.min(closest_boss_distance,distance(sim.player,enemy.pos))
                     if (enemy.boss_windup or 0)>0 then boss_charge_ticks=boss_charge_ticks+1 end
                     if (enemy.boss_exposed or 0)>0 then boss_exposed_ticks=boss_exposed_ticks+1 end
+                    if scenario.enter_late_stage then
+                        boss_ticks=boss_ticks+1
+                        if sim:_safe_zone(sim.player) then boss_safe_ticks=boss_safe_ticks+1 end
+                        if branch=="colony" and (enemy.boss_exposed or 0)>0 then
+                            for _,pos in ipairs(sim:clone_positions()) do
+                                if distance(pos,enemy.pos)<enemy.r+18 then
+                                    boss_exposed_reach_ticks=boss_exposed_reach_ticks+1
+                                    break
+                                end
+                            end
+                        end
+                    end
                     if Util.index(enemy.traits or {},"regen") then boss_regen=true end
                 end
             end
@@ -1455,6 +1515,8 @@ local function run(seed, scenario, horizon_seconds)
         boss_spawned=boss_spawned,boss_hp_remaining=boss_hp_remaining,max_boss_phase=max_boss_phase,
         closest_boss_distance=closest_boss_distance==math.huge and -1 or closest_boss_distance,
         boss_charge_ticks=boss_charge_ticks,boss_exposed_ticks=boss_exposed_ticks,
+        boss_ticks=boss_ticks,boss_safe_ticks=boss_safe_ticks,boss_exposed_reach_ticks=boss_exposed_reach_ticks,
+        boss_attempts=boss_attempts,boss_blocked_hits=boss_blocked_hits,
         stop_reason=stop_reason,no_goal_ticks=route_diagnostics.no_goal_ticks,
         route_fallbacks=route_diagnostics.route_fallbacks,
         seed=seed,world_seed=initial_world_seed,outcome=sim.outcome=="" and "alive" or sim.outcome,
@@ -3050,6 +3112,7 @@ function M.run()
     validate_mg17_reactor_resistance()
     validate_mg17_predictive_pilot()
     validate_mg17_recovery_pilot()
+    validate_mg17_engagement_pilot()
     validate_colony_coverage()
     validate_contact_balance()
     validate_resident_start_safety()
@@ -3327,6 +3390,7 @@ function M.run()
                 -- у реактора сохраняем прогноз траекторий.
                 late.late_predictive=late.form=="toxic"
                 late.late_recovery=true
+                late.late_engage=late.form=="colony"
                 late.name="предрелизная поздняя диагностика с восстановлением"
                 late.run_marker="MICROGEN MG17 LATE RUN"
                 local result=run(seed,late,600)
@@ -3336,6 +3400,13 @@ function M.run()
                     late.form,seed,result.duration,result.stage,result.nests_seen,result.minibosses,
                     result.boss_spawned and 1 or 0,result.max_boss_phase,result.hp,result.boss_hp_remaining,
                     result.boss_damage,result.route_fallbacks,result.stop_reason))
+                assert(result.boss_safe_ticks<=result.boss_ticks
+                    and result.boss_exposed_reach_ticks<=result.boss_exposed_ticks
+                    and result.boss_blocked_hits<=result.boss_attempts)
+                print(string.format("MICROGEN MG17 BOSS ENGAGEMENT form=%s seed=%d boss_ticks=%d shelter_ticks=%d closest=%.1f charge_ticks=%d exposed_ticks=%d clone_reach_ticks=%d attempts=%d blocked=%d healing=%.1f",
+                    late.form,seed,result.boss_ticks,result.boss_safe_ticks,result.closest_boss_distance,
+                    result.boss_charge_ticks,result.boss_exposed_ticks,result.boss_exposed_reach_ticks,
+                    result.boss_attempts,result.boss_blocked_hits,result.boss_healing))
                 risk_cases=risk_cases+1
                 collectgarbage("collect")
             end
