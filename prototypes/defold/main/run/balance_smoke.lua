@@ -886,6 +886,13 @@ local function run(seed, scenario, horizon_seconds)
     end
     local sim = Simulation.new(seed, unlocked, nil, branch, {form = branch, branch = branch, seed = seed, imprint = signature})
     local initial_world_seed=sim.world.seed_value
+    local start_stage=scenario.start_stage or 1
+    local target_stage=start_stage+1
+    if scenario.start_stage then
+        -- Изолированная диагностическая фикстура позднего уровня, не новый старт игры.
+        sim.stage_index=start_stage
+        sim.level=scenario.start_level or 41
+    end
     assert(sim.build:rank(starter) == 1, "Balance run must start with its form's organ")
     assert(sim.build:rank(signature) > 0, "Balance run must equip its form signature organ")
     for id,rank in pairs(scenario.seed_organs or {}) do sim.build.organs[id]=rank end
@@ -1028,6 +1035,7 @@ local function run(seed, scenario, horizon_seconds)
     local nests_seen,minibosses,boss_damage,exposed_damage,boss_hp_remaining=0,0,0,0,0
     local minibosses_spawned,boss_spawned=0,false
     local boss_healing,boss_regen=0,false
+    local max_boss_phase=0
     if scenario.progression then
         local original_status=sim._update_enemy_status
         sim._update_enemy_status=function(self,enemy,dt,radius)
@@ -1051,7 +1059,7 @@ local function run(seed, scenario, horizon_seconds)
         end
     end
     for tick = 1, horizon_seconds * 60 do
-        if sim.outcome ~= "" or (scenario.progression and sim.stage_index>=2) then break end
+        if sim.outcome ~= "" or (scenario.progression and sim.stage_index>=target_stage) then break end
         settle_stage(sim)
         settle_levels(sim)
         settle_rewards(sim)
@@ -1112,6 +1120,7 @@ local function run(seed, scenario, horizon_seconds)
             for _,enemy in ipairs(sim.enemies) do
                 if enemy.kind=="boss" then
                     boss_hp_remaining=enemy.hp
+                    max_boss_phase=math.max(max_boss_phase,enemy.boss_phase or 0)
                     if Util.index(enemy.traits or {},"regen") then boss_regen=true end
                 end
             end
@@ -1182,8 +1191,8 @@ local function run(seed, scenario, horizon_seconds)
     local toxin_source_summary = #toxin_summary > 0 and table.concat(toxin_summary, ";") or "none"
     local boss_active_at_stop=sim.boss_spawned and boss_hp_remaining>0
     local stop_reason
-    if sim.stage_index>=2 then
-        stop_reason="stage2_reached"
+    if sim.stage_index>=target_stage then
+        stop_reason="stage"..target_stage.."_reached"
     elseif sim.outcome=="death" then
         stop_reason=boss_active_at_stop and "death_at_boss" or "death_before_boss"
     elseif sim.outcome=="" then
@@ -1200,7 +1209,7 @@ local function run(seed, scenario, horizon_seconds)
         assert(synergy_triggers[scenario.disabled_synergy]==0,
             "Disabled synergy unexpectedly affected combat: "..scenario.disabled_synergy)
     end
-    if scenario.progression and not scenario.repeat_run then
+    if scenario.progression and not scenario.repeat_run and not scenario.start_stage then
         print(string.format("MICROGEN OBJECTIVE RESULT form=%s seed=%d build=%s nests=%d minibosses=%d boss_damage=%.1f boss_hp=%.1f boss_healing=%.1f boss_regen=%d exposed_damage=%.1f boss_contact=%.1f miniboss_contact=%.1f clone_damage=%.1f clone_hits=%d swarm_damage=%.1f swarm_hits=%d reached_two=%d seconds=%.1f contact_damage=%.1f contact_hits=%d attack_uses=%d defense_uses=%d dna_pickups=%d dna_xp=%.1f early_dna=%d heal_pickups=%d pickup_heal_hp=%.1f biomass=%.1f losses=%d stage=%d level=%d kills=%d absorbed=%d damage_taken=%.1f outcome=%s",
             branch,seed,scenario.evolve and "evolved" or "base",nests_seen,minibosses,boss_damage,boss_hp_remaining,boss_healing,boss_regen and 1 or 0,
             exposed_damage,boss_contact_damage,miniboss_contact_damage,clone_damage,clone_hits,clone_swarm_damage,clone_swarm_hits,
@@ -1209,7 +1218,7 @@ local function run(seed, scenario, horizon_seconds)
             sim.outcome=="death" and 1 or 0,sim.stage_index,sim.level,sim.kills,sim.absorbed or 0,sim.combat_stats.damage_taken,
             sim.stage_index>=2 and "stage2" or (sim.outcome=="" and "timeout" or sim.outcome)))
     end
-    if scenario.progression and not scenario.repeat_run and not scenario.evolve
+    if scenario.progression and not scenario.repeat_run and not scenario.evolve and not scenario.start_stage
         and not scenario.colony_evolution_diagnostic then
         print(string.format("MICROGEN ENCOUNTER RESULT form=%s seed=%d nests=%d minibosses_defeated=%d minibosses_spawned=%d boss_spawned=%d boss_hp_remaining=%.1f stop_reason=%s no_goal_ticks=%d route_fallbacks=%d",
             branch,seed,nests_seen,minibosses,minibosses_spawned,boss_spawned and 1 or 0,
@@ -1236,7 +1245,7 @@ local function run(seed, scenario, horizon_seconds)
         boss_damage=boss_damage,boss_healing=boss_healing,boss_regen=boss_regen,
         boss_contact_damage=boss_contact_damage,miniboss_contact_damage=miniboss_contact_damage,
         nests_seen=nests_seen,minibosses=minibosses,minibosses_spawned=minibosses_spawned,
-        boss_spawned=boss_spawned,boss_hp_remaining=boss_hp_remaining,
+        boss_spawned=boss_spawned,boss_hp_remaining=boss_hp_remaining,max_boss_phase=max_boss_phase,
         stop_reason=stop_reason,no_goal_ticks=route_diagnostics.no_goal_ticks,
         route_fallbacks=route_diagnostics.route_fallbacks,
         seed=seed,world_seed=initial_world_seed,outcome=sim.outcome=="" and "alive" or sim.outcome,
@@ -2866,6 +2875,24 @@ function M.run()
     end
     print("MICROGEN FORM ABILITY COUNTERS READY")
     print("MICROGEN OBJECTIVE MATRIX READY")
+    -- Три ограниченных реальных боевых прогона на стадии 4. Исходы
+    -- диагностические: не требуем победы и не подгоняем характеристики форм.
+    local late_count=0
+    for _,scenario in ipairs(EVOLUTION_SCENARIOS) do
+        local late=Util.copy(scenario)
+        late.start_stage,late.start_level=4,41
+        late.evolve,late.progression=true,true
+        late.name="поздняя диагностика"
+        late.run_marker="MICROGEN MG14 LATE COMBAT RUN"
+        local result=run(147,late,300)
+        assert(result.stage>=4 and result.stage<=5 and result.max_boss_phase<=3)
+        print(string.format("MICROGEN MG14 LATE COMBAT RESULT form=%s seed=147 stage=%d seconds=%.1f elites=%d boss=%d phase=%d hp=%.1f boss_hp=%.1f reason=%s",
+            late.form,result.stage,result.seconds,result.minibosses,result.boss_spawned and 1 or 0,
+            result.max_boss_phase,result.hp,result.boss_hp_remaining,result.stop_reason))
+        late_count=late_count+1
+        collectgarbage("collect")
+    end
+    print("MICROGEN MG14 LATE COMBAT READY cases="..late_count.." horizon=300 start_stage=4")
     print("MICROGEN STAGE SIX BALANCE READY")
     print("MICROGEN BALANCE SMOKE READY")
 end

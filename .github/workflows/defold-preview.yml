@@ -457,6 +457,8 @@ jobs:
                 grep -Fq "MICROGEN MG14 ENEMY MANEUVERS READY modes=2 deterministic=1 speed=1" "$log"
                 grep -Fq "MICROGEN MG14 PROGRESSION READY cases=9 replay=3 checkpoint=1" "$log"
                 test "$(grep -c 'MICROGEN MG14 PROGRESSION CASE' "$log")" -eq 9
+                grep -Fq "MICROGEN MG14 LATE COMBAT READY cases=3 horizon=300 start_stage=4" "$log"
+                test "$(grep -c 'MICROGEN MG14 LATE COMBAT RESULT' "$log")" -eq 3
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
                 grep -Fq "MICROGEN COLONY COVERAGE READY" "$log"
