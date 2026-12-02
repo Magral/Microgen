@@ -4,7 +4,7 @@ Audio.__index = Audio
 local VOICE_CAP = 6
 local GLOBAL_INTERVAL = 0.4
 local PRIORITY = {"miniboss", "danger", "hurt", "level_up", "organ", "heal", "reward", "nest", "biome"}
-local MENU_CUE = {level_up = true, organ = true, heal = true}
+local MENU_CUE = {level_up = true, organ = true, heal = true, reward = true, reward_rare = true}
 local WEIGHT = {attack_warning=100,miniboss=90,danger=80,hurt=70,level_up=60,organ=50,heal=40,reward=30,nest=20,biome=10,absorb=1}
 local PENDING_KIND = {}
 for _, kind in ipairs(PRIORITY) do PENDING_KIND[kind] = true end
@@ -29,6 +29,8 @@ local INTERVAL = {
     warning = 1.4, attack_warning = 0.85, hurt = 0.85, reward = 1.2, absorb = 0.65,
     level_up = 0.6, organ = 0.6, heal = 0.7, nest = 1.0, biome = 3.0,
 }
+-- Компенсируем измеренную разницу RMS исходных PCM без изменения файлов.
+local CLIP_GAIN = {hurt_projectile=.21, hurt_toxin=.28}
 local GAIN = {
     warning = .28, attack_warning = .38, hurt = .35, reward = .22, absorb = .16,
     level_up = .34, organ = .29, heal = .29, nest = .32, biome = .25,
@@ -128,7 +130,7 @@ local function play(self, kind, now, event)
     if chosen.id and chosen.weight>weight then return false end
     if chosen.id then self.backend.stop(chosen.url, {play_id = chosen.id}) end
     chosen.url, chosen.started, chosen.weight = CUE[clip], now, weight
-    chosen.id = self.backend.play(chosen.url, {gain = GAIN[group]}, self.on_sound_finished)
+    chosen.id = self.backend.play(chosen.url, {gain = CLIP_GAIN[clip] or GAIN[group]}, self.on_sound_finished)
     self.last[group], self.last_global = now, now
     return true
 end
@@ -150,7 +152,9 @@ function Audio:consume(sim, enabled, paused, dt)
         if PENDING_KIND[kind] then
             local prior=self.pending[kind]
             -- При серии попаданий не заменяем сильный сигнал слабым.
-            if kind~="hurt" or not prior or (event.amount or 0)>=(prior.event.amount or 0) then
+            if not prior or (kind=="hurt" and (event.amount or 0)>=(prior.event.amount or 0))
+                or (kind=="reward" and (event.tier or 1)>=(prior.event.tier or 1))
+                or (kind~="hurt" and kind~="reward") then
                 self.pending[kind] = {event = event, time = now}
             end
         elseif kind == "attack_warning" then attack_warning = event

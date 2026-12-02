@@ -22,13 +22,13 @@ function M.run()
         audio:consume(sim,enabled~=false,paused,dt)
     end
     step(.1,{{kind="hurt",source="projectile",amount=8},{kind="hurt",source="toxin",amount=1}})
-    assert(calls[1].url=="/audio#hurt_projectile")
+    assert(calls[1].url=="/audio#hurt_projectile" and calls[1].gain==.21)
     step(.1,{{kind="hurt",source="toxin",amount=3}})
     assert(#calls==1,"Shared damage cooldown must suppress a burst")
     step(.9,{{kind="hurt",source="toxin",amount=3}})
-    assert(calls[2].url=="/audio#hurt_toxin")
+    assert(calls[2].url=="/audio#hurt_toxin" and calls[2].gain==.28)
     step(.9,{{kind="hurt",source="collision",amount=5}})
-    assert(calls[3].url=="/audio#hurt")
+    assert(calls[3].url=="/audio#hurt" and calls[3].gain==.35)
     step(.5,{{kind="reward",tier=3}})
     assert(calls[4].url=="/audio#reward_rare")
     step(.5,{{kind="absorb"}})
@@ -51,7 +51,18 @@ function M.run()
     for _,voice in ipairs(audio.voices) do assert(not voice.id) end
     audio:stop()
     assert(audio.clock==-1 and not next(audio.pending))
+    local before=#calls
+    step(.1,{{kind="reward",tier=3},{kind="reward",tier=1}},true)
+    assert(#calls==before+1 and calls[#calls].url=="/audio#reward_rare",
+        "Rare reward must survive coalescing and play in the menu")
+    assert(not pauses["/audio#reward_rare"] and not pauses["/audio#reward"])
+    local id=#calls
+    calls[id].callback(nil,nil,{play_id=id})
+    for _,voice in ipairs(audio.voices) do assert(voice.id~=id,"Completion must release the voice") end
+    step(.1,{},false,false)
+    assert(not next(audio.pending))
     print("MICROGEN MG16 AUDIO MIX READY variants=3 voices=6 priority=1 pause=1")
+    print("MICROGEN MG16 AUDIO GAIN READY variants=3 reward_menu=1 completion=1")
 end
 
 return M
