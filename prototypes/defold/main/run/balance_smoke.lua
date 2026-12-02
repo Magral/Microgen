@@ -576,6 +576,19 @@ local function progression_direction(sim,tick,cache,diagnostics)
         combat_range=objective_attack_range(sim,enemy)
         local ux,uy=(p.x-goal.x)/math.max(d,.001),(p.y-goal.y)/math.max(d,.001)
         waypoint={x=goal.x+ux*combat_range,y=goal.y+uy*combat_range}
+        -- Поздние крупные тела: точка безопасной орбиты может лежать в стене,
+        -- даже когда сам противник достижим. Ищем другую сторону кольца.
+        if sim.stage_index>=4 and not sim.world:walkable(waypoint.x,waypoint.y,clearance) then
+            local best,best_distance
+            for _,dir in ipairs(DIRECTIONS) do
+                local q={x=goal.x+dir[1]*combat_range,y=goal.y+dir[2]*combat_range}
+                if sim.world:walkable(q.x,q.y,clearance) then
+                    local cost=distance(p,q)
+                    if not best or cost<best_distance then best,best_distance=q,cost end
+                end
+            end
+            waypoint=best or goal
+        end
     end
     local direct=true
     local route_distance=distance(p,waypoint)
@@ -587,7 +600,7 @@ local function progression_direction(sim,tick,cache,diagnostics)
             end
         end
     end
-    if enemy and d<combat_range+50 then
+    if enemy and d<combat_range+50 and (sim.stage_index<4 or direct) then
         local ux,uy=(goal.x-p.x)/math.max(d,.001),(goal.y-p.y)/math.max(d,.001)
         local error=d-combat_range
         local radial=math.max(-1,math.min(1,error/34))
@@ -599,6 +612,11 @@ local function progression_direction(sim,tick,cache,diagnostics)
             -- Не бросаемся в тело босса в окно уязвимости: держим радиус атаки.
             radial=math.max(-.45,math.min(.45,error/36))
             tangent=.10
+            if sim.stage_index>=4 and sim.run_loadout.form=="predator" then
+                -- Во время открытой мембраны пасть должна быть направлена к боссу.
+                radial=math.max(.15,radial)
+                tangent=0
+            end
         elseif enemy.kind=="boss" then
             radial=math.max(-.70,math.min(.70,error/38))
             tangent=.42
@@ -606,6 +624,9 @@ local function progression_direction(sim,tick,cache,diagnostics)
         dx,dy=ux*radial-uy*tangent,uy*radial+ux*tangent
     else
         local route=direct and waypoint or route_waypoint(sim.world,p,waypoint,clearance,cache)
+        if not route and enemy and sim.stage_index>=4 then
+            route=route_waypoint(sim.world,p,goal,clearance,cache)
+        end
         if not route then
             if diagnostics then diagnostics.route_fallbacks=diagnostics.route_fallbacks+1 end
             return direction(sim,tick)
@@ -627,11 +648,22 @@ local function progression_direction(sim,tick,cache,diagnostics)
                 if enemy.kind=="boss" and (enemy.boss_windup or 0)>0 then
                     local angle=enemy.boss_angle or 0
                     local rx,ry=nx-enemy.pos.x,ny-enemy.pos.y
-                    local along=rx*math.cos(angle)+ry*math.sin(angle)
-                    local side=math.abs(-rx*math.sin(angle)+ry*math.cos(angle))
-                    if along>0 and along<520 then
-                        score=score-math.max(0,r*.9+34-side)*.055
+                    local function ray_penalty(heading)
+                        local along=rx*math.cos(heading)+ry*math.sin(heading)
+                        local side=math.abs(-rx*math.sin(heading)+ry*math.cos(heading))
+                        if along>0 and along<520 then return math.max(0,r*.9+34-side)*.055 end
+                        return 0
                     end
+                    local penalty=0
+                    if sim.stage_index>=4 then
+                        local attack=sim:boss_charged_attack(enemy)
+                        for ray=0,attack.count-1 do
+                            penalty=math.max(penalty,ray_penalty(sim:boss_ray_angle(angle,attack,ray)))
+                        end
+                    else
+                        penalty=ray_penalty(angle)
+                    end
+                    score=score-penalty
                 end
             end
             for _,other in ipairs(sim.enemies) do
@@ -1036,6 +1068,7 @@ local function run(seed, scenario, horizon_seconds)
     local minibosses_spawned,boss_spawned=0,false
     local boss_healing,boss_regen=0,false
     local max_boss_phase=0
+    local closest_boss_distance, boss_charge_ticks, boss_exposed_ticks=math.huge,0,0
     if scenario.progression then
         local original_status=sim._update_enemy_status
         sim._update_enemy_status=function(self,enemy,dt,radius)
@@ -1121,6 +1154,9 @@ local function run(seed, scenario, horizon_seconds)
                 if enemy.kind=="boss" then
                     boss_hp_remaining=enemy.hp
                     max_boss_phase=math.max(max_boss_phase,enemy.boss_phase or 0)
+                    closest_boss_distance=math.min(closest_boss_distance,distance(sim.player,enemy.pos))
+                    if (enemy.boss_windup or 0)>0 then boss_charge_ticks=boss_charge_ticks+1 end
+                    if (enemy.boss_exposed or 0)>0 then boss_exposed_ticks=boss_exposed_ticks+1 end
                     if Util.index(enemy.traits or {},"regen") then boss_regen=true end
                 end
             end
@@ -1246,6 +1282,8 @@ local function run(seed, scenario, horizon_seconds)
         boss_contact_damage=boss_contact_damage,miniboss_contact_damage=miniboss_contact_damage,
         nests_seen=nests_seen,minibosses=minibosses,minibosses_spawned=minibosses_spawned,
         boss_spawned=boss_spawned,boss_hp_remaining=boss_hp_remaining,max_boss_phase=max_boss_phase,
+        closest_boss_distance=closest_boss_distance==math.huge and -1 or closest_boss_distance,
+        boss_charge_ticks=boss_charge_ticks,boss_exposed_ticks=boss_exposed_ticks,
         stop_reason=stop_reason,no_goal_ticks=route_diagnostics.no_goal_ticks,
         route_fallbacks=route_diagnostics.route_fallbacks,
         seed=seed,world_seed=initial_world_seed,outcome=sim.outcome=="" and "alive" or sim.outcome,
@@ -2884,15 +2922,16 @@ function M.run()
         late.evolve,late.progression=true,true
         late.name="поздняя диагностика"
         late.run_marker="MICROGEN MG14 LATE COMBAT RUN"
-        local result=run(147,late,300)
+        local result=run(147,late,600)
         assert(result.stage>=4 and result.stage<=5 and result.max_boss_phase<=3)
-        print(string.format("MICROGEN MG14 LATE COMBAT RESULT form=%s seed=147 stage=%d seconds=%.1f elites=%d boss=%d phase=%d hp=%.1f boss_hp=%.1f reason=%s",
+        print(string.format("MICROGEN MG14 LATE COMBAT RESULT form=%s seed=147 stage=%d seconds=%.1f elites=%d boss=%d phase=%d hp=%.1f boss_hp=%.1f boss_damage=%.1f closest=%.1f charge_ticks=%d exposed_ticks=%d route_fallbacks=%d reason=%s",
             late.form,result.stage,result.seconds,result.minibosses,result.boss_spawned and 1 or 0,
-            result.max_boss_phase,result.hp,result.boss_hp_remaining,result.stop_reason))
+            result.max_boss_phase,result.hp,result.boss_hp_remaining,result.boss_damage,
+            result.closest_boss_distance,result.boss_charge_ticks,result.boss_exposed_ticks,result.route_fallbacks,result.stop_reason))
         late_count=late_count+1
         collectgarbage("collect")
     end
-    print("MICROGEN MG14 LATE COMBAT READY cases="..late_count.." horizon=300 start_stage=4")
+    print("MICROGEN MG14 LATE COMBAT READY cases="..late_count.." horizon=600 start_stage=4")
     print("MICROGEN STAGE SIX BALANCE READY")
     print("MICROGEN BALANCE SMOKE READY")
 end
