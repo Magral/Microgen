@@ -343,6 +343,14 @@ function Combat:damage_reduction(source)
         bonus=bonus+self.build:specialization_bonus("synaptic_node","passive_protection_bonus")
     end
     local passive_reduction = min(0.60, self.build:passive("armor") + bonus)
+    -- Поздний Живой реактор устойчив к чужим токсинам, но не к снарядам.
+    -- Относительное снижение оставшегося урона; общий предел брони прежний.
+    if passive.id=="toxic_regulation" and self.stage_index>=4 and source.kind=="toxin" then
+        local evolution=self:form_evolution()
+        if evolution then
+            passive_reduction=min(.60,1-(1-passive_reduction)*(1-(evolution.late_toxin_resistance or 0)))
+        end
+    end
     if (self.cooldowns.toxic_cocoon_active or 0) > 0 then
         return max(passive_reduction, Catalog.FORM_SPECIALIZATIONS.toxic.defense.damage_reduction)
     end

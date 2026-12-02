@@ -95,14 +95,14 @@ M.FORM_SPECIALIZATIONS = {
             duration = 6, damage_reduction = 0.75, clear_radius_multiplier = 2.5, active_key = "toxic_cocoon_active",
         },
         passive = {
-            id = "toxic_regulation", name = "Токсикорегуляция", desc = "Кислота, яд и заражение +15%; контактный урон обычных врагов −6%, от отравленных −18%.",
+            id = "toxic_regulation", name = "Токсикорегуляция", desc = "Кислота, яд и заражение +15%; контактный урон обычных врагов −6%, от отравленных −18%. Живой реактор: с 4-й стадии чужие токсины −30% после брони (общий предел 60%).",
             base_enemy_contact_reduction = 0.06, base_boss_contact_reduction = 0.03,
             enemy_contact_reduction = 0.12, boss_contact_reduction = 0.06,
         },
         evolution = {
             id = "living_reactor", name = "Живой реактор",
             organ = "osmotic_vacuole", organ_rank = 6, passive = "catalysis", passive_rank = 3,
-            slow = 0.40,
+            slow = 0.40, late_toxin_resistance = .30,
         },
     },
     colony = {

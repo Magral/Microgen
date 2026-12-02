@@ -1664,6 +1664,37 @@ local function validate_mg17_toxin_limit()
     print("MICROGEN MG17 TOXIN LIMIT READY forms=3 early=1 single=1 overlap=1 expiry=1 safe=1")
 end
 
+local function validate_mg17_reactor_resistance()
+    local sim=Simulation.new(147,nil,nil,"toxic",{form="toxic",branch="toxic",seed=147})
+    local toxin={kind="toxin",pos=sim.player}
+    local projectile={kind="projectile",pos=sim.player}
+    local function near(actual,expected)
+        assert(math.abs(actual-expected)<1e-8,"Reactor resistance: "..tostring(actual).." expected "..tostring(expected))
+    end
+    sim.stage_index=4
+    near(sim:damage_reduction(toxin),0)
+    sim.build.organs.osmotic_vacuole=6
+    sim.build.adaptations.catalysis=3
+    assert(sim.build:evolve("osmotic_vacuole"))
+    sim.stage_index=3
+    near(sim:damage_reduction(toxin),0)
+    sim.stage_index=4
+    near(sim:damage_reduction(toxin),.30)
+    near(sim:damage_reduction(projectile),0)
+    sim.hp=sim.max_hp
+    sim:hurt_player(10,toxin)
+    near(sim.max_hp-sim.hp,7)
+    sim.build.adaptations.armor=3
+    local armor=sim:damage_reduction(projectile)
+    near(sim:damage_reduction(toxin),math.min(.60,1-(1-armor)*.70))
+    local restored=assert(Simulation.restore(sim:snapshot()))
+    near(restored:damage_reduction(toxin),sim:damage_reduction(toxin))
+    sim.cooldowns.toxic_cocoon_active=6
+    near(sim:damage_reduction(toxin),.75)
+    near(sim:damage_reduction(projectile),.75)
+    print("MICROGEN MG17 REACTOR READY early=1 unevolved=1 toxin=1 projectile=1 armor=1 restore=1 cocoon=1")
+end
+
 local function validate_save_recovery()
     -- Изолированный backend: настоящие файлы профиля игрока не затрагиваются.
     local records, fail_write = {}, false
@@ -2875,6 +2906,7 @@ function M.run()
     validate_save_recovery()
     validate_toxin_overlap()
     validate_mg17_toxin_limit()
+    validate_mg17_reactor_resistance()
     validate_colony_coverage()
     validate_contact_balance()
     validate_resident_start_safety()
