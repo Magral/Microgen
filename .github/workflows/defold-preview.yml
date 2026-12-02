@@ -479,6 +479,7 @@ jobs:
                 grep -Fq "MICROGEN MG16 AUDIO GAIN READY variants=3 reward_menu=1 completion=1" "$log"
                 grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log"
                 test "$(grep -c 'MICROGEN MG16 NATIVE CUE READY clip=' "$log")" -eq 14
+                grep -Fq "MICROGEN MG17 TOXIN LIMIT READY forms=3 early=1 single=1 overlap=1 expiry=1 safe=1" "$log"
                 grep -Fq "MICROGEN MG17 LATE READY cases=4 transition=1 start_stage=4 age=600 horizon=600" "$log"
                 test "$(grep -c 'MICROGEN MG17 LATE RESULT form=' "$log")" -eq 4
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"

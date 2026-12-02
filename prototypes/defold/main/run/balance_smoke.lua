@@ -1630,6 +1630,40 @@ local function validate_toxin_overlap()
     print("MICROGEN TOXIN OVERLAP READY")
 end
 
+local function validate_mg17_toxin_limit()
+    for _,form in ipairs({"predator","toxic","colony"}) do
+        local sim=Simulation.new(147,nil,nil,form,{form=form,branch=form,seed=147})
+        sim.world.colonies={}
+        local p=sim.player
+        local sum,by_id=0,{}
+        sim.hurt_player=function(_,amount,source)
+            sum=sum+amount
+            by_id[source.id]=(by_id[source.id] or 0)+amount
+        end
+        local function run(stage,clouds,safe)
+            sim.stage_index=stage
+            sim.fields={}
+            sim.world.colonies=safe and {{pos=p}} or {}
+            sum,by_id=0,{}
+            for _,cloud in ipairs(clouds) do
+                sim:_field(cloud.pos or p,48,cloud.damage,cloud.life or 2.8,
+                    "enemy_spore",true,"Споры",cloud.id)
+            end
+            sim:_update_fields(.25)
+            return sum
+        end
+        local clouds={{id=101,damage=8},{id=101,damage=6},{id=102,damage=8},
+            {id=103,damage=8},{id=104,damage=6},{id=105,damage=100,pos={x=p.x+1000,y=p.y}}}
+        assert(math.abs(run(3,clouds)-7.5)<1e-8,"Early stacking must not change")
+        assert(math.abs(run(4,clouds)-3)<1e-8,"Late overlap cap must be 150% of the strongest source")
+        assert(by_id[101] and by_id[102] and by_id[103] and by_id[104] and not by_id[105])
+        assert(math.abs(run(4,{{id=101,damage=8}})-2)<1e-8,"Single field must keep full damage")
+        assert(math.abs(run(4,{{id=101,damage=8,life=.125}})-1)<1e-8,"Expired fraction must not deal damage")
+        assert(run(4,clouds,true)==0,"Colony safe zone must remain protected")
+    end
+    print("MICROGEN MG17 TOXIN LIMIT READY forms=3 early=1 single=1 overlap=1 expiry=1 safe=1")
+end
+
 local function validate_save_recovery()
     -- Изолированный backend: настоящие файлы профиля игрока не затрагиваются.
     local records, fail_write = {}, false
@@ -2840,6 +2874,7 @@ function M.run()
     validate_enemy_markers()
     validate_save_recovery()
     validate_toxin_overlap()
+    validate_mg17_toxin_limit()
     validate_colony_coverage()
     validate_contact_balance()
     validate_resident_start_safety()

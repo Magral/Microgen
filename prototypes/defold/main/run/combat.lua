@@ -1282,6 +1282,23 @@ function Combat:_update_fields(dt)
             end
         end
     end
+    -- На поздних стадиях несколько независимых облаков не должны мгновенно
+    -- растворять крупный организм. Одиночное поле сохраняет полный урон;
+    -- перекрытие добавляет не более 50% от сильнейшего воздействия.
+    -- Масштаб одинаков для всех форм, до их штатных защит.
+    local hostile_scale = 1
+    if self.stage_index >= 4 and not safe then
+        local total, peak = 0, 0
+        for i = #pending, 1, -1 do
+            local field = pending[i]
+            local id = field.actor_id
+            if field.hostile and covers_player(field) and (not id or id == 0 or strongest[id] == field) then
+                local amount = field.damage * min(dt, max(0, field.life))
+                total, peak = total + amount, max(peak, amount)
+            end
+        end
+        if total > 0 then hostile_scale = min(1, peak * 1.5 / total) end
+    end
     local player_hits = {}
     for i = #pending, 1, -1 do
         local field = pending[i]
@@ -1290,10 +1307,12 @@ function Combat:_update_fields(dt)
         if field.hostile then
             local id = field.actor_id
             if not safe and covers_player(field) and (not id or id == 0 or strongest[id] == field) then
-                self:hurt_player(field.damage * dt, {
+                local amount = field.damage * dt
+                if self.stage_index >= 4 then amount = field.damage * active_dt * hostile_scale end
+                if amount > 0 then self:hurt_player(amount, {
                     kind = "toxin", name = field.actor_name or (field.kind == "enemy_spore" and "Вражеские споры" or "Ядовитое облако"),
                     pos = field.pos, id = field.actor_id,
-                })
+                }) end
             end
         elseif active_dt > 0 then
             for _, enemy in ipairs(self.enemies) do
