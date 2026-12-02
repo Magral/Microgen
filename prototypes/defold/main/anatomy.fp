@@ -92,7 +92,7 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     if (kind > 1.5) organic += 0.17*cos(theta*2.0+3.14159265);
     float edge = r / organic;
     float volume = 1.0 - smoothstep(0.58, 1.02, edge);
-    float rim = line_mask(edge - 0.84, 0.075, 0.10);
+    float rim = line_mask(edge - 0.84, 0.050, 0.080);
     float shadow = 1.0 - smoothstep(0.10, 0.82, length(body + vec2(-0.18, 0.24)));
     float nucleus;
     if (kind < 0.5) {
@@ -122,30 +122,30 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
         * smoothstep(0.32,0.49,edge) * (1.0-smoothstep(0.67,0.83,edge));
     float perfusion = 0.64+0.36*sin(time*2.6-body.x*4.2+anchor);
     float halo = 1.0 - smoothstep(1.0, 1.35, edge);
-    base = layer(base, pigment * 0.28, halo * 0.24);
+    base = layer(base, pigment * 0.28, halo * 0.12);
     // Тёмная толща и мягкая полупрозрачная кромка секреторного мешка.
     float transmission=(1.0-smoothstep(.55,1.02,edge))*smoothstep(.12,.85,edge);
-    base = layer(base, pigment * (0.27 + diffuse * 0.46), volume * 0.47);
+    base = layer(base, pigment * (0.27 + diffuse * 0.46), volume * 0.34);
     base = layer(base,mix(pigment,vec3(.86,.95,.81),.22),transmission*.18*diffuse);
     base = layer(base, pigment * 0.16, shadow * 0.20 * volume);
-    base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.32 * tissue_light.z);
+    base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.55 * tissue_light.z);
     base = layer(base, pigment * 0.24, nucleus * 0.63);
-    base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.57);
+    base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.31);
     // Внутреннее свечение следует пульсации железы; внешняя граница остаётся мягкой.
     float living_light=0.65+0.35*sin(time*rate+anchor*2.1+kind*1.3);
     float core_halo = (1.0-smoothstep(0.20,0.92,edge))*volume;
     base = layer(base, mix(pigment,vec3(0.93,1.0,0.86),0.20), core_halo * living_light * 0.17);
-    base = layer(base, pigment * 1.08, rim * (0.28 + 0.18 * living_light));
+    base = layer(base, pigment * 1.08, rim * (0.10 + 0.24 * diffuse + 0.06 * living_light));
     if (kind < 0.5) {
         float meniscus = line_mask(length(body+vec2(0.08,-0.10))-0.46,0.055,0.035);
-        base = layer(base,vec3(0.86,1.0,0.47),meniscus*0.72*volume);
+        base = layer(base,vec3(0.86,1.0,0.47),meniscus*0.30*volume);
     } else if (kind < 1.5) {
         float duct = line_mask(body.y-0.09*sin(body.x*5.0),0.075,0.032)
             * (1.0-smoothstep(0.43,0.76,abs(body.x)));
-        base = layer(base,vec3(1.0,0.79,0.39),duct*0.87*volume);
+        base = layer(base,vec3(1.0,0.79,0.39),duct*0.42*volume);
     } else {
         float split = line_mask(body.y,0.045,0.035)*(1.0-smoothstep(0.30,0.63,abs(body.x)));
-        base = layer(base,vec3(0.27,0.09,0.29),split*0.76*volume);
+        base = layer(base,vec3(0.27,0.09,0.29),split*0.37*volume);
     }
     base = layer(base, pigment * 1.24, vessel * 0.36 * perfusion);
     base = layer(base, mix(pigment,vec3(1.0),0.28), capillary * 0.31 * perfusion);
@@ -156,7 +156,7 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     base = layer(base,pigment*0.34,(vacuole_a*0.30+vacuole_b*0.24)*volume);
     float vacuole_glint = 1.0-smoothstep(0.008,0.027,length(body-vec2(-0.25,0.16)));
     base = layer(base,vec3(1.0),vacuole_glint*0.26*volume);
-    return layer(base, vec3(1.0), glint * 0.27);
+    return layer(base, vec3(1.0), glint * 0.43);
 }
 
 void sample_segment(vec2 p, vec2 a, vec2 b, float index, inout vec3 nearest)

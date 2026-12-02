@@ -2094,7 +2094,7 @@ local function validate_gel_shapes()
             lo,hi=math.min(lo,r),math.max(hi,r)
             assert(r>.40 and r<1.24,"Gel contour outside safe visual bounds")
         end
-        assert(hi-lo>.22,"Pseudopods must have visible relief")
+        assert(hi-lo>.42,"Elongated pseudopods must have visible relief")
         assert(math.abs(GelShape.radius(shape,0)-shape[5].y)<.00001,"Jaw and contour must agree")
         local key=tostring(shape[1])..tostring(shape[2])..tostring(shape[3])
         assert(not signatures[key],"Families must have distinct contours")
