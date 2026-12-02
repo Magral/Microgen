@@ -5,7 +5,6 @@ in mediump vec4 var_color;
 
 out vec4 out_fragColor;
 
-uniform lowp sampler2D texture_sampler;
 uniform fs_uniforms
 {
     highp vec4 tissue_atlas;     // Atlas center and signed half-extents.
@@ -18,9 +17,15 @@ uniform fs_uniforms
     mediump vec4 tissue_wounds;  // Wound phase, severity, and circulation.
     mediump vec4 tissue_pigment; // Absorbed color and its concentration.
     highp vec4 tissue_fragment;  // Enabled, start, end, and shared tear phase.
+    mediump vec4 gel_shape_12;
+    mediump vec4 gel_shape_34;
+    mediump vec4 gel_shape_56;
+    mediump vec4 gel_shape_78;
+    mediump vec4 gel_shape_rest;
 };
 
 #include "/main/tissue_deform.glsl"
+#include "/main/gel_contour.glsl"
 #include "/visual_core/materials/noise.glsl"
 
 
@@ -67,16 +72,17 @@ void main()
         vec2 h3=tissue_complex(h2,n);
         source/=1.0+min(r,1.2)*(dot(h3,tissue_waves.xy)+dot(n,tissue_flow.xy));
     } else source=tissue_sample(p,bite,cut);
-    mediump vec2 sample_point = source / tissue_size.xy;
-
-    mediump float edge = max(abs(sample_point.x), abs(sample_point.y));
-    mediump float coverage = 1.0 - smoothstep(0.992, 1.0, edge);
-    sample_point = clamp(sample_point, vec2(-1.0), vec2(1.0));
-    highp vec2 warped = rotated ? vec2(sample_point.y, -sample_point.x) : sample_point;
-    mediump vec4 rgba = texture(texture_sampler, tissue_atlas.xy + atlas_extent * warped);
-
-    // Полностью прозрачные пиксели не требуют освещения, шума или маски разрыва.
-    if (rgba.a <= 0.0 || coverage <= 0.0) { out_fragColor=vec4(0.0); return; }
+    float radius2=dot(source,source);
+    float radial=sqrt(radius2);
+    vec2 normal=radial>.0001?source/radial:vec2(1.0,0.0);
+    vec2 contour=gel_contour(normal,gel_shape_12,gel_shape_34,gel_shape_56,gel_shape_78,gel_shape_rest.x);
+    float edge_slope=contour.y/max(.45,contour.x);
+    vec2 surface_normal=normalize(normal-vec2(-normal.y,normal.x)*edge_slope);
+    float distance=(contour.x-radial)*inversesqrt(1.0+edge_slope*edge_slope);
+    float feather=clamp(fwidth(radial)*.65,.003,.075);
+    float coverage=1.0-smoothstep(-feather,feather,-distance);
+    if (coverage<=0.0) {out_fragColor=vec4(0.0);return;}
+    mediump vec4 rgba=vec4(0.0);
     if (tissue_fragment.x > 0.5) {
         // All pieces remap the angle with the same curve, so neighboring masks
         // share the same torn edge and cover the original tissue exactly.
@@ -93,41 +99,38 @@ void main()
         if (!inside) discard;
     }
 
-    // Старая текстура задаёт только индивидуальный силуэт и лёгкую фактуру.
-    // Вместо плотного окрашенного тела строим прозрачный гель, мениск и органеллы.
-    float mask=rgba.a;
-    vec3 inherited=clamp(rgba.rgb/max(mask,.001),0.0,1.0);
-    float radius2=dot(source,source);
-    float membrane=smoothstep(.19,1.05,radius2);
-    float brightness=max(max(inherited.r,inherited.g),inherited.b);
-    vec2 normal=source/max(.001,sqrt(radius2));
+    // Прозрачный объём с криволинейным мениском. Фон пропускается
+    // через настоящий альфа-канал; контур больше не зависит от старой картинки.
+    float mask=1.0;
+    float membrane=smoothstep(.15,.80,radial/max(.45,contour.x));
     vec2 light_dir=tissue_light.xy;
-    float facing=dot(normal,light_dir);
-    float circulation=dot(source,tissue_flow.xy);
+    float facing=dot(surface_normal,light_dir);
     bool compact=tissue_size.z>.5;
-    // Сдвиг вдоль деформированного радиуса находит реальный край атласа,
-    // в том числе псевдоподии, а не рисует круг вокруг клетки.
-    vec2 outer_point=sample_point*1.105;
-    vec2 outer_uv=rotated?vec2(outer_point.y,-outer_point.x):outer_point;
-    float outer_inside=1.0-step(1.0,max(abs(outer_point.x),abs(outer_point.y)));
-    float outer_alpha=texture(texture_sampler,tissue_atlas.xy+atlas_extent*clamp(outer_uv,-1.0,1.0)).a*outer_inside;
-    float rim=clamp(mask-outer_alpha,0.0,1.0);
-    float body_rim=smoothstep(.08,.72,rim);
-    float dome=sqrt(max(0.0,1.0-min(1.0,radius2)));
-    vec3 water=mix(vec3(.20,.51,.56),vec3(.35,.52,.33),tissue_light.w*.45);
-    vec3 family=mix(water,tissue_pigment.rgb,.20+.16*tissue_pigment.w);
+    float depth=max(0.0,distance);
+    float dome=sqrt(max(0.0,1.0-pow(clamp(radial/max(.45,contour.x),0.0,1.0),2.0)));
     float coarse=.5;
-    if (!compact) coarse=value_noise(source*7.0+vec2(tissue_wounds.x*.37,2.1));
-    float gel_alpha=(compact?.31:.17)+.11*(1.0-dome)+.07*coarse;
-    vec3 gel=mix(family,inherited,.12)*( .73+.24*dome+.15*max(facing,0.0));
-    rgba=gel_over(vec4(0.0),gel,gel_alpha*mask);
-    // Влажный край: узкая голубовато-белая и янтарно-лиловая иризация,
-    // не неоновый контур. Спектральный оттенок зависит от локальной стороны.
-    float glint=pow(max(0.0,.5+.5*facing),5.0);
-    vec3 spectral=mix(vec3(.42,.82,.92),vec3(.83,.63,.48),smoothstep(-.55,.65,-facing));
-    if (!compact) spectral=mix(spectral,vec3(.66,.49,.79),smoothstep(.42,.82,coarse)*.42);
-    rgba=gel_over(rgba,spectral,body_rim*mask*(.30+.24*glint));
-    rgba=gel_over(rgba,vec3(.90,.98,.98),body_rim*mask*glint*.65*tissue_light.z);
+    if (!compact) coarse=value_noise(source*7.0+vec2(gel_shape_12.x*11.0,2.1));
+    vec3 water=mix(vec3(.22,.57,.60),vec3(.36,.58,.36),tissue_light.w*.38);
+    vec3 family=mix(water,tissue_pigment.rgb,.20+.16*tissue_pigment.w);
+    float gel_alpha=(compact?.32:.19)+.10*dome+.10*coarse;
+    vec3 gel=family*(.78+.22*dome+.17*max(facing,0.0));
+    rgba=gel_over(rgba,gel,gel_alpha);
+    // Мениск имеет толщину, а не одинаковую светящуюся обводку.
+    float body_rim=1.0-smoothstep(.018,.115,depth);
+    float curved=1.0-smoothstep(.0,.11,abs(depth-.052));
+    float glint=pow(max(0.0,.5+.5*facing),6.0);
+    float fold=compact?.65:.42+.58*coarse;
+    vec3 spectral=mix(vec3(.30,.75,.86),vec3(.85,.66,.42),smoothstep(-.55,.72,-facing));
+    if (!compact) spectral=mix(spectral,vec3(.68,.46,.78),smoothstep(.42,.82,coarse)*.47);
+    rgba=gel_over(rgba,vec3(.05,.20,.25),curved*(1.0-glint)*.15);
+    rgba=gel_over(rgba,spectral,body_rim*(.15+.28*glint)*fold);
+    float inner_reflection=(1.0-smoothstep(.012,.036,abs(depth-.065)))*glint*fold;
+    rgba=gel_over(rgba,vec3(.68,.88,.94),inner_reflection*.36*tissue_light.z);
+    float wet=(1.0-smoothstep(.004,.023,abs(depth-.019)))*glint;
+    rgba=gel_over(rgba,vec3(.96,.99,1.0),wet*.83*tissue_light.z);
+    // Вторичный отражённый блик с противоположной стороны.
+    float reflected=(1.0-smoothstep(.012,.047,abs(depth-.040)))*pow(max(0.0,-facing),3.0);
+    rgba=gel_over(rgba,vec3(.49,.74,.72),reflected*.34);
     // Ядро, слегка смещённое и с мягким рельефом. У всех форм оно
     // остаётся различимым через полупрозрачную цитоплазму.
     vec2 drift=tissue_flow.xy*.4+vec2(.045,-.035);
@@ -136,8 +139,8 @@ void main()
     vec3 nucleus_color=mix(vec3(.45,.32,.61),family,.14);
     rgba=gel_organelle(rgba,nq,nucleus_color,light_dir,mask,.91);
     if (!compact) {
-        float chromatin=value_noise(nq*5.2+vec2(4.0,8.0));
-        rgba=gel_over(rgba,vec3(.71,.55,.80),nucleus*mask*smoothstep(.40,.81,chromatin)*.24);
+        float chromatin=value_noise(nq*7.2+vec2(4.0,8.0));
+        rgba=gel_over(rgba,vec3(.71,.55,.80),nucleus*mask*smoothstep(.40,.81,chromatin)*.33);
         // Неодинаковые крупные вакуоли с прозрачным содержимым.
         rgba=gel_organelle(rgba,(source-vec2(-.34,.28)-drift*.5)/vec2(.155,.135),
             vec3(.57,.72,.24),light_dir,mask,.71);
@@ -151,8 +154,8 @@ void main()
         vec2 offset=vec2(lattice(cell+vec2(19.0,3.0)),lattice(cell+vec2(5.0,29.0)));
         float grain_dist=length(fract(uv)-mix(vec2(.22),vec2(.78),offset));
         float granule=(1.0-smoothstep(.07,.12+.14*seed,grain_dist))*step(.36,seed);
-        float inner=(1.0-body_rim*.8)*(1.0-nucleus*.93);
-        rgba=gel_over(rgba,mix(vec3(.59,.48,.19),vec3(.94,.83,.43),seed),granule*inner*mask*.63);
+        float inner=(1.0-body_rim*.9)*(1.0-nucleus*.93)*smoothstep(.02,.10,depth);
+        rgba=gel_over(rgba,mix(vec3(.59,.48,.19),vec3(.94,.83,.43),seed),granule*inner*mask*.53);
         float sparkle=1.0-smoothstep(.02,.07,length(fract(uv)-mix(vec2(.22),vec2(.78),offset)-light_dir*.055));
         rgba=gel_over(rgba,vec3(.99,.91,.65),sparkle*granule*inner*mask*.52);
         // Широкий слабый блик придаёт толщину слою без сплошной заливки.

@@ -2,6 +2,7 @@ local Catalog = require "main.run.catalog"
 local Evolution = require "main.run.evolution_rules"
 local Rewards = require "main.run.rewards"
 local Tissue = require "main.tissue_motion"
+local GelShape = require "main.gel_shape"
 
 local Anatomy = {}
 local TAU = 2 * math.pi
@@ -13,54 +14,6 @@ for _, name in ipairs({"ranks", "glands", "action", "barrier", "mouth", "body", 
 end
 local shape_properties = {properties.shape_12, properties.shape_34, properties.shape_56,
     properties.shape_78, properties.shape_rest}
-
--- Each frame uses eight Fourier pairs fitted to the alpha-64 silhouette of
--- its original 108px Godot portrait. The outer charge arc lies beyond the
--- sampled membrane. The final vector holds the mean and true frontal radius.
-local SHAPES = {
-    {
-        vmath.vector4(0.0051, -0.0171, 0.0284, -0.0260),
-        vmath.vector4(-0.0014, -0.0055, 0.1422, -0.0117),
-        vmath.vector4(0.0017, -0.0061, -0.0116, -0.0152),
-        vmath.vector4(-0.0004, 0.0011, -0.0014, 0.0003),
-        vmath.vector4(0.8226, 0.9954, 0.0000, 0.0000),
-    },
-    {
-        vmath.vector4(0.0058, -0.0204, 0.3186, 0.1726),
-        vmath.vector4(0.0065, -0.0060, 0.0375, 0.0301),
-        vmath.vector4(0.0010, -0.0007, 0.0108, -0.0231),
-        vmath.vector4(-0.0013, -0.0007, 0.0165, -0.0190),
-        vmath.vector4(0.7907, 1.2060, 0.0000, 0.0000),
-    },
-    {
-        vmath.vector4(0.2109, -0.1353, -0.0361, -0.0503),
-        vmath.vector4(-0.1186, -0.0395, -0.0051, 0.0062),
-        vmath.vector4(-0.0086, 0.0148, 0.0004, 0.0004),
-        vmath.vector4(0.0007, 0.0027, -0.0002, 0.0001),
-        vmath.vector4(0.6803, 0.7245, 0.0000, 0.0000),
-    },
-    {
-        vmath.vector4(0.0034, -0.0114, 0.0781, -0.0258),
-        vmath.vector4(0.0001, -0.0006, -0.0077, -0.0316),
-        vmath.vector4(-0.0145, -0.0045, 0.1363, -0.2455),
-        vmath.vector4(-0.0080, -0.0076, -0.0265, 0.0156),
-        vmath.vector4(0.6977, 0.8171, 0.0000, 0.0000),
-    },
-    {
-        vmath.vector4(-0.0154, -0.0374, -0.1230, -0.0152),
-        vmath.vector4(0.0518, -0.1801, -0.0072, 0.0088),
-        vmath.vector4(-0.0536, 0.0175, -0.0235, -0.0415),
-        vmath.vector4(0.0061, 0.0067, -0.0111, 0.0216),
-        vmath.vector4(0.8187, 0.6505, 0.0000, 0.0000),
-    },
-    {
-        vmath.vector4(0.0055, -0.0108, -0.0668, -0.0460),
-        vmath.vector4(0.0040, 0.0005, 0.0038, 0.0060),
-        vmath.vector4(0.0025, -0.0024, 0.0088, 0.0022),
-        vmath.vector4(0.0016, 0.0046, -0.0128, 0.0082),
-        vmath.vector4(0.8395, 0.7917, 0.0000, 0.0000),
-    },
-}
 
 local function unit(value)
     return math.max(0, math.min(1, value))
@@ -93,16 +46,7 @@ function Anatomy.new(layer)
     return {node = new_box(layer), layer = layer, ribbons = {}, lashes = {}, points = {}}
 end
 
-local function silhouette(shape, angle)
-    if math.abs(angle) < 0.00001 then return shape[5].y end
-    local radius = shape[5].x
-    for i = 1, 4 do
-        local v, harmonic = shape[i], i * 2 - 1
-        radius = radius + v.x * math.cos(angle * harmonic) + v.y * math.sin(angle * harmonic)
-            + v.z * math.cos(angle * (harmonic + 1)) + v.w * math.sin(angle * (harmonic + 1))
-    end
-    return radius
-end
+local silhouette=GelShape.radius
 
 local ARCH = {}
 for i = 0, 16 do ARCH[i] = math.max(0, math.sin(i / 16 * math.pi)) ^ 0.85 end
@@ -223,7 +167,7 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     local node, build = state.node, sim.build
     gui.set_enabled(node,true)
     local genome = sim.player_genome
-    local shape = SHAPES[genome.family + 1] or SHAPES[1]
+    local shape = pose and pose.shape or GelShape.for_genome(genome)
     local time = visual_time or sim.elapsed
     if state.sim~=sim then
         state.sim,state.growth,state.time=sim,{},time

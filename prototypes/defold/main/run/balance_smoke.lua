@@ -1,5 +1,6 @@
 local Simulation = require "main.run.simulation"
 local Scene = require "main.run.scene"
+local GelShape = require "main.gel_shape"
 local Catalog = require "main.run.catalog"
 local Build = require "main.run.build_model"
 local Legacy = require "main.run.genome_legacy"
@@ -2081,6 +2082,27 @@ local function validate_form_specialization_data()
     print("MICROGEN FORM SPECIALIZATION DATA READY")
 end
 
+local function validate_gel_shapes()
+    local signatures={}
+    for family=0,5 do
+        local genome={family=family,phase=.7,asymmetry=.12}
+        local shape=GelShape.for_genome(genome)
+        assert(shape==GelShape.for_genome(genome),"Shape must be cached")
+        local lo,hi=2,0
+        for i=0,719 do
+            local r=GelShape.radius(shape,i*math.pi/360)
+            lo,hi=math.min(lo,r),math.max(hi,r)
+            assert(r>.40 and r<1.24,"Gel contour outside safe visual bounds")
+        end
+        assert(hi-lo>.22,"Pseudopods must have visible relief")
+        assert(math.abs(GelShape.radius(shape,0)-shape[5].y)<.00001,"Jaw and contour must agree")
+        local key=tostring(shape[1])..tostring(shape[2])..tostring(shape[3])
+        assert(not signatures[key],"Families must have distinct contours")
+        signatures[key]=true
+    end
+    print("MICROGEN GEL SHAPES READY families=6")
+end
+
 local function validate_enemy_markers()
     local sim = Simulation.new(147, nil, nil, "toxic", {form = "toxic", seed = 147})
     local radius = sim:body_radius()
@@ -3113,6 +3135,7 @@ function M.run()
     validate_signature_organs()
     validate_form_abilities()
     validate_form_passives()
+    validate_gel_shapes()
     validate_enemy_markers()
     validate_save_recovery()
     validate_toxin_overlap()

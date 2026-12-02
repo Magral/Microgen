@@ -460,7 +460,8 @@ local function body_art(kind, id, genome, is_player)
     end
     local options=FRAMES[kind] or FRAMES.hunter
     local frame=options[id % #options + 1]
-    return frame,Art[frame],Fixture.actors[frame_index(frame)+1].radius/1.18
+    -- Единый визуальный запас вокруг аналитического силуэта; радиус симуляции прежний.
+    return frame,BodyArt[1],108
 end
 
 -- Размер сравнивается с фактическим радиусом игрока, не с типом врага.
@@ -599,7 +600,7 @@ function Scene:fragment_look(part)
         local color=tonumber(part.body_infected and "bfdb6b" or Genome.colors(genome)[1],16)
         local r,g,b=math.floor(color/65536)/255,(math.floor(color/256)%256)/255,(color%256)/255
         look={frame=frame,dimensions=dimensions,source_radius=source_radius,angle=genome.rotation or 0,
-            tint=WHITE,stain=vmath.vector4(r,g,b,part.body_infected and .55 or .40),phenotype=Tissue.phenotype(part.body_kind)}
+            genome=genome,tint=WHITE,stain=vmath.vector4(r,g,b,part.body_infected and .55 or .40),phenotype=Tissue.phenotype(part.body_kind)}
     end
     self.fragment_looks[part]=look
     return look

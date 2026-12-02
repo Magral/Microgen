@@ -32,6 +32,7 @@ uniform fs_uniforms
 };
 
 #include "/main/tissue_deform.glsl"
+#include "/main/gel_contour.glsl"
 
 const float TAU = 6.283185307;
 
@@ -60,16 +61,7 @@ vec2 rotate_complex(vec2 a, vec2 b)
 
 float silhouette(vec2 normal)
 {
-    vec2 h2 = rotate_complex(normal, normal);
-    vec2 h3 = rotate_complex(h2, normal);
-    vec2 h4 = rotate_complex(h2, h2);
-    vec2 h5 = rotate_complex(h4, normal);
-    vec2 h6 = rotate_complex(h3, h3);
-    vec2 h7 = rotate_complex(h4, h3);
-    vec2 h8 = rotate_complex(h4, h4);
-    return anatomy_shape_rest.x + dot(anatomy_shape_12, vec4(normal, h2))
-        + dot(anatomy_shape_34, vec4(h3, h4)) + dot(anatomy_shape_56, vec4(h5, h6))
-        + dot(anatomy_shape_78, vec4(h7, h8));
+    return gel_contour(normal,anatomy_shape_12,anatomy_shape_34,anatomy_shape_56,anatomy_shape_78,anatomy_shape_rest.x).x;
 }
 
 vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
@@ -133,17 +125,17 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     base = layer(base, pigment * 0.28, halo * 0.24);
     // Тёмная толща и мягкая полупрозрачная кромка секреторного мешка.
     float transmission=(1.0-smoothstep(.55,1.02,edge))*smoothstep(.12,.85,edge);
-    base = layer(base, pigment * (0.27 + diffuse * 0.46), volume * 0.86);
+    base = layer(base, pigment * (0.27 + diffuse * 0.46), volume * 0.47);
     base = layer(base,mix(pigment,vec3(.86,.95,.81),.22),transmission*.18*diffuse);
     base = layer(base, pigment * 0.16, shadow * 0.20 * volume);
     base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.32 * tissue_light.z);
-    base = layer(base, pigment * 0.24, nucleus * 0.88);
-    base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.94);
+    base = layer(base, pigment * 0.24, nucleus * 0.63);
+    base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.57);
     // Внутреннее свечение следует пульсации железы; внешняя граница остаётся мягкой.
     float living_light=0.65+0.35*sin(time*rate+anchor*2.1+kind*1.3);
     float core_halo = (1.0-smoothstep(0.20,0.92,edge))*volume;
     base = layer(base, mix(pigment,vec3(0.93,1.0,0.86),0.20), core_halo * living_light * 0.17);
-    base = layer(base, pigment * 1.08, rim * (0.53 + 0.20 * living_light));
+    base = layer(base, pigment * 1.08, rim * (0.28 + 0.18 * living_light));
     if (kind < 0.5) {
         float meniscus = line_mask(length(body+vec2(0.08,-0.10))-0.46,0.055,0.035);
         base = layer(base,vec3(0.86,1.0,0.47),meniscus*0.72*volume);
@@ -457,8 +449,8 @@ void main()
     float wet_glint = pow(light_facing, 8.0) * body_edge;
     float underside = soft_shadow * (0.30 + 0.70 * body_edge);
     // Свет следует пигменту семейства; не перекрашивает все формы в зелёный.
-    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.38), body_inside * (0.018 + broad_glow * 0.055));
+    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.38), body_inside * (0.008 + broad_glow * 0.024));
     result = layer(result, anatomy_body.rgb*0.22, body_inside * underside * 0.065);
-    result = layer(result, mix(anatomy_edge.rgb,vec3(0.94,1.0,0.96),0.45), wet_glint * 0.16 * tissue_light.z);
+    result = layer(result, mix(anatomy_edge.rgb,vec3(0.94,1.0,0.96),0.45), wet_glint * 0.065 * tissue_light.z);
     out_fragColor = result * var_color;
 }
