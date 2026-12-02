@@ -198,7 +198,7 @@ vec4 draw_ribbon()
     float taper = smoothstep(0.0,0.09,t) * (1.0-smoothstep(0.92,1.0,t));
     float alpha = (1.0-smoothstep(width-feather,width+feather,sqrt(nearest.x)))*taper;
     float sheen = line_mask(nearest.z-width*0.24,width*0.22,feather)*taper;
-    vec4 result = layer(vec4(0.0), anatomy_edge.rgb * mix(0.42,0.68,t), alpha * 0.89);
+    vec4 result = layer(vec4(0.0), anatomy_edge.rgb * mix(0.42,0.68,t), alpha * 0.54);
     return layer(result, anatomy_edge.rgb * (0.94+0.14*anatomy_edge.a),sheen*(0.46+0.28*anatomy_edge.a));
 }
 
@@ -226,9 +226,9 @@ void main()
     vec2 drift = vec2(sin(time*0.43), cos(time*0.37))*0.065;
     float plasma_a = 1.0-smoothstep(0.04,0.46,length((p+vec2(0.28,-0.18)+drift)*vec2(0.76,1.3)));
     float plasma_b = 1.0-smoothstep(0.05,0.32,length((p-vec2(0.27,0.19)-drift)*vec2(1.2,0.83)));
-    result = layer(result, anatomy_body.rgb*0.25, interior*plasma_b*0.12);
+    result = layer(result, anatomy_body.rgb*0.25, interior*plasma_b*0.045);
     result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.46),
-        interior*(plasma_a*0.20+plasma_b*0.10));
+        interior*(plasma_a*0.065+plasma_b*0.035));
     // Медленные токи цитоплазмы. Две изгибающиеся области разной плотности;
     // их рисунок прерывается по мере удаления от ядра, а не образует сетку.
     if (interior>0.0) {
@@ -236,8 +236,8 @@ void main()
         float stream=line_mask(p.y-stream_y,.052,.082)*(1.0-smoothstep(.22,.62,abs(p.x)));
         float counter=line_mask(p.y+stream_y+.22,.036,.065)*(1.0-smoothstep(.15,.55,abs(p.x+.12)));
         float moving=.55+.45*sin(p.x*7.0-time*1.5);
-        result=layer(result,anatomy_body.rgb*.25,counter*interior*.16);
-        result=layer(result,mix(anatomy_body.rgb,anatomy_edge.rgb,.65),stream*interior*(.10+.08*moving));
+        result=layer(result,anatomy_body.rgb*.25,counter*interior*.055);
+        result=layer(result,mix(anatomy_body.rgb,anatomy_edge.rgb,.65),stream*interior*(.045+.035*moving));
     }
     // Три небольшие полупрозрачные вакуоли с освещённым краем и тёмным объёмом.
     // Держим их под железами, не вводим новый игровой орган или отдельный узел.
@@ -254,9 +254,9 @@ void main()
         float fill=(1.0-smoothstep(0.70,1.0,d))*interior;
         float edge=line_mask(d-0.82,0.06,0.12)*interior;
         float highlight=(1.0-smoothstep(0.06,0.38,length(q-tissue_light.xy*.36)))*fill;
-        result=layer(result,anatomy_body.rgb*0.22,fill*0.31);
-        result=layer(result,anatomy_edge.rgb,edge*0.27);
-        result=layer(result,mix(anatomy_edge.rgb,vec3(0.92,1.0,0.95),0.45),highlight*0.28);
+        result=layer(result,anatomy_body.rgb*0.22,fill*0.14);
+        result=layer(result,anatomy_edge.rgb,edge*0.18);
+        result=layer(result,mix(anatomy_edge.rgb,vec3(0.92,1.0,0.95),0.45),highlight*0.22);
     }
 
     // Пищеварительные гранулы движутся от пасти к центральной ткани.
@@ -291,7 +291,7 @@ void main()
             * (1.0-smoothstep(reach-0.095,reach,membrane)) * (1.0-has_path);
         float flesh = line_mask(pos,width,feather) * envelope;
         float sheen = line_mask(pos+width*0.25,width*.30,feather) * envelope;
-        result = layer(result,anatomy_body.rgb*0.61,flesh*.89);
+        result = layer(result,anatomy_body.rgb*0.61,flesh*.56);
         result = layer(result,anatomy_edge.rgb,sheen*.58);
     }
 

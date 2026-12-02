@@ -23,6 +23,28 @@ uniform fs_uniforms
 #include "/main/tissue_deform.glsl"
 #include "/visual_core/materials/noise.glsl"
 
+
+// Все слои используют premultiplied alpha, как GUI Defold.
+// Альфа цитоплазмы пропускает реальное окружение, а не имитирует его тёмной краской.
+vec4 gel_over(vec4 base, vec3 color, float alpha)
+{
+    alpha=clamp(alpha,0.0,1.0);
+    return vec4(clamp(color,0.0,1.0)*alpha,alpha)+base*(1.0-alpha);
+}
+
+vec4 gel_organelle(vec4 base, vec2 q, vec3 color, vec2 light, float mask, float strength)
+{
+    float d=length(q);
+    float fill=1.0-smoothstep(.86,1.0,d);
+    float shell=(1.0-smoothstep(.07,.18,abs(d-.79)))*fill;
+    float dome=sqrt(max(0.0,1.0-dot(q,q)));
+    float lit=clamp(.52+.28*dome+dot(q,light)*.25,0.0,1.0);
+    float spot=1.0-smoothstep(.04,.31,length(q-light*.35));
+    base=gel_over(base,color*lit,fill*mask*strength*.62);
+    base=gel_over(base,mix(color,vec3(.69,.88,.94),.48),shell*mask*strength*.48);
+    return gel_over(base,vec3(.91,.97,.94),spot*fill*mask*strength*.43);
+}
+
 void main()
 {
     highp vec2 atlas_extent = abs(tissue_atlas.zw);
@@ -71,58 +93,71 @@ void main()
         if (!inside) discard;
     }
 
-    // Circulation carries accumulated pigment through the folds of the moving membrane.
-    mediump float radius2 = dot(source, source);
-    mediump float membrane = smoothstep(0.19, 1.05, radius2);
-    mediump float brightness = max(max(rgba.r, rgba.g), rgba.b);
-    mediump float circulation = dot(source, tissue_flow.xy);
-    mediump float stain = tissue_pigment.w * (0.24 + 0.24 * membrane + 0.55 * circulation);
-    rgba.rgb = mix(rgba.rgb, tissue_pigment.rgb * brightness, stain);
-    // A restrained subsurface rim catches light on the living membrane without
-    // drawing repeated fibers or a synthetic grid over the original tissue art.
-    if (tissue_size.z < 0.5) {
-        mediump float rim = smoothstep(0.62, 0.88, radius2)
-            * (1.0 - smoothstep(0.94, 1.10, radius2));
-        mediump float rim_flow = 0.78 + 0.22 * clamp(circulation * 2.0 + 0.5, 0.0, 1.0);
-        mediump vec3 rim_color = mix(vec3(0.10, 0.18, 0.22), tissue_pigment.rgb, 0.32);
-        // Directional volume on large bodies, preserving the original contour and alpha.
-        mediump float dome = sqrt(max(0.0, 1.0 - min(1.0, radius2)));
-        mediump vec2 light_dir = tissue_light.xy;
-        mediump float lit = clamp(0.58 + 0.40 * dome + dot(source, light_dir)*0.27, 0.48, 1.18);
-        // Локальное рассеянное освещение: широкое пятно и более глубокая
-        // противоположная сторона; без повторяющейся сетки и новых текстур.
-        mediump vec2 highlight_pos = light_dir*0.44+tissue_flow.xy*0.35;
-        mediump float soft_light = 1.0-smoothstep(0.04,0.72,length(source-highlight_pos));
-        mediump float deep_side = smoothstep(0.0,0.85,dot(source,-light_dir));
-        mediump float inner_light = soft_light*(1.0-smoothstep(0.74,1.10,radius2));
-        // Влажный блик следует деформированной поверхности, не меняя альфа-контур.
-        mediump float facing = max(0.0, dot(source / max(0.001,sqrt(radius2)), light_dir));
-        mediump float wet_rim = facing*facing*facing*rim;
-        // Плавное перетекание света вслед за внутренним движением ткани.
-        mediump float shimmer = 0.86 + 0.14 * clamp(0.5 + circulation * 4.0,0.0,1.0);
-        // Непериодическая микрофактура общей библиотеки: только подробный LOD.
-        // Два масштаба рельефа привязаны к деформированной ткани, не к экрану.
-        mediump vec2 grain_uv = source*9.0 + vec2(3.1,7.3);
-        mediump float coarse = value_noise(grain_uv*0.52);
-        // Второй масштаб только у главного организма и крупных боссов.
-        mediump float grain = coarse;
-        if (tissue_size.w < 0.5 || tissue_size.w > 2.5)
-            grain = value_noise(grain_uv+vec2(coarse*0.7,-coarse*0.5));
-        mediump float interior = 1.0-smoothstep(0.52,0.95,radius2);
-        mediump float depth_shade = 0.84 + 0.29*lit - 0.17*deep_side;
-        // Мягкие складки и неодинаковая плотность цитоплазмы. Используем уже
-        // вычисленный шум: дополнительные выборки и периодическая сетка не нужны.
-        mediump float folds = smoothstep(0.35,0.70,coarse);
-        mediump float density = smoothstep(0.28,0.78,grain);
-        depth_shade += (coarse-0.5)*0.22*interior+(grain-0.5)*0.14;
-        depth_shade -= folds*deep_side*interior*0.09;
-        mediump float scatter = (1.0-density)*inner_light*interior;
-        mediump vec3 water_tint=mix(vec3(0.11,0.20,0.25),vec3(0.20,0.22,0.09),tissue_light.w);
-        mediump vec3 glow_tint = mix(water_tint,tissue_pigment.rgb*0.20,0.36);
-        rgba.rgb = min(max(vec3(0.0),rgba.rgb * depth_shade
-            + rim_color * brightness * rim * rim_flow * 0.38
-            + glow_tint*brightness*(inner_light*1.35+scatter*0.42)*rgba.a*tissue_light.z
-            + vec3(0.12,0.16,0.14)*wet_rim*brightness*rgba.a*shimmer*tissue_light.z), vec3(rgba.a));
+    // Старая текстура задаёт только индивидуальный силуэт и лёгкую фактуру.
+    // Вместо плотного окрашенного тела строим прозрачный гель, мениск и органеллы.
+    float mask=rgba.a;
+    vec3 inherited=clamp(rgba.rgb/max(mask,.001),0.0,1.0);
+    float radius2=dot(source,source);
+    float membrane=smoothstep(.19,1.05,radius2);
+    float brightness=max(max(inherited.r,inherited.g),inherited.b);
+    vec2 normal=source/max(.001,sqrt(radius2));
+    vec2 light_dir=tissue_light.xy;
+    float facing=dot(normal,light_dir);
+    float circulation=dot(source,tissue_flow.xy);
+    bool compact=tissue_size.z>.5;
+    // Сдвиг вдоль деформированного радиуса находит реальный край атласа,
+    // в том числе псевдоподии, а не рисует круг вокруг клетки.
+    vec2 outer_point=sample_point*1.105;
+    vec2 outer_uv=rotated?vec2(outer_point.y,-outer_point.x):outer_point;
+    float outer_inside=1.0-step(1.0,max(abs(outer_point.x),abs(outer_point.y)));
+    float outer_alpha=texture(texture_sampler,tissue_atlas.xy+atlas_extent*clamp(outer_uv,-1.0,1.0)).a*outer_inside;
+    float rim=clamp(mask-outer_alpha,0.0,1.0);
+    float body_rim=smoothstep(.08,.72,rim);
+    float dome=sqrt(max(0.0,1.0-min(1.0,radius2)));
+    vec3 water=mix(vec3(.20,.51,.56),vec3(.35,.52,.33),tissue_light.w*.45);
+    vec3 family=mix(water,tissue_pigment.rgb,.20+.16*tissue_pigment.w);
+    float coarse=.5;
+    if (!compact) coarse=value_noise(source*7.0+vec2(tissue_wounds.x*.37,2.1));
+    float gel_alpha=(compact?.31:.17)+.11*(1.0-dome)+.07*coarse;
+    vec3 gel=mix(family,inherited,.12)*( .73+.24*dome+.15*max(facing,0.0));
+    rgba=gel_over(vec4(0.0),gel,gel_alpha*mask);
+    // Влажный край: узкая голубовато-белая и янтарно-лиловая иризация,
+    // не неоновый контур. Спектральный оттенок зависит от локальной стороны.
+    float glint=pow(max(0.0,.5+.5*facing),5.0);
+    vec3 spectral=mix(vec3(.42,.82,.92),vec3(.83,.63,.48),smoothstep(-.55,.65,-facing));
+    if (!compact) spectral=mix(spectral,vec3(.66,.49,.79),smoothstep(.42,.82,coarse)*.42);
+    rgba=gel_over(rgba,spectral,body_rim*mask*(.30+.24*glint));
+    rgba=gel_over(rgba,vec3(.90,.98,.98),body_rim*mask*glint*.65*tissue_light.z);
+    // Ядро, слегка смещённое и с мягким рельефом. У всех форм оно
+    // остаётся различимым через полупрозрачную цитоплазму.
+    vec2 drift=tissue_flow.xy*.4+vec2(.045,-.035);
+    vec2 nq=(source-drift)/vec2(.31,.255);
+    float nucleus=1.0-smoothstep(.83,1.0,length(nq));
+    vec3 nucleus_color=mix(vec3(.45,.32,.61),family,.14);
+    rgba=gel_organelle(rgba,nq,nucleus_color,light_dir,mask,.91);
+    if (!compact) {
+        float chromatin=value_noise(nq*5.2+vec2(4.0,8.0));
+        rgba=gel_over(rgba,vec3(.71,.55,.80),nucleus*mask*smoothstep(.40,.81,chromatin)*.24);
+        // Неодинаковые крупные вакуоли с прозрачным содержимым.
+        rgba=gel_organelle(rgba,(source-vec2(-.34,.28)-drift*.5)/vec2(.155,.135),
+            vec3(.57,.72,.24),light_dir,mask,.71);
+        rgba=gel_organelle(rgba,(source-vec2(.36,-.23)+drift*.3)/vec2(.19,.16),
+            vec3(.33,.66,.68),light_dir,mask,.43);
+        // Непериодическая россыпь золотистых частиц: один ближайший
+        // смещённый центр в каждой ячейке, без дополнительных текстур.
+        vec2 uv=(source+drift*.28)*14.0+vec2(tissue_wounds.x,1.7);
+        vec2 cell=floor(uv);
+        float seed=lattice(cell);
+        vec2 offset=vec2(lattice(cell+vec2(19.0,3.0)),lattice(cell+vec2(5.0,29.0)));
+        float grain_dist=length(fract(uv)-mix(vec2(.22),vec2(.78),offset));
+        float granule=(1.0-smoothstep(.07,.12+.14*seed,grain_dist))*step(.36,seed);
+        float inner=(1.0-body_rim*.8)*(1.0-nucleus*.93);
+        rgba=gel_over(rgba,mix(vec3(.59,.48,.19),vec3(.94,.83,.43),seed),granule*inner*mask*.63);
+        float sparkle=1.0-smoothstep(.02,.07,length(fract(uv)-mix(vec2(.22),vec2(.78),offset)-light_dir*.055));
+        rgba=gel_over(rgba,vec3(.99,.91,.65),sparkle*granule*inner*mask*.52);
+        // Широкий слабый блик придаёт толщину слою без сплошной заливки.
+        float sheen=(1.0-smoothstep(.03,.46,length(source-light_dir*.48)))*(1.0-nucleus);
+        rgba=gel_over(rgba,vec3(.65,.89,.92),sheen*mask*.14*tissue_light.z);
     }
     // Фенотипы врагов: структуры остаются внутри исходной альфа-мембраны.
     // Мелкие NPC используют прежний компактный LOD; столкновения неизменны.
@@ -179,18 +214,11 @@ void main()
         rgba.rgb=mix(rgba.rgb,rgba.rgb*.40,chamber*inner*.62);
         rgba.rgb=min(rgba.rgb+organ_tint*opacity*(lumen*.26*pulse+chamber_edge*.12+duct*.075),vec3(rgba.a));
     }
-    // Компактный LOD получает только дешёвую цветовую светотень: мелкая
-    // добыча и противники не сливаются с водой, без шума и новых выборок.
-    if (tissue_size.z > 0.5) {
-        mediump float side=clamp(dot(source,tissue_light.xy)*0.18,-0.16,0.16);
-        mediump vec3 water=mix(vec3(.12,.22,.28),vec3(.24,.25,.10),tissue_light.w);
-        rgba.rgb=min(max(vec3(0.0),rgba.rgb*(1.0+side)+water*brightness*rgba.a*max(0.0,side)),vec3(rgba.a));
-    }
     // Do not overlay periodic procedural fibers: their intersecting bands create
     // a visible square/grid pattern on the membrane. The source portrait already
     // carries the intended soft organic surface detail.
     mediump float wound = clamp(cut * (0.50 + 0.13 * tissue_wounds.z) * membrane, 0.0, 0.48);
-    rgba.rgb = mix(rgba.rgb, vec3(0.56, 0.23, 0.34) * brightness, wound);
+    rgba.rgb = mix(rgba.rgb, vec3(0.56, 0.23, 0.34) * rgba.a, wound);
     rgba.rgb = min(rgba.rgb * (1.0 + bite * (0.23 + 0.12 * tissue_contact.w)), vec3(rgba.a));
-    out_fragColor = rgba * var_color * coverage;
+    out_fragColor = vec4(min(rgba.rgb,vec3(rgba.a)),rgba.a) * var_color * coverage;
 }
