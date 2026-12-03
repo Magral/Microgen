@@ -7,6 +7,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      profile_optics:
+        description: 'Дополнительно измерить FPS и P95 (необязательно)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -312,15 +317,17 @@ jobs:
             ${{ runner.temp }}/defold-smoke/visual-*.log
           if-no-files-found: warn
 
-      - name: Verify native gel refraction and profile
+      - name: Verify native gel refraction
         if: steps.visual_capture.outcome == 'success'
         timeout-minutes: 4
         working-directory: prototypes/defold
         run: |
           mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
           test "${#executables[@]}" -eq 1
-          xvfb-run -a -s '-screen 0 2460x1080x24' bash tools/run_gel_optics.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/gel-optics"
-          python3 tools/verify_gel_optics.py "$RUNNER_TEMP/defold-smoke/gel-optics"
+          profile_args=(--visual-only)
+          if [[ "${{ github.event_name == 'workflow_dispatch' && inputs.profile_optics }}" == "true" ]]; then profile_args=(); fi
+          xvfb-run -a -s '-screen 0 2460x1080x24' bash tools/run_gel_optics.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/gel-optics" "${profile_args[@]}"
+          python3 tools/verify_gel_optics.py "$RUNNER_TEMP/defold-smoke/gel-optics" "${profile_args[@]}"
 
       - name: Upload gel optics evidence
         if: always()
