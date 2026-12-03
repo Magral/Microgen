@@ -120,8 +120,9 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
     // Независимая ориентация ядра; округлая неровность оболочки.
     vec2 nucleus_pos=q-drift;
     float turn=.65*sin(seed.x+phase);
-    vec2 nq=vec2(cos(turn)*nucleus_pos.x-sin(turn)*nucleus_pos.y,
-        sin(turn)*nucleus_pos.x+cos(turn)*nucleus_pos.y)
+    float ct=cos(turn), st=sin(turn);
+    vec2 nq=vec2(ct*nucleus_pos.x-st*nucleus_pos.y,
+        st*nucleus_pos.x+ct*nucleus_pos.y)
         /vec2(.23+.024*granular,.18+.025*granular);
     if (dot(nq,nq)<1.08) {
         float detail=value_noise(nq*5.2+seed);
@@ -159,8 +160,11 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
         +radial_normal*(.34*(1.0-dome)),1.0));
     vec3 h=normalize(vec3(light*.78,1.72));
     float nh=max(0.0,dot(n,h));
-    float spec=pow(nh,38.0);
-    float broad=pow(nh,7.0);
+    // Общие степени для широкого и узкого блика без двух pow.
+    float nh2=nh*nh, nh4=nh2*nh2, nh8=nh4*nh4;
+    float nh16=nh8*nh8;
+    float spec=nh16*nh16*nh4*nh2;
+    float broad=nh4*nh2*nh;
     float fresnel=.025+.975*pow(1.0-clamp(n.z,0.0,1.0),2.15);
     // Единая фаза отражения вдоль общей ткани; спектральный цвет
     // меняется от толщины и угла поверхности, не от номера клетки.
@@ -169,7 +173,8 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
     vec3 spectral=.63+.30*cos(vec3(0.0,2.1,4.2)+film);
     vec3 membrane=mix(vec3(.43,.80,.88),spectral,.61);
     float rim=1.0-smoothstep(.012,width,optical_depth);
-    float grazing=.18+.82*pow(max(0.0,facing),2.0);
+    float lit=max(0.0,facing);
+    float grazing=.18+.82*lit*lit;
     // Холодный рассеянный отблеск и преломлённый свет в толще
     // мембраны (аналитическая имитация, без чтения фонового кадра).
     result=wall_over(result,membrane,fresnel*.60+rim*(.12+.17*exposed)*grazing);
@@ -182,7 +187,8 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
     float reflection=.64+.36*sin(world.x*3.1+world.y*2.4+granular*1.2);
     result=wall_over(result,vec3(.96,.99,1.0),
         max(highlight*grazing*(.36+.36*exposed),spec*roll*.78)*reflection);
-    float opposite_light=pow(max(0.0,-facing),3.0);
+    float opposite=max(0.0,-facing);
+    float opposite_light=opposite*opposite*opposite;
     float inner=1.0-smoothstep(.015,.064,abs(optical_depth-(.087+.035*exposed)));
     result=wall_over(result,mix(spectral,vec3(.89,.79,.51),.32),
         inner*(.16+.14*exposed)*(.30+.70*opposite_light));
