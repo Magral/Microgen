@@ -90,24 +90,39 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
     if (coverage<=0.0) return vec4(0.0);
     float depth=max(0.0,d);
     vec2 light=normalize(vec2(-.56,.83));
-    // Сглаживание оптической нормали в углах, НЕ смещение линии шва.
-    // Толщина и освещение меняются непрерывно между соседними гранями.
-    float corner=1.0-smoothstep(.005,.15,max(0.0,second-d));
-    vec2 curved_normal=normalize(mix(normal,second_normal,corner*.44)+vec2(.0001));
+    // Два расстояния задают округлую внутреннюю поверхность клетки.
+    // Мягкий минимум относится только к оптике: покрытие и точный
+    // межклеточный шов остаются на исходной геометрии.
+    float corner=clamp(1.0-max(0.0,second-d)/.22,0.0,1.0);
+    float optical_depth=max(0.0,depth-.055*corner*corner);
+    vec2 curved_normal=normalize(mix(normal,second_normal,corner*.5)+vec2(.0001));
     float facing=dot(curved_normal,light);
     float granular=value_noise(q*8.0+seed);
-    float dome=smoothstep(.0,.42,depth);
+    float radial=length(q);
+    float dome=sqrt(max(0.0,1.0-min(1.0,radial*radial*2.35)));
     // Гелевая толща прозрачнее в центре.
     vec3 water=mix(vec3(.19,.50,.59),vec3(.32,.49,.33),biome);
-    // Прозрачная сердцевина и тонкий холодный слой на глубине.
-    float tissue_depth=smoothstep(.015,.17,depth);
-    vec4 result=wall_over(vec4(0.0),water*(.70+.40*dome+.15*granular),
-        .115+.095*dome+.035*granular);
-    result=wall_over(result,vec3(.20,.35,.47),
-        (1.0-tissue_depth)*.08*(1.0-max(0.0,facing)));
+    // Общий прозрачный межклеточный матрикс заполняет пространство
+    // между округлыми внутренними объёмами. Цвет и толщина не зависят
+    // от идентификатора клетки вблизи общего шва.
+    float matrix_contact=(1.0-smoothstep(.012,.115,contact_distance));
+    float bulk=smoothstep(.01,.19,optical_depth);
+    vec4 result=wall_over(vec4(0.0),mix(water,vec3(.46,.69,.74),.23),
+        .09+.13*matrix_contact);
+    vec3 body_light=mix(water*.64,water*1.22,dome);
+    result=wall_over(result,body_light,(.09+.055*granular)*bulk);
+    // Рассеянный свет в толще, с мягким переходом от ядра к краю.
+    float transmitted=dome*(.45+.55*granular);
+    result=wall_over(result,mix(water,vec3(.51,.76,.75),.36),
+        transmitted*.09*bulk);
     // Собственное ядро с неоднородным хроматином.
     vec2 drift=vec2(sin(phase*1.3+seed.x),cos(phase*.9+seed.x))*.085;
-    vec2 nq=(q-drift)/vec2(.218+.028*granular,.185+.028*granular);
+    // Независимая ориентация ядра; округлая неровность оболочки.
+    vec2 nucleus_pos=q-drift;
+    float turn=.65*sin(seed.x+phase);
+    vec2 nq=vec2(cos(turn)*nucleus_pos.x-sin(turn)*nucleus_pos.y,
+        sin(turn)*nucleus_pos.x+cos(turn)*nucleus_pos.y)
+        /vec2(.23+.024*granular,.18+.025*granular);
     if (dot(nq,nq)<1.08) {
         float detail=value_noise(nq*5.2+seed);
         float strands=value_noise(nq*13.0+detail*2.0);
@@ -134,33 +149,47 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
                 .76*smoothstep(.035,.10,depth)*smoothstep(.85,1.35,length(nq)));
         }
     }
-    // Общая влажная оболочка: широкая стекловидная линза на внешних
-    // сегментах и более тонкие внутренние перегородки.
-    float width=mix(.095,.157,exposed);
-    float roll=exp(-depth*mix(10.0,6.6,exposed));
-    vec3 n=normalize(vec3(curved_normal*roll*(1.7+.65*exposed),1.0));
+    // Трёхмерная линза с широким скатом и узким влажным отражением.
+    // Внешний объём толще, внутренние перегородки не превращаются
+    // в две одинаковые яркие контурные линии.
+    float width=mix(.13,.21,exposed);
+    float roll=exp(-optical_depth*mix(7.7,5.6,exposed));
+    vec2 radial_normal=q/max(radial,.001);
+    vec3 n=normalize(vec3(curved_normal*roll*(1.34+.42*exposed)
+        +radial_normal*(.34*(1.0-dome)),1.0));
     vec3 h=normalize(vec3(light*.78,1.72));
-    float spec=pow(max(0.0,dot(n,h)),34.0);
-    float fresnel=.035+.965*pow(1.0-n.z,2.1);
-    // Внешняя радужная полоса согласована в координатах мира, а не
-    // начинается заново с каждой клетки. Внутренние швы тоньше.
-    float film=depth*24.0+facing*.9+mix(granular*1.9,
-        1.15*sin(world.x*.67+world.y*.83),exposed);
-    vec3 spectral=.61+.34*cos(vec3(0.0,2.1,4.2)+film);
-    vec3 membrane=mix(vec3(.37,.80,.88),spectral,.78);
-    float rim=1.0-smoothstep(.012,width,depth);
-    float grazing=.23+.77*pow(max(0.0,facing),2.0);
-    result=wall_over(result,membrane,fresnel*.76+rim*(.23+.22*exposed)*grazing);
-    float seam=1.0-smoothstep(.004,.023,depth);
-    result=wall_over(result,mix(membrane,vec3(.91,.97,.99),.35),
-        seam*(.27+.25*grazing+.24*exposed));
-    float highlight=1.0-smoothstep(.008,.035,abs(depth-mix(.034,.047,exposed)));
-    result=wall_over(result,vec3(.95,.99,1.0),max(highlight*grazing*(.60+.21*exposed),spec*roll*.78));
-    float inner=1.0-smoothstep(.012,.049,abs(depth-(.065+.032*exposed+.015*granular)));
-    result=wall_over(result,mix(spectral,vec3(.87,.75,.49),.28),inner*(.25+.12*exposed)*(.35+.65*max(0.0,-facing)));
-    // Малые светлые узлы в местах встречи мембран, без крупных шариков.
-    float junction=corner*(1.0-smoothstep(.025,.075,depth))*(1.0-exposed*.45);
-    result=wall_over(result,mix(membrane,vec3(.95,.84,.99),.64),junction*.26);
+    float nh=max(0.0,dot(n,h));
+    float spec=pow(nh,38.0);
+    float broad=pow(nh,7.0);
+    float fresnel=.025+.975*pow(1.0-clamp(n.z,0.0,1.0),2.15);
+    // Единая фаза отражения вдоль общей ткани; спектральный цвет
+    // меняется от толщины и угла поверхности, не от номера клетки.
+    float film=optical_depth*21.0+1.25*n.z
+        +1.25*sin(world.x*.67+world.y*.83);
+    vec3 spectral=.63+.30*cos(vec3(0.0,2.1,4.2)+film);
+    vec3 membrane=mix(vec3(.43,.80,.88),spectral,.61);
+    float rim=1.0-smoothstep(.012,width,optical_depth);
+    float grazing=.18+.82*pow(max(0.0,facing),2.0);
+    // Холодный рассеянный отблеск и преломлённый свет в толще
+    // мембраны (аналитическая имитация, без чтения фонового кадра).
+    result=wall_over(result,membrane,fresnel*.60+rim*(.12+.17*exposed)*grazing);
+    result=wall_over(result,vec3(.69,.86,.93),broad*roll*(.10+.11*exposed));
+    float seam=1.0-smoothstep(.003,.018,depth);
+    result=wall_over(result,mix(vec3(.67,.84,.88),spectral,.28),
+        seam*(.24+.16*grazing+.12*exposed));
+    float highlight=1.0-smoothstep(.007,.032,abs(optical_depth-mix(.042,.063,exposed)));
+    // Неравномерный зеркальный блик, вместо сплошной неоновой полосы.
+    float reflection=.64+.36*sin(world.x*3.1+world.y*2.4+granular*1.2);
+    result=wall_over(result,vec3(.96,.99,1.0),
+        max(highlight*grazing*(.36+.36*exposed),spec*roll*.78)*reflection);
+    float opposite_light=pow(max(0.0,-facing),3.0);
+    float inner=1.0-smoothstep(.015,.064,abs(optical_depth-(.087+.035*exposed)));
+    result=wall_over(result,mix(spectral,vec3(.89,.79,.51),.32),
+        inner*(.16+.14*exposed)*(.30+.70*opposite_light));
+    // Внутренние углы заполнены матриксом, округлые тела сходятся
+    // в небольшом полупрозрачном узле вместо провала в воду.
+    float junction=corner*(1.0-smoothstep(.020,.10,depth))*matrix_contact;
+    result=wall_over(result,mix(vec3(.52,.75,.80),spectral,.40),junction*.20);
     return result*coverage;
 }
 
