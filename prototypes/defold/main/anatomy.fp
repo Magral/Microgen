@@ -327,9 +327,9 @@ void main()
         vec2 plate_light=vec2(dot(tissue_light.xy,normal),dot(tissue_light.xy,vec2(-normal.y,normal.x)));
         float dome = 1.0-smoothstep(0.12,0.92,length(plate_uv-plate_light*0.24));
         float ridge = line_mask(plate-0.84,0.09,0.09);
-        result = layer(result, anatomy_body.rgb*0.25, shell*0.78);
-        result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.65), dome*shell*0.66);
-        result = layer(result, anatomy_edge.rgb, ridge*0.62);
+        result = layer(result, anatomy_body.rgb*0.25, shell*0.45);
+        result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.65), dome*shell*0.43);
+        result = layer(result, anatomy_edge.rgb, ridge*0.35);
     }
 
     if (anatomy_ranks.z > 0.0) {
@@ -339,9 +339,9 @@ void main()
         float envelope = smoothstep(-0.11, -0.06, membrane) * (1.0 - smoothstep(reach - 0.045, reach, membrane));
         float center = sector.x * r - u * u * 0.055;
         float barb = line_mask(center, (1.0 - u) * 0.074, feather) * envelope;
-        result = layer(result, vec3(0.60, 0.41, 0.21), barb * 0.82);
+        result = layer(result, vec3(0.60, 0.41, 0.21), barb * 0.60);
         float sheen = line_mask(center + 0.012, 0.019 * (1.0 - u * 0.5), feather) * envelope;
-        result = layer(result, vec3(0.98, 0.76, 0.47), sheen * 0.73);
+        result = layer(result, vec3(0.98, 0.76, 0.47), sheen * 0.52);
     }
 
     if (anatomy_glands.x > 0.0) {
@@ -394,8 +394,8 @@ void main()
         // Осмотический кокон: плотный внешний и мягкий внутренний слои.
         float flow=.60+.40*sin(angle*3.0+time*2.7);
         float shell=line_mask(membrane-.045-.028*sin(angle*5.0+time),.038,.05);
-        result=layer(result,vec3(.25,.55,.28),shell*anatomy_ultimate.y*.46);
-        result=layer(result,vec3(.67,.94,.46),line_mask(membrane+.16,.043,.05)*flow*anatomy_ultimate.y*.64);
+        result=layer(result,vec3(.25,.55,.28),shell*anatomy_ultimate.y*.22);
+        result=layer(result,vec3(.67,.94,.46),line_mask(membrane+.16,.034,.048)*flow*anatomy_ultimate.y*.35);
     }
     if (anatomy_ultimate.z > 0.0) {
         // Рой: ритмически возбуждающиеся узлы с тонкими связями в мембране.
@@ -425,7 +425,7 @@ void main()
         float rim = membrane - 0.13 - curl - block * 0.14;
         float shield = line_mask(rim, 0.025 + 0.027 * block, feather * 1.7);
         float segments = 0.44 + 0.56 * smoothstep(-0.75, 0.62, cos(angle * 5.0 + 0.7));
-        result = layer(result, vec3(0.55, 0.89, 0.96), shield * segments * (0.11 + 0.42 * charge + 0.35 * block));
+        result = layer(result, vec3(0.55, 0.89, 0.96), shield * segments * (0.045 + 0.10 * charge + 0.62 * block));
     }
 
     if (anatomy_body.w > 0.0) {

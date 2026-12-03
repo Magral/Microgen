@@ -100,7 +100,7 @@ void main() {
     vec3 flesh = mix(vec3(0.026,0.048,0.065),tint,clamp(0.15+light*0.69+matrix*.22,0.0,1.0));
     flesh=mix(flesh,core*.64,shallow*.19*light);
     result = over(result,tint*0.58,(1.0-smoothstep(0.9,1.29,edge))*0.23*alive);
-    result = over(result,flesh,body*(0.90+0.10*alive));
+    result = over(result,flesh,body*(0.26+0.19*alive));
     if (parasite) {
         // Пять янтарных шипов видны и на тёмном фоне биома, и поверх ауры.
         float spine = pow(max(0.0,cos(theta*5.0+phase)),18.0)
@@ -123,8 +123,8 @@ void main() {
     float capsuleLight = 1.0-smoothstep(0.02,0.94,length(cell_local+vec2(0.25,-0.30)));
     float dome=sqrt(max(0.0,1.0-vesicle*vesicle));
     float inner_shadow=smoothstep(.30,.88,vesicle)*capsule;
-    result = over(result,tint*0.21,capsule*0.79*alive);
-    result = over(result,mix(tint,core,0.30),capsuleLight*capsule*(.52+.32*dome)*alive);
+    result = over(result,tint*0.21,capsule*0.35*alive);
+    result = over(result,mix(tint,core,0.30),capsuleLight*capsule*(.24+.28*dome)*alive);
     result = over(result,tint*.34,inner_shadow*.26*alive);
     result = over(result,core,band(vesicle,0.84,0.045,0.10)*body*(.20+.28*capsuleLight)*alive);
     float glint = 1.0-smoothstep(0.025,0.080,length(p-anchor+vec2(0.055,-0.055)));
@@ -133,8 +133,8 @@ void main() {
         // Каждая периферическая клетка получает собственное тёмное ядро.
         float satellite = length((p-anchor+vec2(0.014,-0.020))/capsule_size);
         float satellite_core = (1.0-smoothstep(0.20,0.43,satellite))*body;
-        result = over(result,vec3(0.055,0.24,0.23),satellite_core*0.74);
-        result = over(result,core,(1.0-smoothstep(0.08,0.24,satellite))*body*0.64);
+        result = over(result,vec3(0.055,0.24,0.23),satellite_core*0.41);
+        result = over(result,core,(1.0-smoothstep(0.08,0.24,satellite))*body*0.37);
     }
 
     if (colony) {
@@ -175,8 +175,8 @@ void main() {
     // Внутренний узел отличается от периферических клеток.
     vec2 nucleus_center=vec2(cos(phase),sin(phase))*.065;
     float nucleus = length((p-nucleus_center)*vec2(.92,1.08))/(parasite?0.24:0.29);
-    result = over(result,tint*0.20,(1.0-smoothstep(0.80,1.16,nucleus))*body*0.85*alive);
-    result = over(result,core,(1.0-smoothstep(0.15,0.83,nucleus))*body*0.88*alive);
+    result = over(result,tint*0.20,(1.0-smoothstep(0.80,1.16,nucleus))*body*0.49*alive);
+    result = over(result,core,(1.0-smoothstep(0.15,0.83,nucleus))*body*0.53*alive);
     float inner = length(p+vec2(0.075,-0.065));
     result = over(result,vec3(1.0,0.98,0.83),(1.0-smoothstep(0.025,0.12,inner))*body*0.48*alive);
     if (kind < 0.5 && used < 0.5) {
@@ -199,8 +199,8 @@ void main() {
             (1.0-smoothstep(0.15,0.35,r))*body*0.83);
     }
     float membrane = band(edge,0.94,0.025,0.034);
-    result = over(result,mix(tint,core,0.55),membrane*(0.40+0.40*light)*alive);
+    result = over(result,mix(tint,core,0.55),membrane*(0.15+0.36*light)*alive);
     float highlight = band(edge,0.87,0.015,0.025)*smoothstep(0.25,0.92,light);
-    result = over(result,core,highlight*0.54*alive);
+    result = over(result,core,highlight*0.35*alive);
     out_fragColor = result*var_color;
 }
