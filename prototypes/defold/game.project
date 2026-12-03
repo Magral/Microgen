@@ -5,6 +5,7 @@ version = 1.5.16
 
 [bootstrap]
 main_collection = /main/gameplay.collectionc
+render = /main/gel.renderc
 
 [display]
 width = 2460

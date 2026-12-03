@@ -6,6 +6,7 @@ in mediump vec4 color;
 
 out highp vec2 var_texcoord0;
 out mediump vec4 var_color;
+out highp vec2 var_screen_uv;
 
 uniform vs_uniforms
 {
@@ -17,4 +18,5 @@ void main()
     var_texcoord0 = texcoord0;
     var_color = vec4(color.rgb * color.a, color.a);
     gl_Position = view_proj * vec4(position, 1.0);
+    var_screen_uv=gl_Position.xy/gl_Position.w*.5+.5;
 }

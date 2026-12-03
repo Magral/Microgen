@@ -52,6 +52,7 @@ end
 local function box(layer)
     local node = gui.new_box_node(vmath.vector3(),vmath.vector3())
     gui.set_layer(node,layer)
+    if layer=="bed" or layer=="substrate" then gui.set_material(node,"gel_background") end
     return node
 end
 
@@ -495,6 +496,7 @@ function Scene:draw_body(sim, actor, is_player, serial)
     if slot.frame ~= frame then
         sprite(slot,"cells",frame)
         slot.pose = Tissue.attach(self.atlas,slot.node,frame)
+        Tissue.set_refraction(slot.pose,true)
     end
     local phase = self.visual_time
     local breath_x,breath_y=breathing_shape(phase,actor.id or serial or 1,is_player and .014 or .009)
@@ -630,6 +632,7 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
         local first,last=fragment_slice(part)
         sprite(slot,"cells",look.frame)
         slot.pose=Tissue.attach_fragment(self.atlas,slot.node,look,first,last,part.genome.phase or 0)
+        Tissue.set_refraction(slot.pose,true)
         slot.fragment=part
     end
     position(slot.node,x,y)
@@ -639,6 +642,10 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
 end
 
 function Scene:render(sim, breakup_time, camera)
+    if not self.optics_active then
+        self.optics_active=true
+        msg.post("@render:","gel_background_active",{active=true})
+    end
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
     self.hud_visible=not camera or camera.hud_visible==true
     self:reset_world_label_layout()
@@ -803,6 +810,10 @@ function Scene:render(sim, breakup_time, camera)
 end
 
 function Scene:hide()
+    if self.optics_active then
+        self.optics_active=false
+        msg.post("@render:","gel_background_active",{active=false})
+    end
     Anatomy.hide(self.anatomy)
     self.ocean:hide()
     for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels,self.health_bars}) do finish(group) end

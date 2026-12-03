@@ -21,6 +21,7 @@ local fluid_conditions = hash("fluid_conditions")
 local function node(layer, texture, frame)
     local value = gui.new_box_node(vmath.vector3(),vmath.vector3())
     gui.set_layer(value,layer)
+    if layer=="deepwater" then gui.set_material(value,"gel_background") end
     gui.set_texture(value,texture)
     gui.play_flipbook(value,frame)
     gui.set_enabled(value,false)

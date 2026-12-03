@@ -80,6 +80,7 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
                 if not slot then
                     local n=gui.new_box_node(vmath.vector3(),vmath.vector3())
                     gui.set_layer(n,"deepwater")
+                    gui.set_material(n,"gel_background")
                     slot={node=n}
                     state.nodes[count]=slot
                 end

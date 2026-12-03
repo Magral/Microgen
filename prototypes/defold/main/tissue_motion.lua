@@ -13,6 +13,7 @@ local wounds_property = hash("tissue_wounds")
 local light_property = hash("tissue_light")
 local pigment_property = hash("tissue_pigment")
 local fragment_property = hash("tissue_fragment")
+local optics_property = hash("tissue_optics")
 local shape_properties={hash("gel_shape_12"),hash("gel_shape_34"),hash("gel_shape_56"),hash("gel_shape_78"),hash("gel_shape_rest")}
 local function apply_shape(state,shape)
     if state.shape==shape then return end
@@ -68,7 +69,12 @@ function tissue.attach(atlas, node, frame)
     gui.set(node, atlas_property, bounds)
     local state={node=node,frame=frame}
     apply_shape(state,GelShape.for_genome(nil,frame))
+    tissue.set_refraction(state,false)
     return state
+end
+
+function tissue.set_refraction(state,enabled)
+    if state then gui.set(state.node,optics_property,vmath.vector4(enabled and 1 or 0,0,0,0)) end
 end
 
 function tissue.attach_fragment(atlas, node, look, first, last, phase)

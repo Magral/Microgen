@@ -13,6 +13,7 @@ materials { name: "tissue" material: "/main/tissue.material" }
 materials { name: "anatomy" material: "/main/anatomy.material" }
 materials { name: "landmark" material: "/main/landmark.material" }
 materials { name: "liquid" material: "/main/liquid.material" }
+materials { name: "gel_background" material: "/main/gel_background.material" }
 layers { name: "water" }
 layers { name: "deepwater" }
 layers { name: "bed" }

@@ -2,6 +2,8 @@
 
 in highp vec2 var_texcoord0;
 in mediump vec4 var_color;
+in highp vec2 var_screen_uv;
+uniform lowp sampler2D gel_background_sampler;
 
 out vec4 out_fragColor;
 
@@ -22,6 +24,7 @@ uniform fs_uniforms
     mediump vec4 gel_shape_56;
     mediump vec4 gel_shape_78;
     mediump vec4 gel_shape_rest;
+    mediump vec4 tissue_optics;
 };
 
 #include "/main/tissue_deform.glsl"
@@ -88,6 +91,10 @@ void main()
     float edge_slope=contour.y/max(.45,contour.x);
     vec2 surface_normal=normalize(normal-vec2(-normal.y,normal.x)*edge_slope);
     float distance=(contour.x-radial)*inversesqrt(1.0+edge_slope*edge_slope);
+    // Якобиан локальных координат нужен для смещения в экранном UV;
+    // вычисляем до ветвления по силуэту, чтобы производные были определены.
+    highp vec2 px=dFdx(p),py=dFdy(p);
+    highp vec2 sx=dFdx(var_screen_uv),sy=dFdy(var_screen_uv);
     float feather=clamp(fwidth(distance)*.65,.003,.075);
     float coverage=1.0-smoothstep(-feather,feather,-distance);
     if (coverage<=0.0) {out_fragColor=vec4(0.0);return;}
@@ -273,5 +280,23 @@ void main()
     mediump float wound = clamp(cut * (0.50 + 0.13 * tissue_wounds.z) * membrane, 0.0, 0.48);
     rgba.rgb = mix(rgba.rgb, vec3(0.56, 0.23, 0.34) * rgba.a, wound);
     rgba.rgb = min(rgba.rgb * (1.0 + bite * (0.23 + 0.12 * tissue_contact.w)), vec3(rgba.a));
+    // Реальное преломление захваченного фона: закон Снеллиуса для
+    // направления луча, ограничение амплитуды по размеру клетки.
+    // Мелкие NPC и портреты в меню не читают буфер вообще.
+    if (!compact && tissue_optics.x>.5) {
+        highp float det=px.x*py.y-px.y*py.x;
+        if (abs(det)>1e-10) {
+            vec3 ray=refract(vec3(0.0,0.0,-1.0),n,1.0/1.34);
+            highp vec2 shift=ray.xy/max(.35,-ray.z)*(.22+.12*dome);
+            highp vec2 delta=(sx*(shift.x*py.y-shift.y*py.x)
+                             +sy*(px.x*shift.y-px.y*shift.x))/det;
+            delta=clamp(delta,vec2(-.024),vec2(.024));
+            // На самой границе и в плотных органах вклад исчезает.
+            float transmission=smoothstep(.008,.045,depth)*(.55+.35*roll);
+            vec3 through=texture(gel_background_sampler,clamp(var_screen_uv+delta,vec2(0.001),vec2(.999))).rgb;
+            float a=transmission*(1.0-rgba.a);
+            rgba+=vec4(through*a,a);
+        }
+    }
     out_fragColor = vec4(min(rgba.rgb,vec3(rgba.a)),rgba.a) * var_color * coverage;
 }
