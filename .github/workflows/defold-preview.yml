@@ -8,6 +8,14 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      visual_captures:
+        description: 'Создать 80 игровых кадров (20 сцен, 4 профиля)'
+        type: boolean
+        default: false
+      verify_optics:
+        description: 'Проверить оптическое преломление без замеров FPS/P95'
+        type: boolean
+        default: false
       profile_optics:
         description: 'Дополнительно измерить FPS и P95 (необязательно)'
         type: boolean
@@ -177,7 +185,7 @@ jobs:
 
       - name: Upload verified Android release candidate
         if: >-
-          startsWith(github.ref, 'refs/tags/defold-') ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/defold-')) ||
           (startsWith(github.ref, 'refs/heads/release/defold-') &&
            github.event_name == 'push' &&
            contains(github.event.head_commit.message, '[publish-defold-release]'))
@@ -193,6 +201,7 @@ jobs:
         run: java -jar "$RUNNER_TEMP/bob.jar" --platform x86_64-linux resolve
 
       - name: Build a Linux binary for runtime verification
+        id: linux_runtime
         working-directory: prototypes/defold
         run: |
           java -jar "$RUNNER_TEMP/bob.jar" --platform x86_64-linux \
@@ -210,6 +219,7 @@ jobs:
 
       - name: Capture visual scenes from native Linux runtime
         id: visual_capture
+        if: github.event_name == 'workflow_dispatch' && inputs.visual_captures
         timeout-minutes: 12
         working-directory: prototypes/defold
         run: |
@@ -224,8 +234,8 @@ jobs:
           test "${#executables[@]}" -eq 1
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
             cd "$(dirname "$1")"
-            # Семнадцать сцен на четырёх разрешениях, включая три фазы босса.
-            # Всего 68 PNG; балансная проверка остаётся отдельной.
+            # Двадцать сцен на четырёх разрешениях, включая три фазы босса.
+            # Всего 80 PNG; балансная проверка остаётся отдельной.
             for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology boss_phase1 boss_phase2 boss_phase3 research imprints family_goals; do
               for profile in standard wide taller narrow; do
                 case "$profile" in
@@ -318,10 +328,18 @@ jobs:
           if-no-files-found: warn
 
       - name: Verify native gel refraction
-        if: steps.visual_capture.outcome == 'success'
+        id: gel_optics
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'workflow_dispatch' && (inputs.verify_optics || inputs.profile_optics) }}
         timeout-minutes: 4
         working-directory: prototypes/defold
         run: |
+          # Ручная проверка оптики независима от создания 80 кадров.
+          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null \
+              || ! command -v scrot >/dev/null || ! command -v convert >/dev/null \
+              || ! command -v identify >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool scrot imagemagick libglu1-mesa libopenal1
+          fi
           mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
           test "${#executables[@]}" -eq 1
           profile_args=(--visual-only)
@@ -330,7 +348,7 @@ jobs:
           python3 tools/verify_gel_optics.py "$RUNNER_TEMP/defold-smoke/gel-optics" "${profile_args[@]}"
 
       - name: Upload gel optics evidence
-        if: always()
+        if: ${{ !cancelled() && (steps.gel_optics.outcome == 'success' || steps.gel_optics.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Microgen-Defold-Gel-Optics
@@ -341,7 +359,8 @@ jobs:
           if-no-files-found: warn
 
       - name: Build and run native Linux smoke test
-        if: ${{ !cancelled() && (steps.visual_capture.outcome == 'success' || steps.visual_capture.outcome == 'failure') }}
+        # Обязательный smoke не зависит от пропущенных визуальных проверок.
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' }}
         timeout-minutes: 22
         working-directory: prototypes/defold
         run: |
@@ -598,7 +617,7 @@ jobs:
 
   publish:
     if: >-
-      startsWith(github.ref, 'refs/tags/defold-') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/defold-')) ||
       (startsWith(github.ref, 'refs/heads/release/defold-') &&
        github.event_name == 'push' &&
        contains(github.event.head_commit.message, '[publish-defold-release]'))
