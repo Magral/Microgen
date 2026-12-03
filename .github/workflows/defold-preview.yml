@@ -412,6 +412,7 @@ jobs:
                 if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
                 ready=1
                 grep -Fq "MICROGEN MEMBRANE HIT RESPONSE READY" "$log" || ready=0
+                grep -Fq "MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
                   grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log" || ready=0
@@ -449,6 +450,7 @@ jobs:
               grep -Fq "MICROGEN TISSUE FRACTURE READY" "$log"
               grep -Fq "MICROGEN TISSUE LIFECYCLE READY" "$log"
               grep -Fq "MICROGEN MEMBRANE HIT RESPONSE READY" "$log"
+              grep -Fq "MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1" "$log"
               if [[ "$profile" == standard ]]; then
                 grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"
                 grep -Fq "MICROGEN MG12 SIGNATURE READY pairs=6 forms=3" "$log"

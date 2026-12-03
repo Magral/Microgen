@@ -83,11 +83,17 @@ local function pool(layer, label, maximum)
     return group
 end
 
+-- Временное исчерпание визуального бюджета не должно останавливать update.
 local function take(group)
-    local slot = GuiPool.take(group)
-    assert(slot, "Microgen GUI pool capacity exceeded: " .. tostring(group.layer))
+    local slot=GuiPool.take(group)
+    if not slot and not group.overflow_reported then
+        group.overflow_reported=true
+        print("MICROGEN VISUAL POOL SATURATED layer="..tostring(group.layer).." limit="..tostring(group.maximum))
+    end
     return slot
 end
+
+local POOL_NAMES={"bed","walls","landmarks","fields","organisms","fragments","objects","effects","labels","health_bars"}
 
 local function finish(group)
     return GuiPool.finish(group)
@@ -224,8 +230,10 @@ function Scene:render_ground(sim)
                 if entry.solid then
                     self:reserve_world_label_obstacle({x=entry.x,y=entry.y},tile*.58)
                 end
-                -- Декоративный грунт имеет жёсткий бюджет. Стены не отбрасываем.
-                local slot=entry.solid and take(self.walls) or GuiPool.take(self.bed)
+                -- Бюджеты независимы: нельзя заменять переполненный пул стен пулом грунта.
+                local slot
+                if entry.solid then slot=take(self.walls)
+                else slot=GuiPool.take(self.bed) end
                 if slot then
                 if not slot.substrate then
                     gui.set_material(slot.node,"substrate")
@@ -279,6 +287,7 @@ function Scene:draw_landmark(p,diameter,kind,used,seed)
     local extent=diameter*self.scale
     if not visibly_inside(x,y,extent*.5) then return end
     local slot=take(self.landmarks)
+    if not slot then return end
     if not slot.landmark then
         gui.set_material(slot.node,"landmark")
         gui.set_color(slot.node,WHITE)
@@ -296,6 +305,7 @@ function Scene:draw_effect(group, frame, p, radius, color, angle)
     local extent = radius*self.scale
     if not visibly_inside(x,y,extent) then return end
     local slot = take(group)
+    if not slot then return end
     sprite(slot,"cells",frame)
     position(slot.node,x,y)
     size(slot.node,extent*2,extent*2)
@@ -316,6 +326,7 @@ function Scene:draw_number(p, message, color, scale)
     local x,y = self:project(p)
     if not visibly_inside(x,y,50) then return end
     local slot = take(self.labels)
+    if not slot then return end
     gui.set_text(slot.node,message)
     gui.set_color(slot.node,color)
     gui.set_scale(slot.node,vmath.vector3(scale,scale,1))
@@ -455,6 +466,7 @@ function Scene:draw_atlas(group,texture,frame,p,width,height,color,angle)
     width,height=width*self.scale,height*self.scale
     if not visibly_inside(x,y,(width+height)*.5) then return end
     local slot=take(group)
+    if not slot then return end
     sprite(slot,texture,frame)
     position(slot.node,x,y)
     size(slot.node,width,height)
@@ -517,7 +529,10 @@ function Scene:draw_body(sim, actor, is_player, serial)
     end
     local x,y = self:project(body_position)
     if not visibly_inside(x,y,radius*2*self.scale) then return end
+    -- Резервируем последний узел для игрока.
+    if not is_player and self.organisms.maximum and self.organisms.count>=self.organisms.maximum-1 then return end
     local slot = take(self.organisms)
+    if not slot then return end
     if self.capture_counts then
         if is_player then self.capture_counts.player=1
         elseif actor.kind=="boss" then self.capture_counts.bosses=self.capture_counts.bosses+1
@@ -587,7 +602,7 @@ function Scene:draw_body(sim, actor, is_player, serial)
         self.next_body_looks[actor.id]=look
     end
     local fraction=enemy_health_fraction(actor,sim:body_radius(),is_player)
-    if fraction then
+    if fraction and (not self.health_bars.maximum or self.health_bars.count+2<=self.health_bars.maximum) then
         -- Тонкая нейтральная шкала с фиксированным экранным пределом.
         -- Отдельный ленивый пул: не конкурирует с боевыми эффектами.
         local width=math.max(24,math.min(60,radius*self.scale*.45))
@@ -664,6 +679,7 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
     local x,y=self:project(origin)
     if not visibly_inside(x,y,math.max(dimensions[1],dimensions[2])*stretch*.7) then return end
     local slot=take(self.fragments)
+    if not slot then return end
     if slot.fragment~=part then
         local first,last=fragment_slice(part)
         sprite(slot,"cells",look.frame)
@@ -682,6 +698,9 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
 end
 
 function Scene:render(sim, breakup_time, camera)
+    -- Счётчики относятся только к текущему кадру, включая восстановление
+    -- после прерванной отрисовки.
+    for _,name in ipairs(POOL_NAMES) do self[name].count=0 end
     self.optics_needed=false
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
     self.hud_visible=not camera or camera.hud_visible==true
@@ -797,11 +816,6 @@ function Scene:render(sim, breakup_time, camera)
                 radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48+cyst.id)*.20)
         end
     end
-    for index,resident in ipairs(sim.residents) do
-        if not resident.dead and not resident.active then
-            self:draw_body(sim,resident,false,index)
-        end
-    end
     for index,actor in ipairs(sim.enemies) do self:draw_body(sim,actor,false,index) end
     local hide_player=camera and camera.hide_player
     if sim.build:rank("division")>0 and not hide_player then
@@ -810,6 +824,11 @@ function Scene:render(sim, breakup_time, camera)
             self.clones[index]=clone
             clone.pos,clone.genome=p,sim.player_genome
             self:draw_body(sim,clone,false,index)
+        end
+    end
+    for index,resident in ipairs(sim.residents) do
+        if not resident.dead and not resident.active then
+            self:draw_body(sim,resident,false,index)
         end
     end
     if hide_player then
@@ -847,7 +866,7 @@ function Scene:render(sim, breakup_time, camera)
         self.optics_active=self.optics_needed
         msg.post("@render:","gel_background_active",{active=self.optics_active})
     end
-    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels,self.health_bars}) do finish(group) end
+    for _,name in ipairs(POOL_NAMES) do finish(self[name]) end
 end
 
 function Scene:hide()
@@ -857,7 +876,10 @@ function Scene:hide()
     end
     Anatomy.hide(self.anatomy)
     self.ocean:hide()
-    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels,self.health_bars}) do finish(group) end
+    for _,name in ipairs(POOL_NAMES) do
+        self[name].count=0
+        finish(self[name])
+    end
 end
 
 -- Exposed for deterministic visual regression tests; gameplay uses the same helper.
