@@ -22,6 +22,8 @@ local NEST_LABEL_COLORS = {
     vmath.vector4(.87,.75,1,1), vmath.vector4(.70,1,.70,1), vmath.vector4(1,.63,.61,1)
 }
 local LANDMARK_STYLE=hash("landmark_style")
+local SUBSTRATE_STYLE=hash("substrate_style")
+local SUBSTRATE_KIND={wall=0,bed=1,bed_fibril=2,fibril=3}
 local BIOME_TINT = {vmath.vector4(.72,.88,1,1), vmath.vector4(1,.89,.60,1)}
 local WORLD_GRAIN = 2147483647
 local TAU = 2*math.pi
@@ -183,7 +185,8 @@ function Scene:terrain_frame(world,col,row)
         local x,y=(col+.5)*world.tile_size,(row+.5)*world.tile_size
         local biome=world:biome(x,y)
         local phase=math.floor(grain(col,row,world.seed_value,0)*4+.5)%4
-        entry={frame=kind.."_"..(biome-1).."_"..phase,x=x,y=y,solid=solid,tint=BIOME_TINT[biome]}
+        entry={frame=kind.."_"..(biome-1).."_"..phase,x=x,y=y,solid=solid,tint=BIOME_TINT[biome],
+            style=vmath.vector4(SUBSTRATE_KIND[kind],biome-1,grain(col,row,world.seed_value,7),phase)}
     else entry=false end
     self.frames[id]=entry
     return entry
@@ -209,10 +212,14 @@ function Scene:render_ground(sim)
                 -- Декоративный грунт имеет жёсткий бюджет. Стены не отбрасываем.
                 local slot=entry.solid and take(self.walls) or GuiPool.take(self.bed)
                 if slot then
-                sprite(slot,"terrain",entry.frame)
-                if slot.tint~=entry.tint then
-                    gui.set_color(slot.node,entry.tint)
-                    slot.tint=entry.tint
+                if not slot.substrate then
+                    gui.set_material(slot.node,"substrate")
+                    gui.set_color(slot.node,WHITE)
+                    slot.substrate=true
+                end
+                if slot.entry~=entry then
+                    gui.set(slot.node,SUBSTRATE_STYLE,entry.style)
+                    slot.entry=entry
                 end
                 local x,y=CX+(entry.x-self.x)*scale,CY-(entry.y-self.y)*scale
                 if slot.x~=x or slot.y~=y then
