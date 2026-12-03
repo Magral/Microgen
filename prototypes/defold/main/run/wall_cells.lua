@@ -3,9 +3,14 @@
 local M={}
 local directions={{1,0},{0,1},{-1,0},{0,-1},{1,1},{-1,1},{-1,-1},{1,-1}}
 local opposite={3,4,1,2,7,8,5,6}
+-- Нелинейное перемешивание и чередование центров создают живую ткань.
+local function jitter(col,row,seed,grain,salt)
+    local h=math.floor(grain(col,row,seed,salt)*65521)
+    return ((h*h+8191*h+131)%65521)/65520-.5
+end
 local function center(col,row,seed,grain,spacing)
-    return (grain(col,row,seed,17)-.5)*spacing*.14,
-           (grain(col,row,seed,23)-.5)*spacing*.14
+    return (((row+seed)%2-.5)*.24+jitter(col,row,seed,grain,17)*.09)*spacing,
+           (((col+seed)%2-.5)*.24+jitter(col,row,seed,grain,23)*.09)*spacing
 end
 function M.geometry(world,col,row,grain)
     local spacing=world.tile_size/104
@@ -38,19 +43,24 @@ function M.test(world,grain)
                     local midx=x+p[1]*p[3]-d[1]*g.spacing-b.center[1]
                     local midy=y+p[2]*p[3]+d[2]*g.spacing-b.center[2]
                     assert(math.abs(v[3]-v[1]*midx-v[2]*midy)<1e-8,"Shared edge must coincide in world coordinates")
-                    assert(p[3]>.40 and p[3]<.90,"Wall cell geometry outside safe range")
+                    assert(p[3]>.40 and p[3]<1.10,"Wall cell geometry outside safe range")
                 end
+                local used={}
                 for k=0,71 do
                     local a=k*math.pi/36
                     local u,v=math.cos(a),math.sin(a)
-                    local r=10
-                    for _,p in ipairs(g.planes) do
+                    local r,edge=10,0
+                    for i,p in ipairs(g.planes) do
                         local projection=p[1]*u+p[2]*v
-                        if projection>0 then r=math.min(r,p[3]/projection) end
+                        if projection>0 and p[3]/projection<r then r,edge=p[3]/projection,i end
                     end
+                    used[edge]=true
                     assert(r>.40 and math.abs(x+u*r)<.87 and math.abs(y+v*r)<.87,
                         "Wall cell must fit visual quad with room for membrane")
                 end
+                local edges=0
+                for _ in pairs(used) do edges=edges+1 end
+                assert(edges>=4,"Cell must remain a connected polygon")
                 count=count+1
             end
         end
