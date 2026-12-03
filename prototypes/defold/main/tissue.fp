@@ -132,12 +132,15 @@ void main()
     float dome=sqrt(max(.0,1.0-t*t));
     // Ширина мениска изменяется вдоль контуров; выпуклые концы
     // псевдоподий получают мягкую световую линзу, впадины — тонкую.
-    float roll=exp(-depth*(4.1+2.7*clamp(abs(edge_slope),0.0,1.4)));
+    // На концах отростков более толстый выпуклый мениск.
+    float tip=clamp((contour.x-.69)*2.1,0.0,1.0);
+    float roll=exp(-depth*(4.6+1.9*clamp(abs(edge_slope),0.0,1.4)-1.0*tip));
     float coarse=.5;
     if (!compact) coarse=value_noise(source*7.0+vec2(gel_shape_12.x*11.0,2.1));
     float fine=compact?.5:value_noise(source*19.0+vec2(4.7,coarse*2.0));
     vec2 tangent=vec2(-surface_normal.y,surface_normal.x);
-    vec2 slope=surface_normal*(.20*t+2.2*roll)+tangent*(coarse-.5)*.36;
+    // Переход от тонкой внутренней цитоплазмы к выпуклому краю.
+    vec2 slope=surface_normal*(.16*t+(1.95+.38*tip)*roll)+tangent*(coarse-.5)*.36;
     // Микрорельеф нарушает идеально гладкую повторяющуюся полосу.
     if (!compact) slope+=tangent*(fine-.5)*.17*roll;
     slope*=smoothstep(.0,.18,radial);
@@ -152,7 +155,9 @@ void main()
     float fresnel=0.025+0.975*pow(1.0-clamp(n.z,0.0,1.0),2.5);
     float facing=dot(surface_normal,light_dir);
     vec3 water=mix(vec3(.20,.53,.60),vec3(.34,.52,.36),tissue_light.w*.20);
-    vec3 family=mix(water,tissue_pigment.rgb,.12+.17*tissue_pigment.w);
+    // Цвет наследственности остаётся различимым, не превращая гель
+    // в окрашенную непрозрачную пластмассу.
+    vec3 family=mix(water,tissue_pigment.rgb,.10+.14*tissue_pigment.w);
     float gel_alpha=(compact?.30:.085)+.065*dome+.072*coarse;
     vec3 gel=family*(.83+.47*diffuse+.14*fine);
     rgba=gel_over(rgba,gel,gel_alpha);
@@ -207,7 +212,8 @@ void main()
         vec2 cell=floor(uv);
         float seed=lattice(cell);
         vec2 offset=vec2(lattice(cell+vec2(19.0,3.0)),lattice(cell+vec2(5.0,29.0)));
-        float grain_radius=mix(.08,.47,seed*seed*seed);
+        // Небольшие вкрапления с редкими крупными сферическими гранулами.
+        float grain_radius=mix(.09,.48,seed*seed*seed);
         vec2 gq=(fract(uv)-mix(vec2(.28),vec2(.72),offset))/grain_radius;
         float inner=(1.0-body_rim*.9)*(1.0-nucleus*.93)*smoothstep(.01,.08,depth);
         // Плавающие сферические включения разных размеров и оттенков.
@@ -286,8 +292,7 @@ void main()
     rgba=gel_over(rgba,spectral,fresnel*.79*irregular+body_rim*.035);
     rgba=gel_over(rgba,vec3(.61,.85,.94),reflected*.16*light_energy);
     // Узкий влажный блик ярче на вершинах, а широкая линза остаётся прозрачной.
-    float tip=clamp((contour.x-.68)*1.8,0.0,1.0);
-    rgba=gel_over(rgba,vec3(.95,.99,1.0),spec*(.18+.82*roll)*(.64+.36*tip)*irregular*light_energy);
+    rgba=gel_over(rgba,vec3(.95,.99,1.0),spec*(.12+.88*roll)*(.60+.40*tip)*irregular*light_energy);
     rgba=gel_over(rgba,vec3(.86,.76,.48),secondary*roll*.34*light_energy);
     // Тонкая светлая кромка лишь на освещённых участках. Противоположный
     // край остаётся прозрачным, без повторяющейся тёмной обводки.
@@ -298,8 +303,13 @@ void main()
     rgba=gel_over(rgba,mix(spectral,vec3(1.0,.96,.78),.35),
         edge_sheen*(.16+.48*grazing)*irregular*light_energy);
     // Тонкая радужная полоса внутри оболочки, неодинаковая по длине.
-    float inner_film=(1.0-smoothstep(.013,.052,abs(depth-.061)));
-    rgba=gel_over(rgba,spectral,inner_film*(.07+.19*grazing)*irregular);
+    // Слабое отражение холодной среды и тёплой каустики на противоположном
+    // склоне. Цветовая полоса не имеет одинаковой ширины по всему периметру.
+    float film_depth=.045+.025*tip+.019*coarse;
+    float inner_film=1.0-smoothstep(.009,.047,abs(depth-film_depth));
+    rgba=gel_over(rgba,spectral,inner_film*(.06+.23*grazing)*irregular);
+    float caustic=(1.0-smoothstep(.009,.039,abs(depth-(.078+.027*tip))))*pow(max(0.0,-facing),3.0);
+    rgba=gel_over(rgba,mix(vec3(.63,.84,.83),vec3(.96,.81,.50),fine),caustic*.26*light_energy);
     mediump float wound = clamp(cut * (0.50 + 0.13 * tissue_wounds.z) * membrane, 0.0, 0.48);
     rgba.rgb = mix(rgba.rgb, vec3(0.56, 0.23, 0.34) * rgba.a, wound);
     rgba.rgb = min(rgba.rgb * (1.0 + bite * (0.23 + 0.12 * tissue_contact.w)), vec3(rgba.a));
