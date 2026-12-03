@@ -24,14 +24,18 @@ vec4 wall_over(vec4 base,vec3 color,float a) {
     return vec4(clamp(color,0.0,1.0)*a,a)+base*(1.0-a);
 }
 void wall_edge(vec2 q,vec4 plane,inout float distance,inout vec2 normal,inout float exposed,
-               inout vec2 outer,inout vec2 outer_normal,inout vec2 next_normal) {
+               inout vec2 outer,inout vec2 outer_normal,inout vec2 next_normal,
+               inout float shared,inout float second,inout vec2 second_normal) {
     float d=plane.z-dot(q,plane.xy);
-    if (d<distance) {distance=d;normal=plane.xy;exposed=plane.w;}
-    // Только свободные наружные границы скругляем в углах.
+    if (d<distance) {
+        second=distance;second_normal=normal;
+        distance=d;normal=plane.xy;exposed=plane.w;
+    } else if (d<second) {second=d;second_normal=plane.xy;}
+    // Внешний край можно округлять; межклеточный шов остаётся точным.
     if (plane.w>.5) {
         if (d<outer.x) {outer.y=outer.x;next_normal=outer_normal;outer.x=d;outer_normal=plane.xy;}
         else if (d<outer.y) {outer.y=d;next_normal=plane.xy;}
-    }
+    } else shared=min(shared,d);
 }
 vec4 wall_organelle(vec4 base,vec2 q,vec3 pigment,vec2 light,float strength) {
     float rr=dot(q,q);
@@ -54,47 +58,70 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
     vec2 warp=vec2(sin(world.y*3.1+sin(world.x*1.7)),
                    sin(world.x*2.9+cos(world.y*1.9)))*.052;
     vec2 q=p-wall_center.xy+warp;
-    float d=10.0,exposed=0.0;
+    float d=10.0,exposed=0.0,shared=10.0,second=10.0;
     vec2 normal=vec2(0,1),outer=vec2(10.0),outer_normal=vec2(0,1),next_normal=vec2(0,1);
-    wall_edge(q,wall_plane_1,d,normal,exposed,outer,outer_normal,next_normal);
-    wall_edge(q,wall_plane_2,d,normal,exposed,outer,outer_normal,next_normal);
-    wall_edge(q,wall_plane_3,d,normal,exposed,outer,outer_normal,next_normal);
-    wall_edge(q,wall_plane_4,d,normal,exposed,outer,outer_normal,next_normal);
-    wall_edge(q,wall_plane_5,d,normal,exposed,outer,outer_normal,next_normal);
-    wall_edge(q,wall_plane_6,d,normal,exposed,outer,outer_normal,next_normal);
-    wall_edge(q,wall_plane_7,d,normal,exposed,outer,outer_normal,next_normal);
-    wall_edge(q,wall_plane_8,d,normal,exposed,outer,outer_normal,next_normal);
-    // Сглаживание только пересечения двух наружных плоскостей.
-    // Возле внутренних швов сохраняем исходную общую биссектрису.
-    float blend=clamp(1.0-(outer.y-outer.x)/.16,0.0,1.0);
-    float rounded=outer.x-.04*blend*blend;
-    if (rounded<d && blend>0.0 && exposed>.5) {
-        d=rounded;exposed=1.0;
-        normal=normalize(mix(outer_normal,next_normal,blend*.5)+vec2(.0001));
+    vec2 second_normal=vec2(0,1);
+    wall_edge(q,wall_plane_1,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_2,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_3,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_4,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_5,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_6,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_7,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_8,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    // Выпуклые наружные сегменты вместо прямых сторон отдельных капсул.
+    // Модификация исчезает в окрестности общей биссектрисы (shared<=.035).
+    // Поэтому контакт клеток и непрерывность межклеточной ткани сохраняются.
+    float free_edge=smoothstep(.035,.18,shared);
+    if (outer.x<1.0 && free_edge>0.0) {
+        vec2 tangent=vec2(-outer_normal.y,outer_normal.x);
+        float along=dot(q,tangent);
+        float bulge=.048-.105*min(along*along,1.0);
+        float blend=clamp(1.0-(outer.y-outer.x)/.22,0.0,1.0);
+        float curved=outer.x+(bulge-.057*blend*blend)*free_edge;
+        d=min(shared,curved);
+        if (curved<shared) {
+            exposed=1.0;
+            normal=normalize(mix(outer_normal,next_normal,blend*.5*free_edge)
+                +tangent*(.21*along*free_edge)+vec2(.0001));
+        }
     }
     float coverage=1.0-smoothstep(-aa,aa,-d-.009);
     if (coverage<=0.0) return vec4(0.0);
     float depth=max(0.0,d);
     vec2 light=normalize(vec2(-.56,.83));
-    float facing=dot(normal,light);
+    // Сглаживание оптической нормали в углах, НЕ смещение линии шва.
+    // Толщина и освещение меняются непрерывно между соседними гранями.
+    float corner=1.0-smoothstep(.005,.15,max(0.0,second-d));
+    vec2 curved_normal=normalize(mix(normal,second_normal,corner*.44)+vec2(.0001));
+    float facing=dot(curved_normal,light);
     float granular=value_noise(q*8.0+seed);
     float dome=smoothstep(.0,.42,depth);
     // Гелевая толща прозрачнее в центре.
     vec3 water=mix(vec3(.19,.50,.59),vec3(.32,.49,.33),biome);
-    vec4 result=wall_over(vec4(0.0),water*(.69+.38*dome+.13*granular),.16+.08*dome+.035*granular);
+    // Прозрачная сердцевина и тонкий холодный слой на глубине.
+    float tissue_depth=smoothstep(.015,.17,depth);
+    vec4 result=wall_over(vec4(0.0),water*(.70+.40*dome+.15*granular),
+        .115+.095*dome+.035*granular);
+    result=wall_over(result,vec3(.20,.35,.47),
+        (1.0-tissue_depth)*.08*(1.0-max(0.0,facing)));
     // Собственное ядро с неоднородным хроматином.
     vec2 drift=vec2(sin(phase*1.3+seed.x),cos(phase*.9+seed.x))*.085;
-    vec2 nq=(q-drift)/vec2(.21+.025*granular,.18+.025*granular);
+    vec2 nq=(q-drift)/vec2(.218+.028*granular,.185+.028*granular);
     if (dot(nq,nq)<1.08) {
         float detail=value_noise(nq*5.2+seed);
         float strands=value_noise(nq*13.0+detail*2.0);
         vec3 violet=mix(vec3(.30,.16,.49),vec3(.78,.50,.88),detail);
         violet=mix(violet,vec3(.83,.69,.92),(1.0-smoothstep(.035,.18,abs(strands-.51)))*.30);
-        result=wall_organelle(result,nq,violet,light,.94);
+        result=wall_organelle(result,nq,violet,light,.98);
+        float nr=length(nq);
+        float rim_n=1.0-smoothstep(.035,.16,abs(nr-.83));
+        float nlight=.26+.74*max(0.0,dot(nq/max(nr,.001),light));
+        result=wall_over(result,vec3(.77,.57,.91),rim_n*nlight*.29);
     }
-    result=wall_organelle(result,(q-vec2(.23,-.16))/vec2(.115,.095),
-        mix(vec3(.32,.68,.70),vec3(.49,.65,.30),biome),light,.65);
-    result=wall_organelle(result,(q-vec2(-.23,.18))/vec2(.095,.12),vec3(.66,.69,.31),light,.59);
+    result=wall_organelle(result,(q-vec2(.24,-.18))/vec2(.132,.109),
+        mix(vec3(.32,.68,.70),vec3(.49,.65,.30),biome),light,.74);
+    result=wall_organelle(result,(q-vec2(-.24,.19))/vec2(.106,.133),vec3(.66,.69,.31),light,.66);
     // Не тратим вычисления на гранулы под ядром и в самой мембране.
     if (depth>.035 && dot(nq,nq)>.75) {
         vec2 uv=q*13.0+seed;
@@ -107,25 +134,33 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
                 .76*smoothstep(.035,.10,depth)*smoothstep(.85,1.35,length(nq)));
         }
     }
-    // Мениск — выпуклая прозрачная линза, а не одинаковая плоская рамка.
-    float roll=exp(-depth*9.2);
-    vec3 n=normalize(vec3(normal*roll*1.95,1.0));
+    // Общая влажная оболочка: широкая стекловидная линза на внешних
+    // сегментах и более тонкие внутренние перегородки.
+    float width=mix(.095,.157,exposed);
+    float roll=exp(-depth*mix(10.0,6.6,exposed));
+    vec3 n=normalize(vec3(curved_normal*roll*(1.7+.65*exposed),1.0));
     vec3 h=normalize(vec3(light*.78,1.72));
-    float spec=pow(max(0.0,dot(n,h)),28.0);
-    float fresnel=.035+.965*pow(1.0-n.z,2.3);
-    float film=granular*2.4+depth*22.0+facing*1.25;
+    float spec=pow(max(0.0,dot(n,h)),34.0);
+    float fresnel=.035+.965*pow(1.0-n.z,2.1);
+    // Внешняя радужная полоса согласована в координатах мира, а не
+    // начинается заново с каждой клетки. Внутренние швы тоньше.
+    float film=depth*24.0+facing*.9+mix(granular*1.9,
+        1.15*sin(world.x*.67+world.y*.83),exposed);
     vec3 spectral=.61+.34*cos(vec3(0.0,2.1,4.2)+film);
-    vec3 membrane=mix(vec3(.40,.79,.87),spectral,.73);
-    float rim=1.0-smoothstep(.012,.105,depth);
-    float grazing=.22+.78*pow(max(0.0,facing),2.0);
-    result=wall_over(result,membrane,fresnel*.67+rim*(.25+.14*exposed)*grazing);
-    float seam=1.0-smoothstep(.004,.020,depth);
+    vec3 membrane=mix(vec3(.37,.80,.88),spectral,.78);
+    float rim=1.0-smoothstep(.012,width,depth);
+    float grazing=.23+.77*pow(max(0.0,facing),2.0);
+    result=wall_over(result,membrane,fresnel*.76+rim*(.23+.22*exposed)*grazing);
+    float seam=1.0-smoothstep(.004,.023,depth);
     result=wall_over(result,mix(membrane,vec3(.91,.97,.99),.35),
-        seam*(.28+.28*grazing+.19*exposed));
-    float highlight=1.0-smoothstep(.008,.028,abs(depth-.033));
-    result=wall_over(result,vec3(.95,.99,1.0),max(highlight*grazing*.62,spec*roll*.78));
-    float inner=1.0-smoothstep(.012,.049,abs(depth-(.071+.021*granular)));
-    result=wall_over(result,mix(spectral,vec3(.87,.75,.49),.28),inner*.32*(.35+.65*max(0.0,-facing)));
+        seam*(.27+.25*grazing+.24*exposed));
+    float highlight=1.0-smoothstep(.008,.035,abs(depth-mix(.034,.047,exposed)));
+    result=wall_over(result,vec3(.95,.99,1.0),max(highlight*grazing*(.60+.21*exposed),spec*roll*.78));
+    float inner=1.0-smoothstep(.012,.049,abs(depth-(.065+.032*exposed+.015*granular)));
+    result=wall_over(result,mix(spectral,vec3(.87,.75,.49),.28),inner*(.25+.12*exposed)*(.35+.65*max(0.0,-facing)));
+    // Малые светлые узлы в местах встречи мембран, без крупных шариков.
+    float junction=corner*(1.0-smoothstep(.025,.075,depth))*(1.0-exposed*.45);
+    result=wall_over(result,mix(membrane,vec3(.95,.84,.99),.64),junction*.26);
     return result*coverage;
 }
 

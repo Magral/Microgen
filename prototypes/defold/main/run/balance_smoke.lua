@@ -3143,7 +3143,10 @@ function M.run()
     validate_form_abilities()
     validate_form_passives()
     validate_gel_shapes()
-    Scene.test_wall_cells(require("main.run.world").generate(147))
+    local WallWorld=require("main.run.world")
+    for _,seed in ipairs({147,247,371}) do
+        Scene.test_wall_cells(WallWorld.generate(seed))
+    end
     validate_enemy_markers()
     validate_save_recovery()
     validate_toxin_overlap()
