@@ -3432,7 +3432,8 @@ function M.run()
                 -- у реактора сохраняем прогноз траекторий.
                 late.late_predictive=late.form=="toxic"
                 late.late_recovery=true
-                late.late_engage=late.form=="colony"
+                -- Принятая в стабильном 1.5.17 стратегия тестового пилота.
+                late.late_engage=false
                 late.name="предрелизная поздняя диагностика с восстановлением"
                 late.run_marker="MICROGEN MG17 LATE RUN"
                 local result=run(seed,late,600)

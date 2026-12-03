@@ -4,23 +4,27 @@
 
 ## Закрытая сборка для проверки на устройстве
 
-На рабочей ветке `main` корневой `release-request.json` остаётся выключенным. Закрытая сборка по маркеру `[device-acceptance-defold]` предназначена для проверки на устройстве без публикации:
+На рабочей ветке `preview/defold` корневой `release-request.json` остаётся выключенным. Закрытая сборка по маркеру `[device-acceptance-defold]` предназначена для проверки на устройстве без публикации:
 
 ```json
-{"publish": false, "version": "1.5.15"}
+{"publish": false, "version": "1.5.18"}
 ```
 
-Чтобы получить подписанный кандидат для установки поверх 1.5.14, отправить коммит в `main` с маркером `[device-acceptance-defold]`. После успешной Android-проверки и Linux smoke workflow загрузит внутренний артефакт `Microgen-Defold-1.5.15-Poco-X8-Pro-Acceptance` сроком на 14 дней. В нём находятся APK, SHA-256 и сведения о подписи и сборке.
+Чтобы получить подписанный кандидат для установки поверх 1.5.17, отправить коммит в `preview/defold` с маркером `[device-acceptance-defold]`. После успешной Android-проверки и Linux smoke workflow загрузит внутренний артефакт `Microgen-Defold-1.5.18-Poco-X8-Pro-Acceptance` сроком на 14 дней. В нём находятся APK, SHA-256 и сведения о подписи и сборке.
 
 Этот артефакт доступен только как вложение CI: он не создаёт тег, GitHub Release или публичную публикацию. Задание `publish` для `main` не запускается. Для последующих версий ручная приёмка остаётся обязательной до создания релизной ветки, если пользователь явно не распорядится иначе.
 
+## Кандидат 1.5.18
+
+Эталон: опубликованный 1.5.17/code 167, asset 822308235, SHA-256 `e737c0e703600c1adcbfd601e0e6638407d5480288ecaca228e12544e3b06d92`. Кандидат 1.5.18/code 168. Обычные коммиты в `preview/defold` не публикуют APK и не создают релиз; ручной запуск профилирования не требуется. Переход к публикации только после успешных проверок и выполнения условий приёмки.
+
 ## Как запустить релиз
 
-1. Сверить эталон обновления `STABLE_UPDATE_VERSION`, `STABLE_UPDATE_CODE` и `STABLE_UPDATE_SHA256` в `.github/workflows/defold-preview.yml` с предыдущим стабильным APK. Подготовить версию в `prototypes/defold/game.project` и заметки в `prototypes/defold/RELEASE_NOTES.md`.
+1. Сверить эталон обновления `STABLE_UPDATE_VERSION`, `STABLE_UPDATE_CODE`, `STABLE_UPDATE_ASSET` и `STABLE_UPDATE_SHA256` в `.github/workflows/defold-preview.yml` с предыдущим стабильным APK. Подготовить версию в `prototypes/defold/game.project` и заметки в `prototypes/defold/RELEASE_NOTES.md`.
 2. Создать ветку `release/defold-<версия>` от проверенного кандидата.
 3. Добавить в корень ветки файл `release-request.json`:
    ```json
-   {"publish": true, "version": "1.5.15"}
+   {"publish": true, "version": "1.5.18"}
    ```
 4. Создать коммит этого файла с маркером `[publish-defold-release]` в сообщении.
 

@@ -128,11 +128,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.15'
-          STABLE_UPDATE_CODE: '165'
-          STABLE_UPDATE_ASSET: '802732053'
+          STABLE_UPDATE_VERSION: '1.5.17'
+          STABLE_UPDATE_CODE: '167'
+          STABLE_UPDATE_ASSET: '822308235'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: 0d950960aabf7a9094949190f9f51fbbbf2a8f99e40346d52dbe6e7e158673ab
+          STABLE_UPDATE_SHA256: e737c0e703600c1adcbfd601e0e6638407d5480288ecaca228e12544e3b06d92
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
@@ -515,6 +515,12 @@ jobs:
                 test "$(grep -c 'MICROGEN MG17 BOSS ENGAGEMENT form=' "$log")" -eq 4
                 grep -Fq "MICROGEN MG17 LATE READY cases=4 transition=1 start_stage=4 age=600 horizon=600" "$log"
                 test "$(grep -c 'MICROGEN MG17 LATE RESULT form=' "$log")" -eq 4
+                # Ворота кандидата: повторяем принятые поздние победы трёх форм.
+                grep -Eq 'MICROGEN MG14 LATE COMBAT RESULT form=predator .*stage=5 .*reason=stage5_reached' "$log"
+                for form in toxic colony; do
+                  grep -Eq "MICROGEN MG17 LATE RESULT form=$form .*stage=5 .*reason=stage5_reached" "$log"
+                done
+                echo "MICROGEN RELEASE LATE VICTORY READY forms=3"
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
@@ -555,8 +561,8 @@ jobs:
         run: |
           version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
           version_code=$(sed -n 's/^version_code = //p' prototypes/defold/game.project)
-          test "$version" = "1.5.15"
-          test "$version_code" = "165"
+          test "$version" = "1.5.18"
+          test "$version_code" = "168"
           source="$RUNNER_TEMP/defold-preview/Microgen-Defold-Preview.apk"
           target="Microgen-Defold-${version}-Poco-X8-Pro-Acceptance.apk"
           test -s "$source"
@@ -570,9 +576,9 @@ jobs:
           contains(github.event.head_commit.message, '[device-acceptance-defold]')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Microgen-Defold-1.5.15-Poco-X8-Pro-Acceptance
+          name: Microgen-Defold-1.5.18-Poco-X8-Pro-Acceptance
           path: |
-            ${{ runner.temp }}/defold-preview/Microgen-Defold-1.5.15-Poco-X8-Pro-Acceptance.apk
+            ${{ runner.temp }}/defold-preview/Microgen-Defold-1.5.18-Poco-X8-Pro-Acceptance.apk
             ${{ runner.temp }}/defold-preview/DEVICE_ACCEPTANCE_SHA256SUMS.txt
             ${{ runner.temp }}/defold-preview/APK_SIGNATURE.txt
             ${{ runner.temp }}/defold-preview/APK_SIZE.txt
