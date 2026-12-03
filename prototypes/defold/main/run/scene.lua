@@ -6,6 +6,7 @@ local Fixture = require "main.arena_data"
 local Genome = require "main.run.genome"
 local Ocean = require "main.run.ocean"
 local OceanLight = require "main.run.ocean_light"
+local WallCells = require "main.run.wall_cells"
 local Effects = require "main.run.effects_view"
 local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
@@ -23,6 +24,9 @@ local NEST_LABEL_COLORS = {
 }
 local LANDMARK_STYLE=hash("landmark_style")
 local SUBSTRATE_STYLE=hash("substrate_style")
+local WALL_CENTER=hash("wall_center")
+local WALL_PLANES={}
+for i=1,8 do WALL_PLANES[i]=hash("wall_plane_"..i) end
 local SUBSTRATE_KIND={wall=0,bed=1,bed_fibril=2,fibril=3}
 local BIOME_TINT = {vmath.vector4(.72,.88,1,1), vmath.vector4(1,.89,.60,1)}
 local WORLD_GRAIN = 2147483647
@@ -166,6 +170,10 @@ function Scene:project(p)
     return CX+(p.x-self.x)*self.scale, CY-(p.y-self.y)*self.scale
 end
 
+function Scene.test_wall_cells(world)
+    WallCells.test(world,grain)
+end
+
 function Scene:terrain_frame(world,col,row)
     if self.terrain_source~=world then
         self.terrain_source,self.frames=world,{}
@@ -187,6 +195,13 @@ function Scene:terrain_frame(world,col,row)
         local phase=math.floor(grain(col,row,world.seed_value,0)*4+.5)%4
         entry={frame=kind.."_"..(biome-1).."_"..phase,x=x,y=y,solid=solid,tint=BIOME_TINT[biome],
             style=vmath.vector4(SUBSTRATE_KIND[kind],biome-1,grain(col,row,world.seed_value,7),phase)}
+        if solid then
+            local geometry=WallCells.geometry(world,col,row,grain)
+            local c=geometry.center
+            entry.wall_center=vmath.vector4(c[1],c[2],c[3],c[4])
+            entry.wall_planes={}
+            for i,v in ipairs(geometry.planes) do entry.wall_planes[i]=vmath.vector4(v[1],v[2],v[3],v[4]) end
+        end
     else entry=false end
     self.frames[id]=entry
     return entry
@@ -219,6 +234,10 @@ function Scene:render_ground(sim)
                 end
                 if slot.entry~=entry then
                     gui.set(slot.node,SUBSTRATE_STYLE,entry.style)
+                    if entry.solid then
+                        gui.set(slot.node,WALL_CENTER,entry.wall_center)
+                        for i,property in ipairs(WALL_PLANES) do gui.set(slot.node,property,entry.wall_planes[i]) end
+                    end
                     slot.entry=entry
                 end
                 local x,y=CX+(entry.x-self.x)*scale,CY-(entry.y-self.y)*scale
