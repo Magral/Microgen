@@ -93,8 +93,13 @@ void main()
     float distance=(contour.x-radial)*inversesqrt(1.0+edge_slope*edge_slope);
     // Якобиан локальных координат нужен для смещения в экранном UV;
     // вычисляем до ветвления по силуэту, чтобы производные были определены.
-    highp vec2 px=dFdx(p),py=dFdy(p);
-    highp vec2 sx=dFdx(var_screen_uv),sy=dFdy(var_screen_uv);
+    bool refracting=tissue_size.z<.5 && tissue_optics.x>.5;
+    highp vec2 px=vec2(0.0),py=vec2(0.0),sx=vec2(0.0),sy=vec2(0.0);
+    // Ветвление однородно для всего узла GUI, производные определены.
+    if (refracting) {
+        px=dFdx(p); py=dFdy(p);
+        sx=dFdx(var_screen_uv); sy=dFdy(var_screen_uv);
+    }
     float feather=clamp(fwidth(distance)*.65,.003,.075);
     float coverage=1.0-smoothstep(-feather,feather,-distance);
     if (coverage<=0.0) {out_fragColor=vec4(0.0);return;}
@@ -144,11 +149,11 @@ void main()
     float broad=pow(max(0.0,dot(n,h)),9.0);
     vec3 opposite=normalize(vec3(-light_dir*.65,.75));
     float secondary=pow(max(0.0,dot(n,normalize(opposite+vec3(0.0,0.0,1.0)))),20.0);
-    float fresnel=0.035+0.965*pow(1.0-clamp(n.z,0.0,1.0),3.0);
+    float fresnel=0.025+0.975*pow(1.0-clamp(n.z,0.0,1.0),2.5);
     float facing=dot(surface_normal,light_dir);
-    vec3 water=mix(vec3(.18,.45,.51),vec3(.30,.49,.33),tissue_light.w*.27);
+    vec3 water=mix(vec3(.20,.53,.60),vec3(.34,.52,.36),tissue_light.w*.20);
     vec3 family=mix(water,tissue_pigment.rgb,.12+.17*tissue_pigment.w);
-    float gel_alpha=(compact?.32:.12)+.080*dome+.085*coarse;
+    float gel_alpha=(compact?.30:.085)+.065*dome+.072*coarse;
     vec3 gel=family*(.83+.47*diffuse+.14*fine);
     rgba=gel_over(rgba,gel,gel_alpha);
     // Влажный изгибающийся объём вместо равномерной двойной обводки.
@@ -158,13 +163,13 @@ void main()
     // угла нормали и толщины, а не от единого цвета всего организма.
     float film=2.2*n.z+1.7*coarse+depth*4.2;
     vec3 spectral=.60+.27*cos(vec3(0.0,2.1,4.2)+film*3.1);
-    spectral=mix(vec3(.54,.77,.82),spectral,.58);
-    rgba=gel_over(rgba,vec3(.045,.13,.17),roll*(1.0-diffuse)*.13);
+    spectral=mix(vec3(.50,.80,.88),spectral,.72);
+    rgba=gel_over(rgba,vec3(.045,.13,.17),roll*(1.0-diffuse)*.085);
     // Ядро, слегка смещённое и с мягким рельефом. У всех форм оно
     // остаётся различимым через полупрозрачную цитоплазму.
     vec2 drift=tissue_flow.xy*.4+vec2(.045,-.035);
-    vec2 nq=(source-drift)/vec2(.305,.247);
-    if (!compact) {
+    vec2 nq=(source-drift)/vec2(.335,.275);
+    if (!compact && dot(nq,nq)<1.32) {
         // Мелкая деформация ядра создаёт органическую, а не идеальную сферу.
         float warp=value_noise(nq*3.1+vec2(2.4,6.7))-.5;
         nq+=vec2(warp,-warp*.64)*.16;
@@ -177,29 +182,38 @@ void main()
         float chromatin=value_noise(nq*4.2+vec2(4.0,8.0));
         float strands=value_noise(nq*13.0+vec2(chromatin*2.0,5.1));
         float network=1.0-smoothstep(.035,.17,abs(strands-.51));
-        nucleus_color=mix(vec3(.26,.13,.43),vec3(.71,.46,.80),chromatin);
-        nucleus_color=mix(nucleus_color,vec3(.77,.61,.84),network*.28);
+        nucleus_color=mix(vec3(.30,.15,.47),vec3(.83,.57,.92),chromatin);
+        nucleus_color=mix(nucleus_color,vec3(.85,.70,.94),network*.33);
     }
     rgba=gel_organelle(rgba,nq,nucleus_color,light_dir,mask,.94);
+    // Собственная оболочка ядра: прозрачная фиолетовая сфера с
+    // направленным отражением. Не рисуем сплошной белый круг.
+    if (!compact && nucleus>0.0) {
+        float nr=length(nq);
+        vec2 nn=nq/max(nr,.001);
+        float nuclear_rim=1.0-smoothstep(.03,.13,abs(nr-.83));
+        float nuclear_light=.24+.76*max(0.0,dot(nn,light_dir));
+        rgba=gel_over(rgba,vec3(.72,.57,.87),nuclear_rim*nucleus*nuclear_light*.38);
+    }
     if (!compact) {
         // Неодинаковые крупные вакуоли с прозрачным содержимым.
-        rgba=gel_organelle(rgba,(source-vec2(-.34,.28)-drift*.5)/vec2(.155,.135),
-            vec3(.57,.72,.24),light_dir,mask,.71);
-        rgba=gel_organelle(rgba,(source-vec2(.36,-.23)+drift*.3)/vec2(.19,.16),
-            vec3(.33,.66,.68),light_dir,mask,.43);
+        rgba=gel_organelle(rgba,(source-vec2(-.34,.28)-drift*.5)/vec2(.175,.153),
+            vec3(.65,.75,.30),light_dir,mask,.77);
+        rgba=gel_organelle(rgba,(source-vec2(.36,-.23)+drift*.3)/vec2(.205,.182),
+            vec3(.35,.68,.76),light_dir,mask,.63);
         // Непериодическая россыпь золотистых частиц: один ближайший
         // смещённый центр в каждой ячейке, без дополнительных текстур.
         vec2 uv=(source+drift*.28)*15.0+vec2(gel_shape_34.y*17.0,1.7);
         vec2 cell=floor(uv);
         float seed=lattice(cell);
         vec2 offset=vec2(lattice(cell+vec2(19.0,3.0)),lattice(cell+vec2(5.0,29.0)));
-        float grain_radius=mix(.10,.43,seed*seed);
+        float grain_radius=mix(.08,.47,seed*seed*seed);
         vec2 gq=(fract(uv)-mix(vec2(.28),vec2(.72),offset))/grain_radius;
         float inner=(1.0-body_rim*.9)*(1.0-nucleus*.93)*smoothstep(.01,.08,depth);
         // Плавающие сферические включения разных размеров и оттенков.
         // Один ближайший центр на ячейку, без перебора соседей.
         if (seed>.18 && dot(gq,gq)<1.04) {
-            vec3 gold=mix(vec3(.45,.49,.20),vec3(.91,.76,.36),seed);
+            vec3 gold=mix(vec3(.49,.50,.23),vec3(.96,.82,.43),seed);
             rgba=gel_organelle(rgba,gq,gold,light_dir,inner,.58+.35*seed);
         }
         // Тонкие облака цитоплазмы внутри желе не создают клетчатой сетки.
@@ -268,24 +282,31 @@ void main()
     // непрерывный влажный слой поверх ядра, вакуолей и включений.
     float light_energy=clamp(tissue_light.z*1.48,.70,1.35);
     float meniscus=1.0-smoothstep(.008,.055,depth);
-    float reflected=broad*roll*(.55+.45*fine);
-    rgba=gel_over(rgba,spectral,fresnel*.68*irregular+body_rim*.04);
-    rgba=gel_over(rgba,vec3(.61,.85,.94),reflected*.24*light_energy);
+    float reflected=broad*roll*(.45+.40*fine);
+    rgba=gel_over(rgba,spectral,fresnel*.79*irregular+body_rim*.035);
+    rgba=gel_over(rgba,vec3(.61,.85,.94),reflected*.16*light_energy);
     // Узкий влажный блик ярче на вершинах, а широкая линза остаётся прозрачной.
     float tip=clamp((contour.x-.68)*1.8,0.0,1.0);
-    rgba=gel_over(rgba,vec3(.95,.99,1.0),spec*(.74+.26*tip)*irregular*light_energy);
-    rgba=gel_over(rgba,vec3(.86,.76,.48),secondary*roll*.30*light_energy);
+    rgba=gel_over(rgba,vec3(.95,.99,1.0),spec*(.18+.82*roll)*(.64+.36*tip)*irregular*light_energy);
+    rgba=gel_over(rgba,vec3(.86,.76,.48),secondary*roll*.34*light_energy);
     // Тонкая светлая кромка лишь на освещённых участках. Противоположный
     // край остаётся прозрачным, без повторяющейся тёмной обводки.
-    rgba=gel_over(rgba,mix(spectral,vec3(.94,.99,.96),.42),
-        meniscus*(.065+.44*pow(max(0.0,facing),2.0))*irregular*light_energy);
+    float grazing=pow(max(0.0,facing),2.0);
+    float edge_sheen=(1.0-smoothstep(.005,.026,abs(depth-.016)));
+    rgba=gel_over(rgba,mix(spectral,vec3(.94,.99,.96),.48),
+        meniscus*(.06+.35*grazing)*irregular*light_energy);
+    rgba=gel_over(rgba,mix(spectral,vec3(1.0,.96,.78),.35),
+        edge_sheen*(.16+.48*grazing)*irregular*light_energy);
+    // Тонкая радужная полоса внутри оболочки, неодинаковая по длине.
+    float inner_film=(1.0-smoothstep(.013,.052,abs(depth-.061)));
+    rgba=gel_over(rgba,spectral,inner_film*(.07+.19*grazing)*irregular);
     mediump float wound = clamp(cut * (0.50 + 0.13 * tissue_wounds.z) * membrane, 0.0, 0.48);
     rgba.rgb = mix(rgba.rgb, vec3(0.56, 0.23, 0.34) * rgba.a, wound);
     rgba.rgb = min(rgba.rgb * (1.0 + bite * (0.23 + 0.12 * tissue_contact.w)), vec3(rgba.a));
     // Реальное преломление захваченного фона: закон Снеллиуса для
     // направления луча, ограничение амплитуды по размеру клетки.
     // Мелкие NPC и портреты в меню не читают буфер вообще.
-    if (!compact && tissue_optics.x>.5) {
+    if (refracting) {
         highp float det=px.x*py.y-px.y*py.x;
         if (abs(det)>1e-10) {
             vec3 ray=refract(vec3(0.0,0.0,-1.0),n,1.0/1.34);
@@ -296,9 +317,13 @@ void main()
             if (tissue_optics.x>1.5) delta=vec2(0.0); // контрольная сцена: та же оптика, без сдвига
             // На самой границе и в плотных органах вклад исчезает.
             float transmission=smoothstep(.008,.045,depth)*(.40+.42*roll);
-            vec3 through=texture(gel_background_sampler,clamp(var_screen_uv+delta,vec2(0.001),vec2(.999))).rgb;
             float a=transmission*(1.0-rgba.a);
-            rgba+=vec4(through*a,a);
+            // У почти непрозрачных участков вклад меньше одного шага
+            // 8-битного цвета. Не читаем текстуру для таких пикселей.
+            if (a>.004) {
+                vec3 through=texture(gel_background_sampler,clamp(var_screen_uv+delta,vec2(0.001),vec2(.999))).rgb;
+                rgba+=vec4(through*a,a);
+            }
         }
     }
     out_fragColor = vec4(min(rgba.rgb,vec3(rgba.a)),rgba.a) * var_color * coverage;

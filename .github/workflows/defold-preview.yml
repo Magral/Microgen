@@ -312,6 +312,27 @@ jobs:
             ${{ runner.temp }}/defold-smoke/visual-*.log
           if-no-files-found: warn
 
+      - name: Verify native gel refraction and profile
+        if: steps.visual_capture.outcome == 'success'
+        timeout-minutes: 4
+        working-directory: prototypes/defold
+        run: |
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2460x1080x24' bash tools/run_gel_optics.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/gel-optics"
+          python3 tools/verify_gel_optics.py "$RUNNER_TEMP/defold-smoke/gel-optics"
+
+      - name: Upload gel optics evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-Defold-Gel-Optics
+          path: |
+            ${{ runner.temp }}/defold-smoke/gel-optics/optics-*.png
+            ${{ runner.temp }}/defold-smoke/gel-optics/optics-*.log
+            ${{ runner.temp }}/defold-smoke/gel-optics/optics-report.json
+          if-no-files-found: warn
+
       - name: Build and run native Linux smoke test
         if: ${{ !cancelled() && (steps.visual_capture.outcome == 'success' || steps.visual_capture.outcome == 'failure') }}
         timeout-minutes: 22

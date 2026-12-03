@@ -3,7 +3,8 @@
 local CLEAR=vmath.vector4(0,0,0,1)
 local SAMPLER=hash("gel_background_sampler")
 local function target_size(w,h)
-    local scale=math.min(.40,960/w,540/h)
+    -- 30% линейного разрешения: 9% пикселей исходного кадра.
+    local scale=math.min(.30,768/w,432/h)
     return math.max(1,math.floor(w*scale+.5)),math.max(1,math.floor(h*scale+.5))
 end
 function init(self)
@@ -56,9 +57,9 @@ function update(self)
         [graphics.BUFFER_TYPE_DEPTH_BIT]=1,[graphics.BUFFER_TYPE_STENCIL_BIT]=0})
     render.set_depth_mask(false)
     render.enable_state(graphics.STATE_STENCIL_TEST)
-    render.enable_texture(SAMPLER,self.target,graphics.BUFFER_TYPE_COLOR0_BIT)
+    if self.active then render.enable_texture(SAMPLER,self.target,graphics.BUFFER_TYPE_COLOR0_BIT) end
     render.draw(self.gui)
-    render.disable_texture(SAMPLER)
+    if self.active then render.disable_texture(SAMPLER) end
     render.draw(self.text)
     render.disable_state(graphics.STATE_STENCIL_TEST)
 end
