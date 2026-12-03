@@ -25,7 +25,7 @@ vec4 wall_over(vec4 base,vec3 color,float a) {
 }
 void wall_edge(vec2 q,vec4 plane,inout float distance,inout vec2 normal,inout float exposed,
                inout vec2 outer,inout vec2 outer_normal,inout vec2 next_normal,
-               inout float shared,inout float second,inout vec2 second_normal) {
+               inout float contact_distance,inout float second,inout vec2 second_normal) {
     float d=plane.z-dot(q,plane.xy);
     if (d<distance) {
         second=distance;second_normal=normal;
@@ -35,7 +35,7 @@ void wall_edge(vec2 q,vec4 plane,inout float distance,inout vec2 normal,inout fl
     if (plane.w>.5) {
         if (d<outer.x) {outer.y=outer.x;next_normal=outer_normal;outer.x=d;outer_normal=plane.xy;}
         else if (d<outer.y) {outer.y=d;next_normal=plane.xy;}
-    } else shared=min(shared,d);
+    } else contact_distance=min(contact_distance,d);
 }
 vec4 wall_organelle(vec4 base,vec2 q,vec3 pigment,vec2 light,float strength) {
     float rr=dot(q,q);
@@ -58,29 +58,29 @@ vec4 wall_cell(vec2 p,float biome,float phase,vec2 seed) {
     vec2 warp=vec2(sin(world.y*3.1+sin(world.x*1.7)),
                    sin(world.x*2.9+cos(world.y*1.9)))*.052;
     vec2 q=p-wall_center.xy+warp;
-    float d=10.0,exposed=0.0,shared=10.0,second=10.0;
+    float d=10.0,exposed=0.0,contact_distance=10.0,second=10.0;
     vec2 normal=vec2(0,1),outer=vec2(10.0),outer_normal=vec2(0,1),next_normal=vec2(0,1);
     vec2 second_normal=vec2(0,1);
-    wall_edge(q,wall_plane_1,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
-    wall_edge(q,wall_plane_2,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
-    wall_edge(q,wall_plane_3,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
-    wall_edge(q,wall_plane_4,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
-    wall_edge(q,wall_plane_5,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
-    wall_edge(q,wall_plane_6,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
-    wall_edge(q,wall_plane_7,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
-    wall_edge(q,wall_plane_8,d,normal,exposed,outer,outer_normal,next_normal,shared,second,second_normal);
+    wall_edge(q,wall_plane_1,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
+    wall_edge(q,wall_plane_2,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
+    wall_edge(q,wall_plane_3,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
+    wall_edge(q,wall_plane_4,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
+    wall_edge(q,wall_plane_5,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
+    wall_edge(q,wall_plane_6,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
+    wall_edge(q,wall_plane_7,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
+    wall_edge(q,wall_plane_8,d,normal,exposed,outer,outer_normal,next_normal,contact_distance,second,second_normal);
     // Выпуклые наружные сегменты вместо прямых сторон отдельных капсул.
-    // Модификация исчезает в окрестности общей биссектрисы (shared<=.035).
+    // Модификация исчезает в окрестности общей биссектрисы (contact_distance<=.035).
     // Поэтому контакт клеток и непрерывность межклеточной ткани сохраняются.
-    float free_edge=smoothstep(.035,.18,shared);
+    float free_edge=smoothstep(.035,.18,contact_distance);
     if (outer.x<1.0 && free_edge>0.0) {
         vec2 tangent=vec2(-outer_normal.y,outer_normal.x);
         float along=dot(q,tangent);
         float bulge=.048-.105*min(along*along,1.0);
         float blend=clamp(1.0-(outer.y-outer.x)/.22,0.0,1.0);
         float curved=outer.x+(bulge-.057*blend*blend)*free_edge;
-        d=min(shared,curved);
-        if (curved<shared) {
+        d=min(contact_distance,curved);
+        if (curved<contact_distance) {
             exposed=1.0;
             normal=normalize(mix(outer_normal,next_normal,blend*.5*free_edge)
                 +tangent*(.21*along*free_edge)+vec2(.0001));
