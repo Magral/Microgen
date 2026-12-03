@@ -69,12 +69,14 @@ function tissue.attach(atlas, node, frame)
     gui.set(node, atlas_property, bounds)
     local state={node=node,frame=frame}
     apply_shape(state,GelShape.for_genome(nil,frame))
-    tissue.set_refraction(state,false)
+    tissue.set_refraction(state,0)
     return state
 end
 
-function tissue.set_refraction(state,enabled)
-    if state then gui.set(state.node,optics_property,vmath.vector4(enabled and 1 or 0,0,0,0)) end
+function tissue.set_refraction(state,mode)
+    if not state or state.optics_mode==mode then return end
+    gui.set(state.node,optics_property,vmath.vector4(mode,0,0,0))
+    state.optics_mode=mode
 end
 
 function tissue.attach_fragment(atlas, node, look, first, last, phase)

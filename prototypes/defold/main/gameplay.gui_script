@@ -2122,6 +2122,7 @@ local function prepare_visual_capture(app,scene_name)
     app.capture_scene=scene_name
     app.capture_camera=camera
     app.capture_ready=false
+    app.capture_optics_profile=sys.get_config_string("microgen.gel_profile","0")=="1"
     -- Фиксированный визуальный прогрев для крупных планов. Симуляция и
     -- таймеры способностей остаются неизменными. Можно снять другую фазу.
     local animate=scene_name=="organism" or scene_name=="ecology" or ultimate_form~=nil
@@ -3277,6 +3278,12 @@ function update(self,dt)
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
             end
             app.capture_ready=true
+            if app.capture_optics_profile then app.capture_diag=Diagnostics.new() end
+        elseif app.capture_diag then
+            local fps,p95=app.capture_diag:step()
+            if fps then
+                print(string.format("MICROGEN GEL PROFILE scene=%s mode=%d fps=%.2f p95_ms=%.2f",app.capture_scene,app.scene.optics_mode,fps,p95))
+            end
         end
         return
     end

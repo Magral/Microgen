@@ -141,7 +141,12 @@ local function visibly_inside(x,y,padding)
 end
 
 function Scene.new(tissue_atlas)
+    -- 0: выключено (аварийный fallback); 1: преломление; 2: контроль без смещения.
+    -- Режим 2 разрешён только в детерминированной визуальной фикстуре.
+    local mode=sys.get_config_string("microgen.gel_optics","1")
+    local optics_mode=mode=="0" and 0 or (mode=="2" and sys.get_config_string("microgen.visual_capture","0")=="1" and 2 or 1)
     return setmetatable({
+        optics_mode=optics_mode,optics_active=false,optics_needed=false,
         atlas=tissue_atlas, anatomy=Anatomy.new("anatomy"), ocean=Ocean.new(WIDTH,HEIGHT,CX,CY),
         -- Пулы выделяются лениво. Бюджет стен и грунта учитывает отдаление камеры;
         -- неиспользуемые узлы скрываются, а не пересоздаются.
@@ -496,7 +501,6 @@ function Scene:draw_body(sim, actor, is_player, serial)
     if slot.frame ~= frame then
         sprite(slot,"cells",frame)
         slot.pose = Tissue.attach(self.atlas,slot.node,frame)
-        Tissue.set_refraction(slot.pose,true)
     end
     local phase = self.visual_time
     local breath_x,breath_y=breathing_shape(phase,actor.id or serial or 1,is_player and .014 or .009)
@@ -538,10 +542,16 @@ function Scene:draw_body(sim, actor, is_player, serial)
     end
     gui.set_color(slot.node,tint)
     local lx,ly,energy,biome=OceanLight.sample(sim.world,body_position.x,body_position.y,phase,angle,is_player and "player" or actor.kind)
+    local compact=not is_player and radius*self.scale<32
+    if slot.pose then
+        local mode=compact and 0 or self.optics_mode
+        Tissue.set_refraction(slot.pose,mode)
+        if mode>0 then self.optics_needed=true end
+    end
     Tissue.update(slot.pose,motion,phase,angle,dimensions[1]/(2*source_radius),dimensions[2]/(2*source_radius),
         cx,cy,bite,infected and .55 or (is_player and .67 or .4),pigment,health,is_player and self.reaction or 0,
         is_player and self.impact_x or 0,is_player and self.impact_y or 0,
-        is_player and self.impact_strength or 0,not is_player and radius*self.scale<32,
+        is_player and self.impact_strength or 0,compact,
         vmath.vector4(lx,ly,energy,biome),is_player and 0 or Tissue.phenotype(actor.kind))
     if not is_player and actor.id and slot.pose then
         local look=slot.body_look or {}
@@ -632,8 +642,12 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
         local first,last=fragment_slice(part)
         sprite(slot,"cells",look.frame)
         slot.pose=Tissue.attach_fragment(self.atlas,slot.node,look,first,last,part.genome.phase or 0)
-        Tissue.set_refraction(slot.pose,true)
         slot.fragment=part
+    end
+    if slot.pose then
+        local mode=(look.pose and look.pose.compact) and 0 or self.optics_mode
+        Tissue.set_refraction(slot.pose,mode)
+        if mode>0 then self.optics_needed=true end
     end
     position(slot.node,x,y)
     size(slot.node,dimensions[1]*stretch,dimensions[2]*stretch)
@@ -642,10 +656,7 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
 end
 
 function Scene:render(sim, breakup_time, camera)
-    if not self.optics_active then
-        self.optics_active=true
-        msg.post("@render:","gel_background_active",{active=true})
-    end
+    self.optics_needed=false
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
     self.hud_visible=not camera or camera.hud_visible==true
     self:reset_world_label_layout()
@@ -806,6 +817,10 @@ function Scene:render(sim, breakup_time, camera)
     end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)
+    if self.optics_active~=self.optics_needed then
+        self.optics_active=self.optics_needed
+        msg.post("@render:","gel_background_active",{active=self.optics_active})
+    end
     for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels,self.health_bars}) do finish(group) end
 end
 

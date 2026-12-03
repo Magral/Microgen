@@ -266,12 +266,14 @@ void main()
     }
     // Внешняя оптика рисуется ПОСЛЕ внутренних органелл: один
     // непрерывный влажный слой поверх ядра, вакуолей и включений.
-    float light_energy=clamp(tissue_light.z*1.35,.58,1.25);
+    float light_energy=clamp(tissue_light.z*1.48,.70,1.35);
     float meniscus=1.0-smoothstep(.008,.055,depth);
     float reflected=broad*roll*(.55+.45*fine);
     rgba=gel_over(rgba,spectral,fresnel*.68*irregular+body_rim*.04);
     rgba=gel_over(rgba,vec3(.61,.85,.94),reflected*.24*light_energy);
-    rgba=gel_over(rgba,vec3(.95,.99,1.0),spec*irregular*.86*light_energy);
+    // Узкий влажный блик ярче на вершинах, а широкая линза остаётся прозрачной.
+    float tip=clamp((contour.x-.68)*1.8,0.0,1.0);
+    rgba=gel_over(rgba,vec3(.95,.99,1.0),spec*(.74+.26*tip)*irregular*light_energy);
     rgba=gel_over(rgba,vec3(.86,.76,.48),secondary*roll*.30*light_energy);
     // Тонкая светлая кромка лишь на освещённых участках. Противоположный
     // край остаётся прозрачным, без повторяющейся тёмной обводки.
@@ -287,12 +289,13 @@ void main()
         highp float det=px.x*py.y-px.y*py.x;
         if (abs(det)>1e-10) {
             vec3 ray=refract(vec3(0.0,0.0,-1.0),n,1.0/1.34);
-            highp vec2 shift=ray.xy/max(.35,-ray.z)*(.22+.12*dome);
+            highp vec2 shift=ray.xy/max(.35,-ray.z)*(.30+.20*dome);
             highp vec2 delta=(sx*(shift.x*py.y-shift.y*py.x)
                              +sy*(px.x*shift.y-px.y*shift.x))/det;
-            delta=clamp(delta,vec2(-.024),vec2(.024));
+            delta=clamp(delta,vec2(-.026),vec2(.026));
+            if (tissue_optics.x>1.5) delta=vec2(0.0); // контрольная сцена: та же оптика, без сдвига
             // На самой границе и в плотных органах вклад исчезает.
-            float transmission=smoothstep(.008,.045,depth)*(.55+.35*roll);
+            float transmission=smoothstep(.008,.045,depth)*(.40+.42*roll);
             vec3 through=texture(gel_background_sampler,clamp(var_screen_uv+delta,vec2(0.001),vec2(.999))).rgb;
             float a=transmission*(1.0-rgba.a);
             rgba+=vec4(through*a,a);
