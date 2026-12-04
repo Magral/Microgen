@@ -301,6 +301,7 @@ function Scene:draw_landmark(p,diameter,kind,used,seed)
 end
 
 function Scene:draw_effect(group, frame, p, radius, color, angle)
+    if self.secondary_effect then color=color_at(color.w*.53,color) end
     local x,y = self:project(p)
     local extent = radius*self.scale
     if not visibly_inside(x,y,extent) then return end
@@ -475,6 +476,7 @@ function Scene:draw_atlas(group,texture,frame,p,width,height,color,angle)
 end
 
 function Scene:draw_combat(group,frame,p,width,height,color,angle)
+    if self.secondary_effect then color=color_at(color.w*.53,color) end
     self:draw_atlas(group,"combat",frame,p,width,height,color,angle)
 end
 
@@ -702,6 +704,7 @@ function Scene:render(sim, breakup_time, camera)
     -- после прерванной отрисовки.
     for _,name in ipairs(POOL_NAMES) do self[name].count=0 end
     self.optics_needed=false
+    self.secondary_effect=false
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
     self.hud_visible=not camera or camera.hud_visible==true
     self:reset_world_label_layout()
@@ -849,12 +852,12 @@ function Scene:render(sim, breakup_time, camera)
         end
     end
     for _,shot in ipairs(sim.shots) do Effects.draw_shot(self,shot) end
-    for _,fx in ipairs(sim.effects) do Effects.draw(self,sim,fx) end
     if not hide_player then
         Effects.draw_player(self,sim,sim.elapsed)
         Effects.draw_damage_sources(self,sim,sim.elapsed)
     end
     if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
+    Effects.draw_batch(self,sim)
     if self.capture_counts then
         self.capture_counts.organisms=self.organisms.count
         self.capture_counts.effects=self.effects.count

@@ -93,7 +93,7 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
                     slot.sway,slot.tick=sway,animation_tick
                     gui.set_rotation(n,vmath.vector3(0,0,p.rotation+rotation))
                     local pulse=.5+.5*math.sin(time*p.visual.pulse+p.phase)
-                    local alpha=(.38+.10*pulse)*(p.condition==0 and 1.06 or 1)
+                    local alpha=(.24+.07*pulse)*(p.condition==0 and 1.06 or 1)
                     local tint=p.biome==2 and vmath.vector4(.79,.88,.65,alpha)
                         or vmath.vector4(.64,.86,.92,alpha+.015)
                     gui.set_color(n,tint)

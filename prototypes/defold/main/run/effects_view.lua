@@ -59,10 +59,10 @@ local function feedback(scene, fx, t, q)
     local scale = max(0.01, scene.scale)
     local p = point(fx.pos.x + (heal and -38 or 7) / scale, fx.pos.y - (18 + t * 24 + (heal and 20 or 0)) / scale)
     local text = heal and string.format(amount < 0.1 and "+%.2f" or "+%.1f", amount)
-        or tostring(max(1, math.floor(amount + 0.5)))
+        or (amount < 1 and string.format("%.1f", amount) or tostring(math.floor(amount + 0.5)))
     local tint = heal and "69ffaf" or fx.player and "ff7185" or "ef9199"
-    scene:draw_number(point(p.x + 1 / scale, p.y + 1 / scale), text, rgb("170c12", q * 0.9), 0.8)
-    scene:draw_number(p, text, rgb(tint, min(1, fx.life * 2)), 0.8)
+    scene:draw_number(point(p.x + 1 / scale, p.y + 1 / scale), text, rgb("170c12", q * 0.8), 0.72)
+    scene:draw_number(p, text, rgb(tint, min(1, fx.life * 2)), 0.72)
 end
 
 local function cloud(scene, p, r, t, alpha, angle, time)
@@ -241,18 +241,84 @@ function Effects.draw(scene, sim, fx)
     end
 end
 
+-- Визуальный бюджет: новые сигналы важнее старых повторов. Модель боя не меняется.
+local essential={barrier_block=true,membrane_break=true,shield_pulse=true,mutation=true,assimilate=true,hurt=true}
+function Effects.select_feedback(scene, entries)
+    local result={}
+    local distance=110/max(.01,scene.scale)
+    for pass=1,2 do
+        for i=#entries,1,-1 do
+            local fx=entries[i]
+            if fx.pos and (fx.type=="damage" or fx.type=="heal") and (fx.life or 0)>0
+                and (fx.max or 0)-fx.life<=.50
+                and ((pass==1)==(fx.player==true or fx.type=="heal")) then
+                local cluster
+                for _,item in ipairs(result) do
+                    if item.type==fx.type and item.player==fx.player
+                        and (fx.player or V.distance_squared(item.pos,fx.pos)<=distance*distance) then
+                        cluster=item;break
+                    end
+                end
+                if cluster then
+                    cluster.amount=cluster.amount+(fx.amount or 0)
+                elseif #result<6 then
+                    result[#result+1]={type=fx.type,player=fx.player,pos=fx.pos,
+                        amount=fx.amount or 0,life=fx.life,max=fx.max}
+                end
+            end
+        end
+    end
+    return result
+end
+
+function Effects.draw_batch(scene, sim)
+    local entries=sim.effects
+    -- Сначала важные сигналы. Повторяющиеся защитные и лечебные ореолы
+    -- не рисуются поверх друг друга.
+    local seen={}
+    for i=#entries,1,-1 do
+        local fx=entries[i]
+        if essential[fx.type] and not seen[fx.type] then
+            seen[fx.type]=true
+            Effects.draw(scene,sim,fx)
+        end
+    end
+    local start=scene.effects.count
+    local kinds={}
+    local drawn=0
+    for i=#entries,1,-1 do
+        local fx=entries[i]
+        local kind=fx.type
+        if not essential[kind] and kind~="damage" and kind~="heal" and kind~="lash"
+            and (kinds[kind] or 0)<2 and drawn<10 and scene.effects.count-start<36
+            and (fx.max or 0)-(fx.life or 0)<=.48 then
+            local before=scene.effects.count
+            scene.secondary_effect=true
+            Effects.draw(scene,sim,fx)
+            scene.secondary_effect=false
+            if scene.effects.count>before then
+                kinds[kind]=(kinds[kind] or 0)+1
+                drawn=drawn+1
+            end
+        end
+    end
+    for _,fx in ipairs(Effects.select_feedback(scene,entries)) do
+        Effects.draw(scene,sim,fx)
+    end
+end
+
 function Effects.draw_field(scene, field, time, compact)
     local p, r = field.pos, field.r
     local color = field.hostile and "e499b6" or field.kind == "spore" and "dfa3ec" or "b2dd75"
-    local alpha = clamp(field.life / 0.5) * 0.55
+    local alpha = clamp(field.life / 0.5) * (field.hostile and 0.55 or 0.28)
     local age = field.max - field.life
     if not compact then
-        wave(scene, "skin", p, r, color, 0.45 * field.life / field.max, field.pos.x * 0.2,
+        wave(scene, "skin", p, r, color, (field.hostile and 0.36 or 0.18) * field.life / field.max, field.pos.x * 0.2,
             nil, scene.fields)
     elseif field.hostile then
         wave(scene, "ring", p, r, color, min(0.88, field.life * 1.6), time * 0.08, nil, scene.fields)
     end
-    for i = 0, (compact and 0 or 1) do
+    for i = 0, (not compact and field.hostile and 1 or 0) do
         local radius = r * (0.64 + i * 0.23 + sin(time * 1.2 + i + age) * 0.035)
         wave(scene, "membrane", p, radius, color, alpha * (0.72 - i * 0.2), time * 0.08 + i * 1.7,
             0.84 + i * 0.08, scene.fields)
@@ -265,8 +331,7 @@ function Effects.draw_infection(scene, actor, time, enzyme)
     local radius = actor.r * (1.15 + sin(time * 3 + phase) * 0.032)
     local remaining = enzyme and actor.enzyme_time or actor.infect
     local growth = min(1, max(0.55, (4.5 - (remaining or 2)) * 1.8))
-    wave(scene, "skin", actor.pos, radius, color, 0.42 + sin(time * 4) * 0.08, phase)
-    wave(scene, "vessel", actor.pos, radius * growth * 0.83, color, 0.8 + sin(time * 3 + phase) * 0.1,
+    wave(scene, "vessel", actor.pos, radius * growth * 0.83, color, 0.37 + sin(time * 3 + phase) * 0.08,
         phase + sin(time * 1.4) * 0.15)
 end
 
@@ -318,8 +383,7 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
     if sim:_can_be_absorbed(actor) then
         local radius = max(actor.r * 1.23, 25 / scale)
         local pulse = 0.5 + 0.5 * sin(time * tau / 0.8)
-        wave(scene, "ring", actor.pos, radius, "123c35", 0.95, 0)
-        wave(scene, "ring", actor.pos, radius, "70ffbb", 0.85 + 0.15 * pulse, 0)
+        wave(scene, "ring", actor.pos, radius, "70ffbb", 0.53 + 0.12 * pulse, 0)
         -- Только визуальное кольцо; текстовая подсказка больше не нужна.
         return
     end
@@ -506,7 +570,7 @@ function Effects.draw_damage_sources(scene, sim, time)
                 break
             end
         end
-        wave(scene, "ring", marker.pos, radius, color, clamp(marker.life / max(0.01, marker.max)) * 0.69, time * 0.25)
+        wave(scene, "ring", marker.pos, radius, color, clamp(marker.life / max(0.01, marker.max)) * 0.36, time * 0.25)
     end
     local source = sim.last_damage or {}
     local age = time - (source.time or -10)
@@ -538,7 +602,7 @@ function Effects.draw_damage_sources(scene, sim, time)
         end
         label_pos = offset(p, angle + pi, 35 / scale)
     end
-    scene:draw_number(label_pos, source.name or "Источник урона", rgb(color, alpha * 0.85), 0.9)
+    -- Название источника уже отображается в HUD; не дублируем его над клеткой.
     if age < 0.4 then
         wave(scene, "ring", sim.player, radius * 1.18, "ff9aab", (1 - age / 0.4) * 0.22, time * 0.2)
     end

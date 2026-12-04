@@ -3156,6 +3156,21 @@ function init(self)
         app.show_metrics=metrics_enabled
         app:show_run()
         print("MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1")
+        local crowd={}
+        for i=1,30 do
+            crowd[#crowd+1]={type="damage",pos={x=10,y=10},amount=2,player=false,life=.6,max=.75}
+        end
+        for i=1,20 do
+            crowd[#crowd+1]={type="damage",pos={x=i*200,y=0},amount=3,player=false,life=.6,max=.75}
+        end
+        crowd[#crowd+1]={type="damage",pos={x=0,y=0},amount=.2,player=true,life=.7,max=.75}
+        local feedback=Effects.select_feedback({scale=1},crowd)
+        assert(#feedback==6 and feedback[1].player and feedback[1].amount==.2,
+            "Combat feedback must be bounded and prioritize player damage")
+        local merged=Effects.select_feedback({scale=1},{crowd[1],crowd[2],crowd[3]})
+        assert(#merged==1 and merged[1].amount==6 and crowd[1].amount==2,
+            "Nearby damage feedback must merge without mutating simulation")
+        print("MICROGEN MG21 READABILITY READY labels=6 merged=1 player_priority=1")
         local capacities=pool_capacities()
         for frame=1,900 do
             sim.elapsed=sim.elapsed+1/60
