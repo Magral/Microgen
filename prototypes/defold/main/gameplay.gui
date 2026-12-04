@@ -15,7 +15,9 @@ materials { name: "landmark" material: "/main/landmark.material" }
 materials { name: "liquid" material: "/main/liquid.material" }
 materials { name: "gel_background" material: "/main/gel_background.material" }
 materials { name: "substrate" material: "/main/substrate.material" }
+materials { name: "atmosphere" material: "/visual_core/materials/atmosphere.material" }
 layers { name: "water" }
+layers { name: "water_rays" }
 layers { name: "deepwater" }
 layers { name: "bed" }
 layers { name: "substrate" }

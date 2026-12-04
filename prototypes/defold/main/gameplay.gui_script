@@ -2142,6 +2142,13 @@ local function prepare_visual_capture(app,scene_name)
         sim.boss_spawned=true
         camera={x=center,y=y,scale=1.0,hide_player_anatomy=true}
     end
+    local mg22=sys.get_config_string("microgen.mg22_capture","0")=="1"
+    if mg22 and scene_name=="run" then
+        -- Существующая штатная визуальная анимация щупальца, без шага симуляции.
+        sim:_effect("lash",sim.player,200,.5,{["end"]=sim.enemies[4].pos,limb=0,count=1})
+        sim.effects[#sim.effects].life=.25
+    end
+    app.capture_mg22=mg22
     sim.spawn_timer=5
     app.sim=sim
     app.visual_capture=true
@@ -2446,6 +2453,9 @@ function init(self)
         print("MICROGEN BIOME VISUAL READY")
         require("main.run.ocean_flora").test(sim.world)
         require("main.run.ocean_light").test(sim.world)
+        require("main.run.ocean_rays").test()
+        Anatomy.test_curves()
+        print("MICROGEN MG22 VISUAL READY rays=1 dense_off=1 curve_points=10")
         print("MICROGEN OCEAN LIGHT READY")
         assert(Tissue.phenotype("hunter")==1 and Tissue.phenotype("spitter")==2 and Tissue.phenotype("miniboss")==3 and Tissue.phenotype("boss")==4 and Tissue.phenotype("prey")==0,"Distinct tissue phenotypes")
         print("MICROGEN TISSUE PHENOTYPES READY")
@@ -3424,6 +3434,16 @@ function update(self,dt)
                 print(string.format("MICROGEN MENU PROFILE scene=%s open_ms=%.2f ready_ms=%.2f builds=%d max_build_ms=%.2f",
                     app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
+            end
+            if app.capture_mg22 then
+                local rays=app.scene.ocean.rays
+                if app.capture_scene=="run" then
+                    assert(rays.enabled and not app.scene.dense_combat and app.scene.anatomy.draw.count>=1,
+                        "MG22 run fixture must show local rays and an active curved tentacle")
+                elseif app.capture_scene=="dense_combat" then
+                    assert(not rays.enabled and app.scene.dense_combat,"MG22 dense combat must hide light rays")
+                end
+                print(string.format("MICROGEN MG22 CAPTURE READY scene=%s rays=%d",app.capture_scene,rays.enabled and 1 or 0))
             end
             app.capture_ready=true
             if not app.capture_perf_mode and (app.capture_optics_profile or app.capture_scene=="dense_combat") then app.capture_diag=Diagnostics.new() end

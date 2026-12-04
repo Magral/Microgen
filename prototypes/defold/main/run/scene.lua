@@ -779,7 +779,7 @@ function Scene:render(sim, breakup_time, camera)
     end
     if self.density_sim~=sim then self.dense_combat=false;self.density_sim=sim end
     self.dense_combat=nearby>=(self.dense_combat and 4 or 5)
-    self.ocean:begin(sim,self.x,self.y,self.scale,camera and camera.visual_step)
+    self.ocean:begin(sim,self.x,self.y,self.scale,camera and camera.visual_step,self.dense_combat)
     -- Резервируем экранное место под объекты до размещения их подписей.
     for _,nest in ipairs(sim.world.nests or {}) do
         self:reserve_world_label_obstacle(nest.pos,116,116)

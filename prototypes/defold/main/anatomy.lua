@@ -3,6 +3,7 @@ local Evolution = require "main.run.evolution_rules"
 local Rewards = require "main.run.rewards"
 local Tissue = require "main.tissue_motion"
 local GelShape = require "main.gel_shape"
+local Curves = require "visual_core.geometry"
 
 local Anatomy = {}
 local TAU = 2 * math.pi
@@ -107,6 +108,35 @@ local function deform(pose, x, y)
     return x, y
 end
 
+-- Тот же корень, цель и десять точек прежней ленты. Контрольные точки
+-- задают плавный изгиб без увеличения числа сегментов или боевой дальности.
+local function strike_controls(points,rx,ry,tx,ty,dx,dy)
+    local vx,vy=tx-rx,ty-ry
+    local reach=math.sqrt(vx*vx+vy*vy)
+    local bend=math.min(.33,reach*.18)
+    points[1][1],points[1][2]=rx,ry
+    points[2][1],points[2][2]=rx+vx/3+dy*bend*.72,ry+vy/3-dx*bend*.72
+    points[3][1],points[3][2]=rx+vx*2/3+dy*bend,ry+vy*2/3-dx*bend
+    points[4][1],points[4][2]=tx,ty
+end
+
+function Anatomy.test_curves()
+    local p={{},{},{},{}}
+    strike_controls(p,0,0,2,0,1,0)
+    local x,y=Curves.cubic_bezier(p[1],p[2],p[3],p[4],0)
+    local ex,ey=Curves.cubic_bezier(p[1],p[2],p[3],p[4],1)
+    assert(x==0 and y==0 and ex==2 and ey==0,"Curve endpoints must remain fixed")
+    local previous=0
+    for i=1,9 do
+        local sx,sy=Curves.cubic_bezier(p[1],p[2],p[3],p[4],i/9)
+        assert(sx>=previous and sx<=2.000001 and math.abs(sy)<=.33,"Bounded tentacle arc")
+        previous=sx
+    end
+    strike_controls(p,1,1,1,1,1,0)
+    local cx,cy=Curves.cubic_bezier(p[1],p[2],p[3],p[4],.5)
+    assert(cx==1 and cy==1,"Zero-length strike must not generate a loop")
+end
+
 local function tendril(state, draw, angle, phase, length, width, pigment, strike)
     local index = draw.count + 1
     draw.count = index
@@ -123,6 +153,11 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
     local deform_x, deform_y = deform(draw.pose, root_x, root_y)
     local left, right, bottom, top = math.huge, -math.huge, math.huge, -math.huge
     local points = state.points
+    local controls=state.strike_controls
+    if strike then
+        if not controls then controls={{},{},{},{}};state.strike_controls=controls end
+        strike_controls(controls,deform_x,deform_y,strike.x,strike.y,dir_x,dir_y)
+    end
     for i = 0, 9 do
         local t = i / 9
         local swell = math.sin(t * 4 + phase * 1.5) * t * 0.24
@@ -130,9 +165,7 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
         local x = dir_x * anchor * extension + dir_y * swell + deform_x - root_x
         local y = dir_y * anchor * extension - dir_x * swell + deform_y - root_y
         if strike then
-            local arc = math.sin(t * math.pi) * 0.25
-            local sx = deform_x + (strike.x - deform_x) * t + dir_y * arc
-            local sy = deform_y + (strike.y - deform_y) * t - dir_x * arc
+            local sx,sy=Curves.cubic_bezier(controls[1],controls[2],controls[3],controls[4],t)
             x = x + (sx - x) * strike.extension
             y = y + (sy - y) * strike.extension
         end

@@ -4,6 +4,7 @@ local WaterMotion = require "visual_core.water_motion"
 local Flora = require "main.run.ocean_flora"
 local BiomeVisual = require "main.run.biome_visual"
 local EcologyMotion = require "main.run.ecology_motion"
+local Rays = require "main.run.ocean_rays"
 local Ocean = {}
 Ocean.__index = Ocean
 
@@ -40,7 +41,7 @@ function Ocean.new(width,height,cx,cy)
     place(background,width*.5,height*.5,width,height)
     gui.set_material(background,"liquid")
     return setmetatable({width=width,height=height,cx=cx,cy=cy,background=background,
-        particles={},depths={},wakes={},wake_nodes={},tracking={},points={},flora=Flora.new(),time=0,tick=0},Ocean)
+        particles={},depths={},wakes={},wake_nodes={},tracking={},points={},flora=Flora.new(),rays=Rays.new(),time=0,tick=0},Ocean)
 end
 
 function Ocean:reset(seed,x,y,scale,elapsed)
@@ -108,7 +109,7 @@ function Ocean:track(key,p,radius)
     self.wakes[#self.wakes+1]={x=p.x,y=p.y,r=radius,age=0,angle=-math.deg(math.atan2(dy,dx)),vx=vx,vy=vy}
 end
 
-function Ocean:begin(sim,x,y,scale,visual_step)
+function Ocean:begin(sim,x,y,scale,visual_step,dense)
     local elapsed=sim.elapsed or 0
     if self.sim~=sim or self.seed~=sim.world.seed_value then
         self:reset(sim.world.seed_value,x,y,scale,elapsed)
@@ -148,6 +149,7 @@ function Ocean:begin(sim,x,y,scale,visual_step)
         gui.set(self.background,fluid_conditions,vmath.vector4(a.scatter,b.scatter,a.viscosity,b.viscosity))
         self.condition_world=sim.world
     end
+    Rays.update(self.rays,sim.world,x,y,self.width,self.height,self.time,self.tick,dense)
     return dt
 end
 
@@ -274,6 +276,7 @@ end
 
 function Ocean:hide()
     Flora.hide(self.flora)
+    Rays.hide(self.rays)
     gui.set_enabled(self.background,false)
     self.points={}
     for _,item in ipairs(self.particles) do
