@@ -3280,7 +3280,10 @@ function update(self,dt)
                     "Dense combat must render all organisms and spitter")
                 assert(counts.secondary<=36 and counts.feedback<=6 and counts.feedback>0,
                     "Dense combat must keep exact secondary and feedback budgets")
-                print(string.format("MICROGEN DENSE COMBAT READY organisms=9 secondary=%d feedback=%d",counts.secondary,counts.feedback))
+                assert(counts.dense and counts.hostile_fields==1 and counts.friendly_fields==8,
+                    "Dense combat must keep the hostile field and compact friendly fields")
+                print(string.format("MICROGEN DENSE COMBAT READY organisms=9 secondary=%d feedback=%d hostile=%d friendly=%d",
+                    counts.secondary,counts.feedback,counts.hostile_fields,counts.friendly_fields))
             elseif app.capture_scene=="run" then
                 assert(counts.organisms==6 and counts.nests==4 and counts.colonies==4 and counts.landmark_nodes==8,
                     "Общая сцена должна отрисовать игрока, пять противников, четыре гнезда и четыре колонии")
@@ -3390,11 +3393,16 @@ function update(self,dt)
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
             end
             app.capture_ready=true
-            if app.capture_optics_profile then app.capture_diag=Diagnostics.new() end
+            if app.capture_optics_profile or app.capture_scene=="dense_combat" then app.capture_diag=Diagnostics.new() end
         elseif app.capture_diag then
             local fps,p95=app.capture_diag:step()
             if fps then
-                print(string.format("MICROGEN GEL PROFILE scene=%s mode=%d fps=%.2f p95_ms=%.2f",app.capture_scene,app.scene.optics_mode,fps,p95))
+                if app.capture_scene=="dense_combat" then
+                    assert(fps<=62,"Dense combat exceeds frame cap")
+                    print(string.format("MICROGEN MG21 DENSE FPS fps=%.2f p95_ms=%.2f",fps,p95))
+                else
+                    print(string.format("MICROGEN GEL PROFILE scene=%s mode=%d fps=%.2f p95_ms=%.2f",app.capture_scene,app.scene.optics_mode,fps,p95))
+                end
             end
         end
         return

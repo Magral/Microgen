@@ -767,6 +767,18 @@ function Scene:render(sim, breakup_time, camera)
             self.scale=self.scale+(target-self.scale)*(1-math.exp(-dt*2))
         end
     end
+    -- Плотность измеряется в пространстве игры, независимо от разрешения.
+    -- Гистерезис не даёт стилю мигать на границе группы.
+    local nearby=0
+    local reach=math.max(280,sim:body_radius()*3.2)
+    for _,actor in ipairs(sim.enemies) do
+        if not actor.captured and (actor.hp or 0)>0
+            and (actor.pos.x-sim.player.x)^2+(actor.pos.y-sim.player.y)^2<=reach^2 then
+            nearby=nearby+1
+        end
+    end
+    if self.density_sim~=sim then self.dense_combat=false;self.density_sim=sim end
+    self.dense_combat=nearby>=(self.dense_combat and 4 or 5)
     self.ocean:begin(sim,self.x,self.y,self.scale,camera and camera.visual_step)
     -- Резервируем экранное место под объекты до размещения их подписей.
     for _,nest in ipairs(sim.world.nests or {}) do
@@ -806,13 +818,25 @@ function Scene:render(sim, breakup_time, camera)
         end
     end
     self.last_hp=sim.hp
-    local rich=0
-    for _,field in ipairs(sim.fields) do
-        local x,y=self:project(field.pos)
-        if visibly_inside(x,y,field.r*self.scale*1.2) then
-            local detailed=rich<8 and (field.pos.x-self.x)^2+(field.pos.y-self.y)^2<440^2
-            if detailed then rich=rich+1 end
-            Effects.draw_field(self,field,time,not detailed)
+    local rich,friendly=0,0
+    self.hostile_fields_drawn,self.friendly_fields_drawn=0,0
+    -- Резервируем узлы сначала для опасных полей, затем для дружеских.
+    for pass=1,2 do
+        for _,field in ipairs(sim.fields) do
+            if (not not field.hostile)==(pass==1) then
+                local x,y=self:project(field.pos)
+                if visibly_inside(x,y,field.r*self.scale*1.2)
+                    and (field.hostile or not self.dense_combat or friendly<12) then
+                    local detailed=rich<8 and (field.pos.x-self.x)^2+(field.pos.y-self.y)^2<440^2
+                    if detailed then rich=rich+1 end
+                    local before=self.fields.count
+                    Effects.draw_field(self,field,time,not detailed)
+                    if self.fields.count>before then
+                        if field.hostile then self.hostile_fields_drawn=self.hostile_fields_drawn+1
+                        else friendly=friendly+1;self.friendly_fields_drawn=friendly end
+                    end
+                end
+            end
         end
     end
     for _,pickup in ipairs(sim.pickups) do
@@ -912,6 +936,9 @@ function Scene:render(sim, breakup_time, camera)
         self.capture_counts.effects=self.effects.count
         self.capture_counts.secondary=self.secondary_nodes
         self.capture_counts.feedback=self.feedback_labels
+        self.capture_counts.dense=self.dense_combat
+        self.capture_counts.hostile_fields=self.hostile_fields_drawn
+        self.capture_counts.friendly_fields=self.friendly_fields_drawn
         self.capture_counts.landmark_nodes=self.landmarks.count
     end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks

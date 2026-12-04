@@ -645,6 +645,16 @@ jobs:
               identify "$2/$profile.png"
               sha256sum "$2/$profile.png"
               grep -F "MICROGEN DENSE COMBAT READY" "$log"
+              # Замеряем отрисовку именно плотной сцены, не только пустого окна.
+              measured=0
+              for attempt in {1..100}; do
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+                if grep -Fq "MICROGEN MG21 DENSE FPS" "$log"; then measured=1; break; fi
+                kill -0 "$pid"
+                sleep .25
+              done
+              test "$measured" -eq 1
+              grep -F "MICROGEN MG21 DENSE FPS" "$log"
               kill -KILL "$pid" 2>/dev/null || true
               wait "$pid" 2>/dev/null || true
               trap - EXIT

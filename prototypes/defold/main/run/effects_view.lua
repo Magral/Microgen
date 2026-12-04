@@ -53,11 +53,22 @@ local function speck(scene, p, radius, color, alpha)
     scene:draw_effect(scene.effects, "speck", p, radius, rgb(color, alpha), 0)
 end
 
-local function feedback(scene, fx, t, q)
+local function feedback(scene, sim, fx, t, q)
     local heal = fx.type == "heal"
     local amount = fx.amount or 0
     local scale = max(0.01, scene.scale)
     local p = point(fx.pos.x + (heal and -38 or 7) / scale, fx.pos.y - (18 + t * 24 + (heal and 20 or 0)) / scale)
+    -- Не закрываем ядро игрока собственными числами. Остальные числа
+    -- смещаем наружу от центра схватки, не меняя координаты событий.
+    if fx.player or heal then
+        local side=heal and -1 or 1
+        p=point(fx.pos.x+side*(sim:body_radius()*.78+24/scale),
+            fx.pos.y-sim:body_radius()*.75-(24+t*20)/scale)
+    elseif scene.dense_combat then
+        local dx,dy=fx.pos.x-sim.player.x,fx.pos.y-sim.player.y
+        local length=math.sqrt(dx*dx+dy*dy)
+        if length>1 then p=point(fx.pos.x+dx/length*46/scale,fx.pos.y+dy/length*46/scale) end
+    end
     local text = heal and string.format(amount < 0.1 and "+%.2f" or "+%.1f", amount)
         or (amount < 1 and string.format("%.1f", amount) or tostring(math.floor(amount + 0.5)))
     local tint = heal and "69ffaf" or fx.player and "ff7185" or "ef9199"
@@ -106,7 +117,7 @@ function Effects.draw(scene, sim, fx)
     local q = clamp((fx.life or 0) / max(0.01, fx.max or 1))
     local t = 1 - q
     if kind == "damage" or kind == "heal" then
-        feedback(scene, fx, t, q)
+        feedback(scene, sim, fx, t, q)
         return
     end
 
@@ -134,13 +145,13 @@ function Effects.draw(scene, sim, fx)
         local advance = clamp(t / 0.55)
         local reached = mix(p, tip, advance * advance * (3 - 2 * advance))
         -- Один живой канал и три движущиеся споры вместо трёх параллельных полос.
-        thread(scene,p,reached,19,"eba6da",alpha*.78,time)
-        for j=0,2 do
+        thread(scene,p,reached,scene.dense_combat and 12 or 19,"eba6da",alpha*.78,time)
+        for j=0,(scene.dense_combat and 1 or 2) do
             local u=(t*1.6+j/3)%1
             speck(scene,offset(mix(p,reached,u),angle+pi/2,sin(u*pi*3+time*4)*6),
                 2.7,"ffc9f2",alpha*.85)
         end
-        wave(scene,"membrane",reached,r*(.10+.12*t),"eba6da",alpha*.40,time)
+        if not scene.dense_combat then wave(scene,"membrane",reached,r*(.10+.12*t),"eba6da",alpha*.40,time) end
     elseif kind == "bite" then
         local center = mix(p, tip, 0.3)
         for i = 0, 4 do
@@ -149,6 +160,11 @@ function Effects.draw(scene, sim, fx)
     elseif kind == "acid_grasp" then
         local color = "b9f27b"
         r = max(22, r)
+        if scene.dense_combat then
+            thread(scene,p,tip,14+r*.12,color,alpha*.8,time)
+            speck(scene,tip,5,color,alpha*.85)
+            return
+        end
         for side = -1, 1, 2 do
             local normal = angle + side * pi / 2
             local root = offset(p, normal, r * 0.15)
@@ -164,12 +180,13 @@ function Effects.draw(scene, sim, fx)
     elseif kind == "spore_feast" then
         local color = "e1a1ee"
         r = max(22, r)
-        for i = 0, 5 do
-            local a = i * tau / 6 + time * 0.18
+        local petals=scene.dense_combat and 3 or 6
+        for i = 0, petals-1 do
+            local a = i * tau / petals + time * 0.18
             local root = offset(p, a, r * (0.95 - 0.56 * t))
             local finish = offset(p, a + 0.48, r * (0.35 - 0.20 * t))
             filament(scene, "petal", root, finish, r * 0.45, color, alpha)
-            wave(scene, "membrane", root, r * 0.09 * (1 - t * 0.6), color, alpha * 0.75, a + time)
+            if not scene.dense_combat then wave(scene, "membrane", root, r * 0.09 * (1 - t * 0.6), color, alpha * 0.75, a + time) end
         end
     elseif kind == "enzyme_bite" then
         local color = "ffcf84"
@@ -317,6 +334,16 @@ function Effects.draw_field(scene, field, time, compact)
     local color = field.hostile and "e499b6" or field.kind == "spore" and "dfa3ec" or "b2dd75"
     local alpha = clamp(field.life / 0.5) * (field.hostile and 0.55 or 0.28)
     local age = field.max - field.life
+    if scene.dense_combat then
+        -- Вражеское поле всегда сохраняет контур своего полного радиуса.
+        -- Дружеское поле остаётся мягким пятном, а не ещё одним кольцом.
+        if field.hostile then
+            wave(scene,"ring",p,r,color,clamp(field.life/.5)*.72,0,nil,scene.fields)
+        else
+            wave(scene,"skin",p,r,color,clamp(field.life/.5)*.10,field.pos.x*.2,nil,scene.fields)
+        end
+        return
+    end
     if not compact then
         wave(scene, "skin", p, r, color, (field.hostile and 0.36 or 0.18) * field.life / field.max, field.pos.x * 0.2,
             nil, scene.fields)
@@ -388,7 +415,11 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
     if sim:_can_be_absorbed(actor) then
         local radius = max(actor.r * 1.23, 25 / scale)
         local pulse = 0.5 + 0.5 * sin(time * tau / 0.8)
-        wave(scene, "ring", actor.pos, radius, "70ffbb", 0.53 + 0.12 * pulse, 0)
+        if scene.dense_combat then
+            speck(scene,point(actor.pos.x,actor.pos.y-actor.r-8/scale),5/scale,"70ffbb",.9)
+        else
+            wave(scene, "ring", actor.pos, radius, "70ffbb", 0.53 + 0.12 * pulse, 0)
+        end
         -- Только визуальное кольцо; текстовая подсказка больше не нужна.
         return
     end
@@ -546,8 +577,8 @@ function Effects.draw_player(scene, sim, time)
     local rank = sim.build:rank("acid")
     if rank > 0 then
         local reach = (75 + rank * 9) * sim.build:specialization_value("acid", "radius_mult") * sim:ability_scale()
-        wave(scene, "skin", sim.player, reach, "8cd34d", 0.085, 0)
-        wave(scene, "ring", sim.player, reach, "99d966", 0.12, time * 0.07)
+        if not scene.dense_combat then wave(scene, "skin", sim.player, reach, "8cd34d", 0.085, 0) end
+        wave(scene, "ring", sim.player, reach, "99d966", scene.dense_combat and .045 or .12, time * 0.07)
     end
     if (sim.invuln or 0) > 0 then
         wave(scene, "ring", sim.player, radius * 1.4, "f2c3d1", 0.2 + 0.2 * sin(time * 24), time * 0.4)
@@ -587,15 +618,13 @@ function Effects.draw_damage_sources(scene, sim, time)
     local toxin = toxin_kinds[source.kind]
     local color = toxin and "efbf77" or "ff879b"
     local alpha = clamp((3 - age) * 1.3)
-    local label_pos
     if dx * dx + dy * dy < (radius * 1.6)^2 then
         local reach = radius * 1.35 + 8 / scale
-        wave(scene, "ring", sim.player, reach, color, alpha * 0.47, time * 0.2)
-        if toxin then
+        wave(scene, "ring", sim.player, reach, color, alpha * (scene.dense_combat and .25 or .47), time * 0.2)
+        if toxin and not scene.dense_combat then
             wave(scene, "membrane", sim.player, reach + (8 + sin(time * 4) * 2) / scale, color, alpha * 0.27,
                 -time * 0.25)
         end
-        label_pos = offset(sim.player, pi / 2, reach + 25 / scale)
     else
         local angle = heading(dx, dy)
         local reach = 170 / scale
@@ -605,7 +634,6 @@ function Effects.draw_damage_sources(scene, sim, time)
             local q = offset(rear, angle + side * pi / 2, 7 / scale)
             filament(scene, "beam", q, p, 10 / scale, color, alpha * 0.9)
         end
-        label_pos = offset(p, angle + pi, 35 / scale)
     end
     -- Название источника уже отображается в HUD; не дублируем его над клеткой.
     if age < 0.4 then
