@@ -61,6 +61,8 @@ local function feedback(scene, fx, t, q)
     local text = heal and string.format(amount < 0.1 and "+%.2f" or "+%.1f", amount)
         or (amount < 1 and string.format("%.1f", amount) or tostring(math.floor(amount + 0.5)))
     local tint = heal and "69ffaf" or fx.player and "ff7185" or "ef9199"
+    p=scene:place_feedback(p,text,.72)
+    if not p then return end
     scene:draw_number(point(p.x + 1 / scale, p.y + 1 / scale), text, rgb("170c12", q * 0.8), 0.72)
     scene:draw_number(p, text, rgb(tint, min(1, fx.life * 2)), 0.72)
 end
@@ -284,6 +286,7 @@ function Effects.draw_batch(scene, sim)
         end
     end
     local start=scene.effects.count
+    scene.secondary_limit=start+36
     local kinds={}
     local drawn=0
     for i=#entries,1,-1 do
@@ -302,6 +305,8 @@ function Effects.draw_batch(scene, sim)
             end
         end
     end
+    scene.secondary_limit=nil
+    scene.secondary_nodes=scene.effects.count-start
     for _,fx in ipairs(Effects.select_feedback(scene,entries)) do
         Effects.draw(scene,sim,fx)
     end

@@ -608,6 +608,60 @@ jobs:
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail \
             "$RUNNER_TEMP/defold-native-smoke.sh" "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
 
+      # Только по запросу конкретного этапа: два кадра, не вся матрица из 80.
+      - name: Capture dense combat acceptance
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg21-capture]') }}
+        timeout-minutes: 3
+        run: |
+          mkdir -p "$RUNNER_TEMP/defold-smoke/mg21"
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
+            cd "$(dirname "$1")"
+            for profile in standard wide; do
+              if [[ "$profile" == standard ]]; then width=1230; height=540; else width=1400; height=540; fi
+              log="$2/$profile.log"
+              mkdir -p "$2/home-$profile"
+              HOME="$2/home-$profile" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl --config=display.window_width="$width" --config=display.window_height="$height" --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene=dense_combat > "$log" 2>&1 &
+              pid=$!
+              trap "kill -KILL $pid 2>/dev/null || true; cat \"$log\"" EXIT
+              ready=0
+              for attempt in {1..120}; do
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+                if grep -Fq "MICROGEN DENSE COMBAT READY" "$log"; then ready=1; break; fi
+                kill -0 "$pid"
+                sleep .25
+              done
+              test "$ready" -eq 1
+              window_id=$(xdotool search --onlyvisible --name "^Microgen Defold$" | head -n 1)
+              xdotool windowsize --sync "$window_id" "$((width*2))" "$((height*2))"
+              sleep 2
+              if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+              eval "$(xdotool getwindowgeometry --shell "$window_id")"
+              test "$WIDTH" -eq "$((width*2))" && test "$HEIGHT" -eq "$((height*2))"
+              scrot "$2/root.png"
+              convert "$2/root.png" -crop "${WIDTH}x${HEIGHT}+${X}+${Y}" +repage "$2/$profile.png"
+              rm "$2/root.png"
+              identify "$2/$profile.png"
+              sha256sum "$2/$profile.png"
+              grep -F "MICROGEN DENSE COMBAT READY" "$log"
+              kill -KILL "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              trap - EXIT
+            done
+          ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke/mg21"
+
+      - name: Upload dense combat evidence
+        if: ${{ !cancelled() && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg21-capture]') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-MG21-Dense-Combat
+          path: |
+            ${{ runner.temp }}/defold-smoke/mg21/*.png
+            ${{ runner.temp }}/defold-smoke/mg21/*.log
+          if-no-files-found: warn
+          retention-days: 90
+
       # Внутренняя сборка для проверки на устройстве. Не создаёт тег или публичный релиз.
       - name: Prepare verified Android candidate for Poco X8 Pro acceptance
         id: device_acceptance

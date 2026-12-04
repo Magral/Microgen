@@ -301,7 +301,10 @@ function Scene:draw_landmark(p,diameter,kind,used,seed)
 end
 
 function Scene:draw_effect(group, frame, p, radius, color, angle)
-    if self.secondary_effect then color=color_at(color.w*.53,color) end
+    if self.secondary_effect then
+        if self.secondary_limit and group==self.effects and group.count>=self.secondary_limit then return end
+        color=color_at(color.w*.53,color)
+    end
     local x,y = self:project(p)
     local extent = radius*self.scale
     if not visibly_inside(x,y,extent) then return end
@@ -364,6 +367,31 @@ local function hud_overlap(scene,x,y,width,height)
     local top=scene.hud_top or HEIGHT-33
     return (x-width*.5<900 and y+height*.5>HEIGHT-450)
         or (x+width*.5>right-560 and y+height*.5>top-210)
+end
+
+-- Числа получают только близкие к попаданию свободные позиции; не
+-- переносятся в другой конец экрана и не перекрывают HUD/предупреждения.
+function Scene:place_feedback(p,message,scale)
+    if self.hide_labels then return nil end
+    local x,y=self:project(p)
+    local width,height=math.max(44,#message*19*scale+12),math.max(28,32*scale)
+    local placed=self.world_label_positions
+    local offsets={{0,0},{0,36},{0,-36},{48,0},{-48,0},{48,36},{-48,36},{0,72},{0,-72}}
+    for _,offset in ipairs(offsets) do
+        local px,py=x+offset[1],y+offset[2]
+        if px-width*.5>=24 and px+width*.5<=WIDTH-24 and py-height*.5>=30
+            and py+height*.5<=HEIGHT-30 and not hud_overlap(self,px,py,width,height) then
+            local clear=true
+            for _,other in ipairs(placed) do
+                if overlaps_label(px,py,width,height,other,8) then clear=false;break end
+            end
+            if clear then
+                placed[#placed+1]={x=px,y=py,width=width,height=height}
+                self.feedback_labels=(self.feedback_labels or 0)+1
+                return {x=self.x+(px-CX)/self.scale,y=self.y-(py-CY)/self.scale}
+            end
+        end
+    end
 end
 
 function Scene:place_world_label(p,message,scale)
@@ -476,7 +504,10 @@ function Scene:draw_atlas(group,texture,frame,p,width,height,color,angle)
 end
 
 function Scene:draw_combat(group,frame,p,width,height,color,angle)
-    if self.secondary_effect then color=color_at(color.w*.53,color) end
+    if self.secondary_effect then
+        if self.secondary_limit and group==self.effects and group.count>=self.secondary_limit then return end
+        color=color_at(color.w*.53,color)
+    end
     self:draw_atlas(group,"combat",frame,p,width,height,color,angle)
 end
 
@@ -620,12 +651,7 @@ function Scene:draw_body(sim, actor, is_player, serial)
         gui.set_color(bar.node,HP_FILL)
     end
     if not is_player and not actor.captured then
-        if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,phase)
-        else Effects.draw_enemy_marker(self,sim,actor,phase) end
-        if actor.kind=="spitter" then Effects.draw_spitter(self,sim,actor,phase) end
-        if actor.kind=="miniboss" then Effects.draw_miniboss(self,sim,actor,phase) end
-        if infected then Effects.draw_infection(self,actor,phase) end
-        if (actor.enzyme_time or 0)>0 then Effects.draw_infection(self,actor,phase,true) end
+        self.signal_actors[#self.signal_actors+1]={actor=actor,infected=infected}
     end
     return slot.pose
 end
@@ -705,6 +731,9 @@ function Scene:render(sim, breakup_time, camera)
     for _,name in ipairs(POOL_NAMES) do self[name].count=0 end
     self.optics_needed=false
     self.secondary_effect=false
+    self.secondary_limit=nil
+    self.secondary_nodes,self.feedback_labels=0,0
+    self.signal_actors={}
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
     self.hud_visible=not camera or camera.hud_visible==true
     self:reset_world_label_layout()
@@ -851,16 +880,38 @@ function Scene:render(sim, breakup_time, camera)
             Anatomy.update(self.anatomy,sim,CX,CY,sim:body_radius()*self.scale,self.scale,pose,time)
         end
     end
-    for _,shot in ipairs(sim.shots) do Effects.draw_shot(self,shot) end
+    -- Сначала полноценные предупреждения, затем вражеские снаряды.
+    -- Обычные кольца и заражения не могут исчерпать пул раньше телеграфов.
+    for _,entry in ipairs(self.signal_actors) do
+        local actor=entry.actor
+        if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,time)
+        elseif actor.kind=="spitter" then Effects.draw_spitter(self,sim,actor,time)
+        elseif actor.kind=="miniboss" then Effects.draw_miniboss(self,sim,actor,time) end
+    end
+    for _,shot in ipairs(sim.shots) do if shot.hostile then Effects.draw_shot(self,shot) end end
     if not hide_player then
         Effects.draw_player(self,sim,sim.elapsed)
         Effects.draw_damage_sources(self,sim,sim.elapsed)
     end
     if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
+    -- Вторичный слой маркеров и статусов ограничен отдельно от атак.
+    self.secondary_effect=true
+    self.secondary_limit=self.effects.count+32
+    for _,entry in ipairs(self.signal_actors) do
+        local actor=entry.actor
+        if actor.kind~="boss" then Effects.draw_enemy_marker(self,sim,actor,time) end
+        if entry.infected then Effects.draw_infection(self,actor,time) end
+        if (actor.enzyme_time or 0)>0 then Effects.draw_infection(self,actor,time,true) end
+    end
+    for _,shot in ipairs(sim.shots) do if not shot.hostile then Effects.draw_shot(self,shot) end end
+    self.secondary_effect=false
+    self.secondary_limit=nil
     Effects.draw_batch(self,sim)
     if self.capture_counts then
         self.capture_counts.organisms=self.organisms.count
         self.capture_counts.effects=self.effects.count
+        self.capture_counts.secondary=self.secondary_nodes
+        self.capture_counts.feedback=self.feedback_labels
         self.capture_counts.landmark_nodes=self.landmarks.count
     end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks

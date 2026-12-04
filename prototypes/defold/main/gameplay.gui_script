@@ -1921,7 +1921,7 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3})[scene_name]
-    assert(scene_name=="run" or scene_name=="organism" or scene_name=="nests"
+    assert(scene_name=="dense_combat" or scene_name=="run" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
@@ -2003,6 +2003,26 @@ local function prepare_visual_capture(app,scene_name)
         enemy("spitter",470,-170,48)
         sim.boss_spawned=true
         camera={x=center,y=y,scale=math.min(WIDTH/1280,HEIGHT/720)*sim:view_zoom(),hud_visible=true}
+    elseif scene_name=="dense_combat" then
+        park_landmarks()
+        for i=1,8 do
+            local angle=i*math.pi/4
+            local actor=enemy(i==1 and "spitter" or "hunter",math.cos(angle)*155,math.sin(angle)*155,53)
+            actor.infect=2
+            actor.enzyme_time=2
+            for j=1,3 do
+                sim:_effect("infection",sim.player,actor.r,.85,{["end"]=actor.pos})
+                sim:_effect("damage",actor.pos,0,.75,{amount=3,player=false})
+            end
+            sim:_effect("acid_grasp",sim.player,30,.65,{["end"]=actor.pos})
+            sim:_field(actor.pos,74,1,1.4,"spore",false)
+        end
+        sim:_field({x=center+100,y=y},95,1,2,"toxin",true,"Споры")
+        sim:_effect("damage",sim.player,0,.75,{amount=.3,player=true})
+        sim.last_damage={kind="toxin",name="Враждебная амёба · споры",pos={x=center+100,y=y},time=sim.elapsed,amount=.3}
+        -- Снимаем середину анимации, а не нулевую прозрачность новых эффектов.
+        for _,fx in ipairs(sim.effects) do fx.life=fx.max-.18 end
+        camera={x=center,y=y,scale=1.5,hud_visible=true}
     elseif scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution" then
         park_landmarks()
         camera={x=center,y=y,scale=1.5}
@@ -2149,7 +2169,7 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="research" then Panels.legacy(app,"research",1,function() end)
     elseif scene_name=="imprints" then Panels.legacy(app,"imprint",1,function() end)
     elseif scene_name=="family_goals" then Panels.legacy(app,"goals",1,function() end)
-    elseif scene_name~="run" then hide_visual_capture_hud(app) end
+    elseif scene_name~="run" and scene_name~="dense_combat" then hide_visual_capture_hud(app) end
     app.focused=true
     app.toast_time=0
     gui.set_text(app.toast,"")
@@ -3170,6 +3190,17 @@ function init(self)
         local merged=Effects.select_feedback({scale=1},{crowd[1],crowd[2],crowd[3]})
         assert(#merged==1 and merged[1].amount==6 and crowd[1].amount==2,
             "Nearby damage feedback must merge without mutating simulation")
+        local feedback_scene=setmetatable({x=0,y=0,scale=1,hud_visible=false,
+            world_label_positions={}}, {__index=Scene})
+        for i=1,6 do feedback_scene:place_feedback({x=0,y=0},"123",.72) end
+        local positions=feedback_scene.world_label_positions
+        assert(#positions>1 and #positions<=6,"Feedback placement must be bounded")
+        for i=1,#positions do for j=i+1,#positions do
+            local a,b=positions[i],positions[j]
+            assert(math.abs(a.x-b.x)>=(a.width+b.width)*.5+8
+                or math.abs(a.y-b.y)>=(a.height+b.height)*.5+8,
+                "Feedback labels must not overlap")
+        end end
         print("MICROGEN MG21 READABILITY READY labels=6 merged=1 player_priority=1")
         local capacities=pool_capacities()
         for frame=1,900 do
@@ -3244,7 +3275,13 @@ function update(self,dt)
         if #app.modal.art_pending>0 then return end
         if not app.capture_ready then
             local counts=app.scene.capture_counts or {}
-            if app.capture_scene=="run" then
+            if app.capture_scene=="dense_combat" then
+                assert(counts.organisms==9 and counts.player==1 and counts.spitters==1,
+                    "Dense combat must render all organisms and spitter")
+                assert(counts.secondary<=36 and counts.feedback<=6 and counts.feedback>0,
+                    "Dense combat must keep exact secondary and feedback budgets")
+                print(string.format("MICROGEN DENSE COMBAT READY organisms=9 secondary=%d feedback=%d",counts.secondary,counts.feedback))
+            elseif app.capture_scene=="run" then
                 assert(counts.organisms==6 and counts.nests==4 and counts.colonies==4 and counts.landmark_nodes==8,
                     "Общая сцена должна отрисовать игрока, пять противников, четыре гнезда и четыре колонии")
                 print("MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4")
