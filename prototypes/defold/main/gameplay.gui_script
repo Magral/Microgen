@@ -2149,6 +2149,14 @@ local function prepare_visual_capture(app,scene_name)
     app.capture_camera=camera
     app.capture_ready=false
     app.capture_optics_profile=sys.get_config_string("microgen.gel_profile","0")=="1"
+    -- Только изолированная визуальная фикстура MG-21. Штатный забег
+    -- не получает ни таймеров профилирования, ни заморозки GUI.
+    if scene_name=="dense_combat" then
+        local mode=sys.get_config_string("microgen.mg21_profile","")
+        assert(mode=="" or mode=="full" or mode=="frozen","Unknown dense profile mode")
+        app.capture_perf_mode=mode~="" and mode or nil
+        app.capture_perf_scene_time,app.capture_perf_frames,app.capture_perf_samples=0,0,0
+    end
     -- Фиксированный визуальный прогрев для крупных планов. Симуляция и
     -- таймеры способностей остаются неизменными. Можно снять другую фазу.
     local animate=scene_name=="organism" or scene_name=="ecology" or ultimate_form~=nil
@@ -3264,7 +3272,18 @@ function update(self,dt)
         return
     end
     if app.visual_capture then
-        app.scene:render(app.sim,nil,app.capture_camera)
+        if app.capture_perf_mode then
+            local started=socket.gettime()
+            if not (app.capture_perf_mode=="frozen" and app.capture_ready) then
+                app.scene:render(app.sim,nil,app.capture_camera)
+            end
+            if app.capture_diag and app.capture_diag.warmup<=0 then
+                app.capture_perf_scene_time=app.capture_perf_scene_time+socket.gettime()-started
+                app.capture_perf_frames=app.capture_perf_frames+1
+            end
+        else
+            app.scene:render(app.sim,nil,app.capture_camera)
+        end
         if app.capture_camera.visual_step>0 then
             if app.scene.visual_time+0.00001<app.capture_phase then return end
             app.capture_camera.visual_step=0
@@ -3399,7 +3418,15 @@ function update(self,dt)
             if fps then
                 if app.capture_scene=="dense_combat" then
                     assert(fps<=62,"Dense combat exceeds frame cap")
-                    print(string.format("MICROGEN MG21 DENSE FPS fps=%.2f p95_ms=%.2f",fps,p95))
+                    if app.capture_perf_mode then
+                        app.capture_perf_samples=app.capture_perf_samples+1
+                        local scene_ms=1000*app.capture_perf_scene_time/math.max(1,app.capture_perf_frames)
+                        print(string.format("MICROGEN MG21 PROFILE mode=%s optics=%d sample=%d fps=%.2f p95_ms=%.2f scene_wall_ms=%.3f",
+                            app.capture_perf_mode,app.scene.optics_mode,app.capture_perf_samples,fps,p95,scene_ms))
+                        app.capture_perf_scene_time,app.capture_perf_frames=0,0
+                    else
+                        print(string.format("MICROGEN MG21 DENSE FPS fps=%.2f p95_ms=%.2f",fps,p95))
+                    end
                 else
                     print(string.format("MICROGEN GEL PROFILE scene=%s mode=%d fps=%.2f p95_ms=%.2f",app.capture_scene,app.scene.optics_mode,fps,p95))
                 end
