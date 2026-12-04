@@ -679,6 +679,8 @@ jobs:
           mv Microgen-Defold-Preview.apk "$asset"
           sha256sum "$asset" > SHA256SUMS.txt
           # Существующий тег или релиз требуют отдельной проверки; не перезаписывать APK.
+          existing_tag=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .ref")
+          test -z "$existing_tag"
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release already exists; refusing to overwrite it" >&2
             exit 1
