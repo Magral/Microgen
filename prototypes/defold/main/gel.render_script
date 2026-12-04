@@ -12,6 +12,8 @@ function init(self)
     self.gui=render.predicate({"gui"})
     self.text=render.predicate({"text"})
     self.active=false
+    self.profile=sys.get_config_string("microgen.visual_capture","0")=="1"
+        and sys.get_config_string("microgen.mg21_profile","")~=""
     self.view=vmath.matrix4()
     self.clear_color=CLEAR
     self.target=render.render_target("gel_background",{
@@ -30,6 +32,10 @@ end
 function update(self)
     local w,h=render.get_window_width(),render.get_window_height()
     if w<1 or h<1 then return end
+    if self.profile and (self.profile_w~=w or self.profile_h~=h) then
+        self.profile_w,self.profile_h=w,h
+        print(string.format("MICROGEN MG21 FRAMEBUFFER pixels=%dx%d",w,h))
+    end
     render.set_view(self.view)
     render.set_projection(vmath.matrix4_orthographic(0,w,0,h,-1,1))
     render.set_depth_mask(false)

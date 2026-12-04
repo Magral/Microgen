@@ -2155,6 +2155,11 @@ local function prepare_visual_capture(app,scene_name)
         local mode=sys.get_config_string("microgen.mg21_profile","")
         assert(mode=="" or mode=="full" or mode=="frozen","Unknown dense profile mode")
         app.capture_perf_mode=mode~="" and mode or nil
+        if app.capture_perf_mode then
+            app.capture_perf_width=assert(tonumber(sys.get_config_string("microgen.mg21_width","")))
+            app.capture_perf_height=assert(tonumber(sys.get_config_string("microgen.mg21_height","")))
+            assert(app.capture_perf_width>0 and app.capture_perf_height>0,"Invalid profile window")
+        end
         app.capture_perf_scene_time,app.capture_perf_frames,app.capture_perf_samples=0,0,0
     end
     -- Фиксированный визуальный прогрев для крупных планов. Симуляция и
@@ -3273,8 +3278,17 @@ function update(self,dt)
     end
     if app.visual_capture then
         if app.capture_perf_mode then
+            local width,height=window.get_size()
+            local valid=width==app.capture_perf_width and height==app.capture_perf_height
+            if not valid then
+                app.capture_diag=nil
+                app.capture_perf_scene_time,app.capture_perf_frames,app.capture_perf_samples=0,0,0
+            elseif app.capture_ready and not app.capture_diag then
+                app.capture_diag=Diagnostics.new()
+                print(string.format("MICROGEN MG21 MEASUREMENT START pixels=%dx%d",width,height))
+            end
             local started=socket.gettime()
-            if not (app.capture_perf_mode=="frozen" and app.capture_ready) then
+            if not (app.capture_perf_mode=="frozen" and app.capture_ready and app.capture_diag) then
                 app.scene:render(app.sim,nil,app.capture_camera)
             end
             if app.capture_diag and app.capture_diag.warmup<=0 then
@@ -3412,7 +3426,7 @@ function update(self,dt)
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
             end
             app.capture_ready=true
-            if app.capture_optics_profile or app.capture_scene=="dense_combat" then app.capture_diag=Diagnostics.new() end
+            if not app.capture_perf_mode and (app.capture_optics_profile or app.capture_scene=="dense_combat") then app.capture_diag=Diagnostics.new() end
         elseif app.capture_diag then
             local fps,p95=app.capture_diag:step()
             if fps then
@@ -3421,8 +3435,10 @@ function update(self,dt)
                     if app.capture_perf_mode then
                         app.capture_perf_samples=app.capture_perf_samples+1
                         local scene_ms=1000*app.capture_perf_scene_time/math.max(1,app.capture_perf_frames)
-                        print(string.format("MICROGEN MG21 PROFILE mode=%s optics=%d sample=%d fps=%.2f p95_ms=%.2f scene_wall_ms=%.3f",
-                            app.capture_perf_mode,app.scene.optics_mode,app.capture_perf_samples,fps,p95,scene_ms))
+                        local width,height=window.get_size()
+                        assert(width==app.capture_perf_width and height==app.capture_perf_height,"Profile window changed")
+                        print(string.format("MICROGEN MG21 PROFILE mode=%s optics=%d sample=%d fps=%.2f p95_ms=%.2f scene_wall_ms=%.3f pixels=%dx%d",
+                            app.capture_perf_mode,app.scene.optics_mode,app.capture_perf_samples,fps,p95,scene_ms,width,height))
                         app.capture_perf_scene_time,app.capture_perf_frames=0,0
                     else
                         print(string.format("MICROGEN MG21 DENSE FPS fps=%.2f p95_ms=%.2f",fps,p95))
