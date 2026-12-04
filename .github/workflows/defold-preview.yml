@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       publish_version:
-        description: 'Версия стабильного релиза (например 1.5.19); пусто — только CI'
+        description: 'Версия стабильного релиза (например 1.5.20); пусто — только CI'
         type: string
         required: false
         default: ''
@@ -156,11 +156,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.18'
-          STABLE_UPDATE_CODE: '168'
-          STABLE_UPDATE_ASSET: '827766405'
+          STABLE_UPDATE_VERSION: '1.5.19'
+          STABLE_UPDATE_CODE: '169'
+          STABLE_UPDATE_ASSET: '829966924'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: 8ade8587632d5b3cf9285f0adaad185850cba7847eb0dee106f9572a3e8d57a9
+          STABLE_UPDATE_SHA256: 1228c80d8f4bc9a9963cdaa83ce3c808203f0225642034e6d475b48c9b1ec245
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
@@ -389,6 +389,28 @@ jobs:
           mkdir -p "$RUNNER_TEMP/defold-smoke"
           mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
           test "${#executables[@]}" -eq 1
+          # Запускаем лёгкую сцену без стартового лимита в конфиге: runtime обязан
+          # самостоятельно применить 60 FPS. Это Linux-проверка, не замер Android GPU.
+          xvfb-run -a -s '-screen 0 640x480x24' bash -euo pipefail -c '
+            cd "$(dirname "$1")"
+            log="$2/frame-cap.log"
+            mkdir -p "$2/home-cap"
+            HOME="$2/home-cap" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
+              --config=display.window_width=320 --config=display.window_height=180 \
+              --config=display.update_frequency=0 --config=display.swap_interval=0 \
+              --config=microgen.smoke_frame_cap=1 > "$log" 2>&1 &
+            pid=$!
+            trap "kill -KILL $pid 2>/dev/null || true; cat \"$log\"" EXIT
+            ready=0
+            for attempt in {1..160}; do
+              if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
+              if grep -Fq "MICROGEN FRAME CAP READY target=60 samples=2" "$log"; then ready=1; break; fi
+              kill -0 "$pid"
+              sleep .25
+            done
+            test "$ready" -eq 1
+            test "$(grep -c "MICROGEN FRAME CAP SAMPLE" "$log")" -eq 2
+          ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
           cat > "$RUNNER_TEMP/defold-native-smoke.sh" <<'MICROGEN_NATIVE_SMOKE'
             cd "$(dirname "$1")"
             for profile in standard wide taller narrow; do

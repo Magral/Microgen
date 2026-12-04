@@ -39,6 +39,12 @@ local UPDATE_NOTES = {
         body="Хищник, железистая и колониальная формы получили свои приёмы. Сигнатурные органы, высшие эволюции и гибридные сочетания открывают новые тактики."}
 }
 
+-- Ограничитель движка, не связанный с частотой обновления дисплея.
+local function apply_frame_cap()
+    sys.set_vsync_swap_interval(0)
+    sys.set_update_frequency(60)
+end
+
 local App = {}
 App.__index = App
 local DIRECTIONS = {[hash("up")]="up",[hash("down")]="down",[hash("left")]="left",[hash("right")]="right"}
@@ -2172,6 +2178,13 @@ local function prepare_visual_capture(app,scene_name)
 end
 
 function init(self)
+    apply_frame_cap()
+    -- Лёгкий нативный сценарий CI: тот же runtime-ограничитель, без нагрузки симуляции.
+    if sys.get_config_string("microgen.smoke_frame_cap","0")=="1" then
+        self.cap_probe=Diagnostics.new()
+        self.cap_samples=0
+        return
+    end
     msg.post(".","acquire_input_focus")
     local app=setmetatable({},App)
     self.app=app
@@ -2218,7 +2231,11 @@ function init(self)
     app:show_home()
     print("MICROGEN PREVIEW READY "..app.driver)
     window.set_listener(function(_,event)
-        if event==window.WINDOW_EVENT_FOCUS_GAINED then app.focused=true end
+        if event==window.WINDOW_EVENT_FOCUS_GAINED then
+            apply_frame_cap()
+            app.diag=Diagnostics.new()
+            app.focused=true
+        end
         if event==window.WINDOW_EVENT_FOCUS_LOST then
             app:clear_pointer()
             if visual_capture then app.focused=true
@@ -3180,6 +3197,19 @@ function init(self)
 end
 
 function update(self,dt)
+    if self.cap_probe then
+        if self.cap_samples<2 then
+            local fps,p95=self.cap_probe:step()
+            if fps then
+                -- Допуск измерения не изменяет целевой лимит и не подменяет счётчик.
+                assert(fps<=62, string.format("Frame cap exceeded: %.2f FPS",fps))
+                self.cap_samples=self.cap_samples+1
+                print(string.format("MICROGEN FRAME CAP SAMPLE index=%d fps=%.2f p95_ms=%.2f",self.cap_samples,fps,p95))
+                if self.cap_samples==2 then print("MICROGEN FRAME CAP READY target=60 samples=2") end
+            end
+        end
+        return
+    end
     local app=self.app
     if app.native_audio_smoke then
         if require("main.run.audio_native_smoke").step(app.native_audio_smoke,dt) then
