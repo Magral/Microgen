@@ -1,5 +1,6 @@
 local Simulation = require "main.run.simulation"
 local Scene = require "main.run.scene"
+local GelShape = require "main.gel_shape"
 local Catalog = require "main.run.catalog"
 local Build = require "main.run.build_model"
 local Legacy = require "main.run.genome_legacy"
@@ -2081,6 +2082,34 @@ local function validate_form_specialization_data()
     print("MICROGEN FORM SPECIALIZATION DATA READY")
 end
 
+local function validate_gel_shapes()
+    local signatures={}
+    for family=0,5 do
+        local genome={family=family,phase=.7,asymmetry=.12}
+        local shape=GelShape.for_genome(genome)
+        assert(shape==GelShape.for_genome(genome),"Shape must be cached")
+        local lo,hi=2,0
+        for i=0,719 do
+            local r=GelShape.radius(shape,i*math.pi/360)
+            lo,hi=math.min(lo,r),math.max(hi,r)
+            assert(r>.40 and r<1.24,"Gel contour outside safe visual bounds")
+        end
+        assert(hi-lo>.42,"Elongated pseudopods must have visible relief")
+        -- Не допускаем резких разрывов контура или исчезающих узких игл.
+        for i=0,719 do
+            local angle=i*math.pi/360
+            local left=GelShape.radius(shape,angle-math.pi/360)
+            local right=GelShape.radius(shape,angle+math.pi/360)
+            assert(math.abs(right-left)<.12,"Gel contour must remain smooth")
+        end
+        assert(math.abs(GelShape.radius(shape,0)-shape[5].y)<.00001,"Jaw and contour must agree")
+        local key=tostring(shape[1])..tostring(shape[2])..tostring(shape[3])
+        assert(not signatures[key],"Families must have distinct contours")
+        signatures[key]=true
+    end
+    print("MICROGEN GEL SHAPES READY families=6")
+end
+
 local function validate_enemy_markers()
     local sim = Simulation.new(147, nil, nil, "toxic", {form = "toxic", seed = 147})
     local radius = sim:body_radius()
@@ -2092,6 +2121,7 @@ local function validate_enemy_markers()
         end,
         place_world_label = function(_, position) return position end,
         draw_number = function(_, _, label) labels[#labels + 1] = label end,
+        draw_world_label = function(_, _, label) labels[#labels + 1] = label end,
     }
     local function inspect(kind, ratio, hp, captured)
         frames, labels = {}, {}
@@ -2103,9 +2133,8 @@ local function validate_enemy_markers()
             assert(item.frame ~= "barb", "Hunter must never show the old orange icon")
             if item.frame == "ring" and item.color.y > 0.9 and item.color.x < 0.6 then green = true end
         end
-        local marked = #labels > 0 and labels[#labels] == "ПОГЛОТИТЬ"
-        assert(green == marked, "Absorption label and green ring must agree")
-        return marked, actor
+        assert(#labels==0,"Ordinary enemy markers must not display absorption or flank text")
+        return green, actor
     end
     assert(inspect("prey", 0.5, 100), "Small prey must be clearly marked")
     assert(inspect("hunter", 1.0, 10), "Weakened edible hunter must be marked")
@@ -2137,6 +2166,14 @@ local function validate_enemy_markers()
     assert(not inspect(nil, 0.5, 100) and #frames == 0, "Inactive resident must not be marked")
     assert(not inspect("spitter", 1.0, 100) and #frames == 1 and frames[1].frame == "plume",
         "Non-edible spitter must retain its distinct marker")
+    local function bar(kind,ratio,hp,captured,is_player)
+        return Scene.enemy_health_fraction({kind=kind,r=radius*ratio,hp=hp,max_hp=100,captured=captured},radius,is_player)
+    end
+    assert(bar("hunter",1.01,100)==1 and bar("hunter",2,35)==.35)
+    assert(bar("boss",3,80)==.8 and bar("miniboss",2,10)==.1)
+    assert(bar("prey",.99,10)==nil and bar("hunter",1,100)==nil)
+    assert(bar("hunter",2,0)==nil and bar("hunter",2,100,true)==nil)
+    assert(bar("clone",2,100)==nil and bar("prey",2,100,false,true)==nil)
     print("MICROGEN ENEMY MARKERS READY")
 end
 
@@ -3105,6 +3142,11 @@ function M.run()
     validate_signature_organs()
     validate_form_abilities()
     validate_form_passives()
+    validate_gel_shapes()
+    local WallWorld=require("main.run.world")
+    for _,seed in ipairs({147,247,371}) do
+        Scene.test_wall_cells(WallWorld.generate(seed))
+    end
     validate_enemy_markers()
     validate_save_recovery()
     validate_toxin_overlap()
@@ -3390,8 +3432,7 @@ function M.run()
                 -- у реактора сохраняем прогноз траекторий.
                 late.late_predictive=late.form=="toxic"
                 late.late_recovery=true
-                -- Для релиза воспроизводим принятый сценарий 9346224.
-                -- Эксперимент выбора новой орбиты остаётся отдельно проверяемым.
+                -- Принятая в стабильном 1.5.17 стратегия тестового пилота.
                 late.late_engage=false
                 late.name="предрелизная поздняя диагностика с восстановлением"
                 late.run_marker="MICROGEN MG17 LATE RUN"

@@ -1,9 +1,9 @@
 name: Стандарт Defold
 on:
   pull_request:
-    branches: [main, preview/defold]
+    branches: [main]
   push:
-    branches: [main, preview/defold]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

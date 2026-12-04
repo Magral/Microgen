@@ -6,6 +6,7 @@ local Fixture = require "main.arena_data"
 local Genome = require "main.run.genome"
 local Ocean = require "main.run.ocean"
 local OceanLight = require "main.run.ocean_light"
+local WallCells = require "main.run.wall_cells"
 local Effects = require "main.run.effects_view"
 local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
@@ -14,13 +15,19 @@ local Scene = {}
 Scene.__index = Scene
 local WIDTH, HEIGHT = Fixture.size[1], Fixture.size[2]
 local CX, CY = WIDTH / 2, HEIGHT * .49
-local PINK = vmath.vector4(1,.46,.52,1)
+local HP_TRACK = vmath.vector4(.04,.11,.14,.42)
+local HP_FILL = vmath.vector4(.70,.80,.79,.60)
 local WHITE = vmath.vector4(1,1,1,1)
 local NEST_LABELS = {"ГЕНОМ", "ПИТАНИЕ", "ПАРАЗИТ"}
 local NEST_LABEL_COLORS = {
     vmath.vector4(.87,.75,1,1), vmath.vector4(.70,1,.70,1), vmath.vector4(1,.63,.61,1)
 }
 local LANDMARK_STYLE=hash("landmark_style")
+local SUBSTRATE_STYLE=hash("substrate_style")
+local WALL_CENTER=hash("wall_center")
+local WALL_PLANES={}
+for i=1,8 do WALL_PLANES[i]=hash("wall_plane_"..i) end
+local SUBSTRATE_KIND={wall=0,bed=1,bed_fibril=2,fibril=3}
 local BIOME_TINT = {vmath.vector4(.72,.88,1,1), vmath.vector4(1,.89,.60,1)}
 local WORLD_GRAIN = 2147483647
 local TAU = 2*math.pi
@@ -51,6 +58,7 @@ end
 local function box(layer)
     local node = gui.new_box_node(vmath.vector3(),vmath.vector3())
     gui.set_layer(node,layer)
+    if layer=="bed" or layer=="substrate" then gui.set_material(node,"gel_background") end
     return node
 end
 
@@ -75,11 +83,17 @@ local function pool(layer, label, maximum)
     return group
 end
 
+-- Временное исчерпание визуального бюджета не должно останавливать update.
 local function take(group)
-    local slot = GuiPool.take(group)
-    assert(slot, "Microgen GUI pool capacity exceeded: " .. tostring(group.layer))
+    local slot=GuiPool.take(group)
+    if not slot and not group.overflow_reported then
+        group.overflow_reported=true
+        print("MICROGEN VISUAL POOL SATURATED layer="..tostring(group.layer).." limit="..tostring(group.maximum))
+    end
     return slot
 end
+
+local POOL_NAMES={"bed","walls","landmarks","fields","organisms","fragments","objects","effects","labels","health_bars"}
 
 local function finish(group)
     return GuiPool.finish(group)
@@ -139,13 +153,19 @@ local function visibly_inside(x,y,padding)
 end
 
 function Scene.new(tissue_atlas)
+    -- 0: выключено (аварийный fallback); 1: преломление; 2: контроль без смещения.
+    -- Режим 2 разрешён только в детерминированной визуальной фикстуре.
+    local mode=sys.get_config_string("microgen.gel_optics","1")
+    local optics_mode=mode=="0" and 0 or (mode=="2" and sys.get_config_string("microgen.visual_capture","0")=="1" and 2 or 1)
     return setmetatable({
+        optics_mode=optics_mode,optics_active=false,optics_needed=false,
         atlas=tissue_atlas, anatomy=Anatomy.new("anatomy"), ocean=Ocean.new(WIDTH,HEIGHT,CX,CY),
         -- Пулы выделяются лениво. Бюджет стен и грунта учитывает отдаление камеры;
         -- неиспользуемые узлы скрываются, а не пересоздаются.
         walls=pool("substrate",nil,1024), bed=pool("bed",nil,512), landmarks=pool("substrate",nil,48),
         fields=pool("fields",nil,96), organisms=pool("organisms",nil,64), fragments=pool("organisms",nil,96),
         objects=pool("objects",nil,96), effects=pool("effects",nil,192), labels=pool("world_labels",true,96),
+        health_bars=pool("world_labels",nil,128),
         motions=setmetatable({},{__mode="k"}), scale=1,width=WIDTH,height=HEIGHT,
         hud_visible=true,world_label_positions={},
         impact_x=0,impact_y=0,impact_strength=0,
@@ -154,6 +174,10 @@ end
 
 function Scene:project(p)
     return CX+(p.x-self.x)*self.scale, CY-(p.y-self.y)*self.scale
+end
+
+function Scene.test_wall_cells(world)
+    WallCells.test(world,grain)
 end
 
 function Scene:terrain_frame(world,col,row)
@@ -175,7 +199,15 @@ function Scene:terrain_frame(world,col,row)
         local x,y=(col+.5)*world.tile_size,(row+.5)*world.tile_size
         local biome=world:biome(x,y)
         local phase=math.floor(grain(col,row,world.seed_value,0)*4+.5)%4
-        entry={frame=kind.."_"..(biome-1).."_"..phase,x=x,y=y,solid=solid,tint=BIOME_TINT[biome]}
+        entry={frame=kind.."_"..(biome-1).."_"..phase,x=x,y=y,solid=solid,tint=BIOME_TINT[biome],
+            style=vmath.vector4(SUBSTRATE_KIND[kind],biome-1,grain(col,row,world.seed_value,7),phase)}
+        if solid then
+            local geometry=WallCells.geometry(world,col,row,grain)
+            local c=geometry.center
+            entry.wall_center=vmath.vector4(c[1],c[2],c[3],c[4])
+            entry.wall_planes={}
+            for i,v in ipairs(geometry.planes) do entry.wall_planes[i]=vmath.vector4(v[1],v[2],v[3],v[4]) end
+        end
     else entry=false end
     self.frames[id]=entry
     return entry
@@ -198,13 +230,23 @@ function Scene:render_ground(sim)
                 if entry.solid then
                     self:reserve_world_label_obstacle({x=entry.x,y=entry.y},tile*.58)
                 end
-                -- Декоративный грунт имеет жёсткий бюджет. Стены не отбрасываем.
-                local slot=entry.solid and take(self.walls) or GuiPool.take(self.bed)
+                -- Бюджеты независимы: нельзя заменять переполненный пул стен пулом грунта.
+                local slot
+                if entry.solid then slot=take(self.walls)
+                else slot=GuiPool.take(self.bed) end
                 if slot then
-                sprite(slot,"terrain",entry.frame)
-                if slot.tint~=entry.tint then
-                    gui.set_color(slot.node,entry.tint)
-                    slot.tint=entry.tint
+                if not slot.substrate then
+                    gui.set_material(slot.node,"substrate")
+                    gui.set_color(slot.node,WHITE)
+                    slot.substrate=true
+                end
+                if slot.entry~=entry then
+                    gui.set(slot.node,SUBSTRATE_STYLE,entry.style)
+                    if entry.solid then
+                        gui.set(slot.node,WALL_CENTER,entry.wall_center)
+                        for i,property in ipairs(WALL_PLANES) do gui.set(slot.node,property,entry.wall_planes[i]) end
+                    end
+                    slot.entry=entry
                 end
                 local x,y=CX+(entry.x-self.x)*scale,CY-(entry.y-self.y)*scale
                 if slot.x~=x or slot.y~=y then
@@ -224,8 +266,10 @@ function Scene:render_ground(sim)
         local kind=math.max(0,math.min(2,nest.kind or 0))
         if self:draw_landmark(nest.pos,232,kind,nest.used,world.seed_value) then
             if self.capture_counts then self.capture_counts.nests=self.capture_counts.nests+1 end
-            self:draw_world_label({x=nest.pos.x,y=nest.pos.y-148},nest.used and "ИСТОЩЕНО" or NEST_LABELS[kind+1],
-                nest.used and vmath.vector4(.78,.83,.88,1) or NEST_LABEL_COLORS[kind+1],.72)
+            -- Истощённое гнездо отличается видом; подпись оставляем только активным.
+            if not nest.used then
+                self:draw_world_label({x=nest.pos.x,y=nest.pos.y-148},NEST_LABELS[kind+1],NEST_LABEL_COLORS[kind+1],.72)
+            end
         end
     end
     for index,colony in ipairs(world.colonies) do
@@ -243,6 +287,7 @@ function Scene:draw_landmark(p,diameter,kind,used,seed)
     local extent=diameter*self.scale
     if not visibly_inside(x,y,extent*.5) then return end
     local slot=take(self.landmarks)
+    if not slot then return end
     if not slot.landmark then
         gui.set_material(slot.node,"landmark")
         gui.set_color(slot.node,WHITE)
@@ -260,6 +305,7 @@ function Scene:draw_effect(group, frame, p, radius, color, angle)
     local extent = radius*self.scale
     if not visibly_inside(x,y,extent) then return end
     local slot = take(group)
+    if not slot then return end
     sprite(slot,"cells",frame)
     position(slot.node,x,y)
     size(slot.node,extent*2,extent*2)
@@ -280,6 +326,7 @@ function Scene:draw_number(p, message, color, scale)
     local x,y = self:project(p)
     if not visibly_inside(x,y,50) then return end
     local slot = take(self.labels)
+    if not slot then return end
     gui.set_text(slot.node,message)
     gui.set_color(slot.node,color)
     gui.set_scale(slot.node,vmath.vector3(scale,scale,1))
@@ -419,6 +466,7 @@ function Scene:draw_atlas(group,texture,frame,p,width,height,color,angle)
     width,height=width*self.scale,height*self.scale
     if not visibly_inside(x,y,(width+height)*.5) then return end
     local slot=take(group)
+    if not slot then return end
     sprite(slot,texture,frame)
     position(slot.node,x,y)
     size(slot.node,width,height)
@@ -458,7 +506,17 @@ local function body_art(kind, id, genome, is_player)
     end
     local options=FRAMES[kind] or FRAMES.hunter
     local frame=options[id % #options + 1]
-    return frame,Art[frame],Fixture.actors[frame_index(frame)+1].radius/1.18
+    -- Единый визуальный запас вокруг аналитического силуэта; радиус симуляции прежний.
+    return frame,BodyArt[1],108
+end
+
+-- Размер сравнивается с фактическим радиусом игрока, не с типом врага.
+local function enemy_health_fraction(actor, player_radius, is_player)
+    if is_player or actor.captured or not actor.r or actor.r<=player_radius
+        or not actor.hp or actor.hp<=0 or not actor.max_hp or actor.max_hp<=0 then return nil end
+    local kind=actor.kind
+    if kind~="prey" and kind~="hunter" and kind~="spitter" and kind~="miniboss" and kind~="boss" then return nil end
+    return math.min(1,actor.hp/actor.max_hp)
 end
 
 function Scene:draw_body(sim, actor, is_player, serial)
@@ -471,7 +529,10 @@ function Scene:draw_body(sim, actor, is_player, serial)
     end
     local x,y = self:project(body_position)
     if not visibly_inside(x,y,radius*2*self.scale) then return end
+    -- Резервируем последний узел для игрока.
+    if not is_player and self.organisms.maximum and self.organisms.count>=self.organisms.maximum-1 then return end
     local slot = take(self.organisms)
+    if not slot then return end
     if self.capture_counts then
         if is_player then self.capture_counts.player=1
         elseif actor.kind=="boss" then self.capture_counts.bosses=self.capture_counts.bosses+1
@@ -522,10 +583,16 @@ function Scene:draw_body(sim, actor, is_player, serial)
     end
     gui.set_color(slot.node,tint)
     local lx,ly,energy,biome=OceanLight.sample(sim.world,body_position.x,body_position.y,phase,angle,is_player and "player" or actor.kind)
+    local compact=not is_player and radius*self.scale<32
+    if slot.pose then
+        local mode=compact and 0 or self.optics_mode
+        Tissue.set_refraction(slot.pose,mode)
+        if mode>0 then self.optics_needed=true end
+    end
     Tissue.update(slot.pose,motion,phase,angle,dimensions[1]/(2*source_radius),dimensions[2]/(2*source_radius),
         cx,cy,bite,infected and .55 or (is_player and .67 or .4),pigment,health,is_player and self.reaction or 0,
         is_player and self.impact_x or 0,is_player and self.impact_y or 0,
-        is_player and self.impact_strength or 0,not is_player and radius*self.scale<32,
+        is_player and self.impact_strength or 0,compact,
         vmath.vector4(lx,ly,energy,biome),is_player and 0 or Tissue.phenotype(actor.kind))
     if not is_player and actor.id and slot.pose then
         local look=slot.body_look or {}
@@ -534,14 +601,21 @@ function Scene:draw_body(sim, actor, is_player, serial)
         look.angle,look.tint,look.pose,look.frozen=angle,tint,slot.pose,nil
         self.next_body_looks[actor.id]=look
     end
-    if not is_player and not actor.captured and actor.max_hp and actor.hp < actor.max_hp then
-        local bar = take(self.effects)
-        sprite(bar,"cells","speck")
-        local bx, by = x, y+radius*self.scale+20
-        position(bar.node,bx,by)
-        size(bar.node,math.max(2, actor.hp/actor.max_hp * radius*self.scale),5)
-        gui.set_color(bar.node,PINK)
-        gui.set_rotation(bar.node,vmath.vector3())
+    local fraction=enemy_health_fraction(actor,sim:body_radius(),is_player)
+    if fraction and (not self.health_bars.maximum or self.health_bars.count+2<=self.health_bars.maximum) then
+        -- Тонкая нейтральная шкала с фиксированным экранным пределом.
+        -- Отдельный ленивый пул: не конкурирует с боевыми эффектами.
+        local width=math.max(24,math.min(60,radius*self.scale*.45))
+        local by=y+radius*self.scale+10
+        local track=take(self.health_bars)
+        position(track.node,x,by)
+        size(track.node,width,4)
+        gui.set_color(track.node,HP_TRACK)
+        local bar=take(self.health_bars)
+        local filled=width*fraction
+        position(bar.node,x-width*.5+filled*.5,by)
+        size(bar.node,filled,2.6)
+        gui.set_color(bar.node,HP_FILL)
     end
     if not is_player and not actor.captured then
         if actor.kind=="boss" then Effects.draw_boss(self,sim,actor,phase)
@@ -581,7 +655,7 @@ function Scene:fragment_look(part)
         local color=tonumber(part.body_infected and "bfdb6b" or Genome.colors(genome)[1],16)
         local r,g,b=math.floor(color/65536)/255,(math.floor(color/256)%256)/255,(color%256)/255
         look={frame=frame,dimensions=dimensions,source_radius=source_radius,angle=genome.rotation or 0,
-            tint=WHITE,stain=vmath.vector4(r,g,b,part.body_infected and .55 or .40),phenotype=Tissue.phenotype(part.body_kind)}
+            genome=genome,tint=WHITE,stain=vmath.vector4(r,g,b,part.body_infected and .55 or .40),phenotype=Tissue.phenotype(part.body_kind)}
     end
     self.fragment_looks[part]=look
     return look
@@ -605,11 +679,17 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
     local x,y=self:project(origin)
     if not visibly_inside(x,y,math.max(dimensions[1],dimensions[2])*stretch*.7) then return end
     local slot=take(self.fragments)
+    if not slot then return end
     if slot.fragment~=part then
         local first,last=fragment_slice(part)
         sprite(slot,"cells",look.frame)
         slot.pose=Tissue.attach_fragment(self.atlas,slot.node,look,first,last,part.genome.phase or 0)
         slot.fragment=part
+    end
+    if slot.pose then
+        local mode=(look.pose and look.pose.compact) and 0 or self.optics_mode
+        Tissue.set_refraction(slot.pose,mode)
+        if mode>0 then self.optics_needed=true end
     end
     position(slot.node,x,y)
     size(slot.node,dimensions[1]*stretch,dimensions[2]*stretch)
@@ -618,6 +698,10 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
 end
 
 function Scene:render(sim, breakup_time, camera)
+    -- Счётчики относятся только к текущему кадру, включая восстановление
+    -- после прерванной отрисовки.
+    for _,name in ipairs(POOL_NAMES) do self[name].count=0 end
+    self.optics_needed=false
     self.x,self.y=camera and camera.x or sim.player.x,camera and camera.y or sim.player.y
     self.hud_visible=not camera or camera.hud_visible==true
     self:reset_world_label_layout()
@@ -732,11 +816,6 @@ function Scene:render(sim, breakup_time, camera)
                 radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48+cyst.id)*.20)
         end
     end
-    for index,resident in ipairs(sim.residents) do
-        if not resident.dead and not resident.active then
-            self:draw_body(sim,resident,false,index)
-        end
-    end
     for index,actor in ipairs(sim.enemies) do self:draw_body(sim,actor,false,index) end
     local hide_player=camera and camera.hide_player
     if sim.build:rank("division")>0 and not hide_player then
@@ -745,6 +824,11 @@ function Scene:render(sim, breakup_time, camera)
             self.clones[index]=clone
             clone.pos,clone.genome=p,sim.player_genome
             self:draw_body(sim,clone,false,index)
+        end
+    end
+    for index,resident in ipairs(sim.residents) do
+        if not resident.dead and not resident.active then
+            self:draw_body(sim,resident,false,index)
         end
     end
     if hide_player then
@@ -778,16 +862,28 @@ function Scene:render(sim, breakup_time, camera)
     end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)
-    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end
+    if self.optics_active~=self.optics_needed then
+        self.optics_active=self.optics_needed
+        msg.post("@render:","gel_background_active",{active=self.optics_active})
+    end
+    for _,name in ipairs(POOL_NAMES) do finish(self[name]) end
 end
 
 function Scene:hide()
+    if self.optics_active then
+        self.optics_active=false
+        msg.post("@render:","gel_background_active",{active=false})
+    end
     Anatomy.hide(self.anatomy)
     self.ocean:hide()
-    for _,group in ipairs({self.bed,self.walls,self.landmarks,self.fields,self.organisms,self.fragments,self.objects,self.effects,self.labels}) do finish(group) end
+    for _,name in ipairs(POOL_NAMES) do
+        self[name].count=0
+        finish(self[name])
+    end
 end
 
 -- Exposed for deterministic visual regression tests; gameplay uses the same helper.
+Scene.enemy_health_fraction=enemy_health_fraction
 Scene.feeding_pose=feeding_pose
 Scene.feeding_turn=feeding_turn
 Scene.breathing_scale=breathing_scale

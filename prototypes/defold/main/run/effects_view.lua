@@ -320,24 +320,13 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
         local pulse = 0.5 + 0.5 * sin(time * tau / 0.8)
         wave(scene, "ring", actor.pos, radius, "123c35", 0.95, 0)
         wave(scene, "ring", actor.pos, radius, "70ffbb", 0.85 + 0.15 * pulse, 0)
-        -- Одного яркого кольца с тёмной подложкой достаточно; третье не нужно.
-        local label=scene:place_world_label(point(actor.pos.x,actor.pos.y-radius-14/scale),"ПОГЛОТИТЬ",.74)
-        if label then
-            scene:draw_number(point(label.x+1/scale,label.y+1/scale),"ПОГЛОТИТЬ",rgb("102c26",1),.74)
-            scene:draw_number(label,"ПОГЛОТИТЬ",rgb("a2ffcf",1),.74)
-        end
+        -- Только визуальное кольцо; текстовая подсказка больше не нужна.
         return
     end
     if sim:is_chemoreceptor_marked(actor) then
         wave(scene,"ring",actor.pos,max(actor.r*1.2,25/scale),"c7acff",.88,0)
         scene:draw_world_label(point(actor.pos.x,actor.pos.y-actor.r-18/scale),"ЦЕЛЬ",rgb("dbc9ff",1),.72)
-    -- Приоритет метки хеморецептора: не занимать второй слот подписи
-    -- для той же цели. Индикация размера ниже сохраняется.
-    elseif kind=="hunter" and sim.stage_index>=4 and actor.traits then
-        local _,_,distance=V.normal(sim.player.x-actor.pos.x,sim.player.y-actor.pos.y)
-        if sim:enemy_maneuver(actor,sim:body_radius(),distance,sim:_safe_zone(sim.player))=="flank" then
-            scene:draw_world_label(point(actor.pos.x,actor.pos.y-actor.r-18/scale),"ФЛАНГ",rgb("ffe0a6",1),.72)
-        end
+    -- Манёвр охотника остаётся в AI; отдельная текстовая метка не нужна.
     end
     -- Обычная метка охотника больше не использует абстрактный оранжевый значок.
     if kind == "hunter" and actor.r > sim:body_radius() * 1.08 then

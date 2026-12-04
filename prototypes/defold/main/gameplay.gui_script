@@ -1005,7 +1005,7 @@ function App:show_run()
     self.last_damage=ui:text(left+23,top-326,"",.77,ui.colors.red,width)
     self.metrics=ui:fit_text(safe_left+16,bottom+32,"0000 FPS · P95 ≤ 0000.0 мс",.73,
         color("a5d6ce"),math.max(1,math.min(550,right-safe_left-32)),48)
-    gui.set_text(self.metrics,"")
+    gui.set_text(self.metrics,self.show_metrics and (self.metrics_text or "FPS: ...") or "")
     self.biome_caption=ui:text(safe_left+16,bottom+70,"",.75,ui.colors.pale,650)
     self.hud_has_barrier=nil
     if not self.minimap then self.minimap=Minimap.new(self.sim.world) end
@@ -2122,6 +2122,7 @@ local function prepare_visual_capture(app,scene_name)
     app.capture_scene=scene_name
     app.capture_camera=camera
     app.capture_ready=false
+    app.capture_optics_profile=sys.get_config_string("microgen.gel_profile","0")=="1"
     -- Фиксированный визуальный прогрев для крупных планов. Симуляция и
     -- таймеры способностей остаются неизменными. Можно снять другую фазу.
     local animate=scene_name=="organism" or scene_name=="ecology" or ultimate_form~=nil
@@ -3093,7 +3094,7 @@ function init(self)
         app.scene.last_hp=sim.hp
         app.scene:render(sim)
 
-        local pool_names={"bed","walls","landmarks","fields","organisms","fragments","objects","effects","labels"}
+        local pool_names={"bed","walls","landmarks","fields","organisms","fragments","objects","effects","labels","health_bars"}
         local function pool_capacities()
             local result={}
             for _,name in ipairs(pool_names) do result[name]=#app.scene[name].slots end
@@ -3108,6 +3109,36 @@ function init(self)
         for _,slot in ipairs(bed.slots) do assert(not slot.enabled,"Exhausted decorative slots must be hidden") end
         bed.maximum=bed_max
         app.scene:render(sim)
+        -- Имитируем исчерпание визуальных пулов и прерванный кадр.
+        local optional={"landmarks","fields","fragments","objects","effects","labels","health_bars"}
+        local saved={}
+        for _,name in ipairs(optional) do
+            local group=app.scene[name]
+            saved[name]=group.maximum
+            group.maximum=0
+        end
+        local organisms=app.scene.organisms
+        local maximum=organisms.maximum
+        organisms.maximum=1
+        for _,name in ipairs(pool_names) do app.scene[name].count=app.scene[name].maximum end
+        app.scene:render(sim)
+        assert(organisms.slots[1] and organisms.slots[1].enabled,"Player must survive visual saturation")
+        for _,name in ipairs(pool_names) do assert(app.scene[name].count==0,"Saturated pool must reset: "..name) end
+        for _,name in ipairs(optional) do
+            local group=app.scene[name]
+            for _,slot in ipairs(group.slots) do assert(not slot.enabled,"Exhausted pool must hide stale nodes: "..name) end
+            group.maximum=saved[name]
+        end
+        organisms.maximum=maximum
+        app.scene:render(sim)
+        assert(app.scene.organisms.slots[1].enabled,"Scene must recover after saturation")
+        local metrics_enabled=app.show_metrics
+        app.show_metrics=true
+        app:show_run()
+        assert(gui.get_text(app.metrics)~="","FPS line must be visible immediately")
+        app.show_metrics=metrics_enabled
+        app:show_run()
+        print("MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1")
         local capacities=pool_capacities()
         for frame=1,900 do
             sim.elapsed=sim.elapsed+1/60
@@ -3277,6 +3308,12 @@ function update(self,dt)
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
             end
             app.capture_ready=true
+            if app.capture_optics_profile then app.capture_diag=Diagnostics.new() end
+        elseif app.capture_diag then
+            local fps,p95=app.capture_diag:step()
+            if fps then
+                print(string.format("MICROGEN GEL PROFILE scene=%s mode=%d fps=%.2f p95_ms=%.2f",app.capture_scene,app.scene.optics_mode,fps,p95))
+            end
         end
         return
     end
@@ -3285,8 +3322,9 @@ function update(self,dt)
     local fps,p95=app.diag:step()
     if fps then
         if not app.sampled then print("MICROGEN PREVIEW SAMPLE "..app.driver);app.sampled=true end
-        if app.metrics and app.sim and app.show_metrics then
-            gui.set_text(app.metrics,string.format("%.0f FPS · P95 ≤ %.1f мс",fps,p95))
+        app.metrics_text=string.format("%.0f FPS · P95 ≤ %.1f мс",fps,p95)
+        if app.screen=="run" and app.metrics and app.show_metrics then
+            gui.set_text(app.metrics,app.metrics_text)
         end
     end
     if app.screen=="briefing_roll" then

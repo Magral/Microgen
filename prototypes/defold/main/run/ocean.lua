@@ -21,6 +21,7 @@ local fluid_conditions = hash("fluid_conditions")
 local function node(layer, texture, frame)
     local value = gui.new_box_node(vmath.vector3(),vmath.vector3())
     gui.set_layer(value,layer)
+    if layer=="deepwater" then gui.set_material(value,"gel_background") end
     gui.set_texture(value,texture)
     gui.play_flipbook(value,frame)
     gui.set_enabled(value,false)
@@ -62,10 +63,11 @@ function Ocean:reset(seed,x,y,scale,elapsed)
         item.r=random:randf_range(.9,2.5)
         item.phase=random:randf()*TAU
         item.vx,item.vy=flow(item.x,item.y,0)
-        local size=item.r*(level==1 and 1.5 or level==2 and 6 or 14)
-        gui.set_size(item.node,vmath.vector3(size,size,0))
-        local color=level==1 and vmath.vector4(.53,.8,.74,.15)
-            or level==2 and vmath.vector4(.50,.87,.81,.22) or vmath.vector4(.57,.9,.87,.09)
+        local size=item.r*(level==1 and 2.2 or level==2 and 5.2 or 12)
+        gui.set_size(item.node,vmath.vector3(size*(1.0+.45*math.sin(item.phase)^2),size,0))
+        gui.set_rotation(item.node,vmath.vector3(0,0,math.deg(item.phase)))
+        local color=level==1 and vmath.vector4(.58,.78,.76,.22)
+            or level==2 and vmath.vector4(.62,.85,.82,.27) or vmath.vector4(.56,.78,.76,.085)
         gui.set_color(item.node,color)
         if item.top then
             local top_size=item.r*11
@@ -194,7 +196,7 @@ function Ocean:draw(x,y,scale)
                 item.role=EcologyMotion.role(z,index,count)
                 -- Сдержанные, но различимые силуэты глубины: не похожи
                 -- на интерактивных противников переднего плана.
-                local alpha=math.min(.68,.35+population/320)
+                local alpha=math.min(.44,.20+population/410)
                 gui.set_color(item.node,item.role=="predators" and vmath.vector4(.78,.28,.40,alpha)
                     or item.role=="scavengers" and vmath.vector4(.70,.65,.25,alpha)
                     or vmath.vector4(.28,.65,.76,item.role=="empty" and 0 or alpha))

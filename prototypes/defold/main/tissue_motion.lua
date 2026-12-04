@@ -1,4 +1,5 @@
 local Jelly = require "main.jelly_motion"
+local GelShape = require "main.gel_shape"
 
 -- Keep the draw bounds in sync with the padded local coordinates in tissue.fp.
 local tissue = {OVERSCAN = 1.24}
@@ -12,6 +13,13 @@ local wounds_property = hash("tissue_wounds")
 local light_property = hash("tissue_light")
 local pigment_property = hash("tissue_pigment")
 local fragment_property = hash("tissue_fragment")
+local optics_property = hash("tissue_optics")
+local shape_properties={hash("gel_shape_12"),hash("gel_shape_34"),hash("gel_shape_56"),hash("gel_shape_78"),hash("gel_shape_rest")}
+local function apply_shape(state,shape)
+    if state.shape==shape then return end
+    for i,property in ipairs(shape_properties) do gui.set(state.node,property,shape[i]) end
+    state.shape=shape
+end
 local TAU = 2 * math.pi
 local atan2 = math.atan2 or math.atan
 local zero = vmath.vector4()
@@ -59,7 +67,16 @@ function tissue.attach(atlas, node, frame)
 
     gui.set_material(node, "tissue")
     gui.set(node, atlas_property, bounds)
-    return {node = node}
+    local state={node=node,frame=frame}
+    apply_shape(state,GelShape.for_genome(nil,frame))
+    tissue.set_refraction(state,0)
+    return state
+end
+
+function tissue.set_refraction(state,mode)
+    if not state or state.optics_mode==mode then return end
+    gui.set(state.node,optics_property,vmath.vector4(mode,0,0,0))
+    state.optics_mode=mode
 end
 
 function tissue.attach_fragment(atlas, node, look, first, last, phase)
@@ -68,6 +85,7 @@ function tissue.attach_fragment(atlas, node, look, first, last, phase)
     local diameter = 2 * look.source_radius
     gui.set(node, size_property, vmath.vector4(look.dimensions[1] / diameter, look.dimensions[2] / diameter,
         look.pose and look.pose.compact and 1 or 0, look.pose and look.pose.phenotype or look.phenotype or 0))
+    apply_shape(state,look.pose and look.pose.shape or GelShape.for_genome(look.genome,look.frame))
     tissue.apply_deformation(node, look.pose)
     gui.set(node, pigment_property, look.pose and look.pose.stain or look.stain)
     gui.set(node, fragment_property, vmath.vector4(1, first, last, phase))
@@ -140,6 +158,7 @@ function tissue.update(state, motion, time, angle, half_width, half_height, cont
         health_ratio, reaction, impact_x, impact_y, impact_strength, compact, light, phenotype)
     if not state then return end
     local node = state.node
+    apply_shape(state,GelShape.for_genome(motion.genome,state.frame))
     contact_x, contact_y = bounded_direction(contact_x or 0, contact_y or 0)
     bite = unit(bite)
     if contact_x == 0 and contact_y == 0 then bite = 0 end

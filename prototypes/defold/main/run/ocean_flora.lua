@@ -1,6 +1,6 @@
 -- Неколлизионная растительность дальнего плана: мир не меняется.
 local Field = require "visual_core.vegetation_field"
-local Nature = require "visual_core.procedural_nature"
+local Nature = require "main.run.micro_flora_art"
 local Motion = require "visual_core.vegetation_motion"
 local Parallax = require "visual_core.parallax"
 local Texture = require "visual_core.dynamic_texture"
@@ -42,7 +42,7 @@ local function texture(state,key)
     end
     if not Texture.is_ready(item) then
         local spec=variants[key]
-        local rgba=Nature.rasterize(spec.kind,spec.seed,SIZE,SIZE,{palette=spec.palette})
+        local rgba=Nature.rasterize(spec.kind,spec.seed,SIZE,SIZE,spec.palette~="ocean")
         if not Texture.upload(item,rgba,1) then return nil end
     end
     return item.name
@@ -80,6 +80,7 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
                 if not slot then
                     local n=gui.new_box_node(vmath.vector3(),vmath.vector3())
                     gui.set_layer(n,"deepwater")
+                    gui.set_material(n,"gel_background")
                     slot={node=n}
                     state.nodes[count]=slot
                 end
@@ -92,9 +93,9 @@ function M.draw(state,world,x,y,scale,cx,cy,w,h,time)
                     slot.sway,slot.tick=sway,animation_tick
                     gui.set_rotation(n,vmath.vector3(0,0,p.rotation+rotation))
                     local pulse=.5+.5*math.sin(time*p.visual.pulse+p.phase)
-                    local alpha=(.30+.09*pulse)*(p.condition==0 and 1.13 or 1)
-                    local tint=p.biome==2 and vmath.vector4(.94,.96,.65,alpha)
-                        or vmath.vector4(.74,.97,1,alpha+.015)
+                    local alpha=(.38+.10*pulse)*(p.condition==0 and 1.06 or 1)
+                    local tint=p.biome==2 and vmath.vector4(.79,.88,.65,alpha)
+                        or vmath.vector4(.64,.86,.92,alpha+.015)
                     gui.set_color(n,tint)
                 end
                 gui.set_position(n,vmath.vector3(tx+(slot.sway or 0),ty,0))
@@ -123,8 +124,13 @@ function M.test(world)
             and p.y<=world.h*world.tile_size,"Flora placement must be within world")
     end
     for _,spec in pairs(variants) do
-        local rgba,w,h=Nature.rasterize(spec.kind,spec.seed,SIZE,SIZE,{palette=spec.palette})
+        local rgba,w,h=Nature.rasterize(spec.kind,spec.seed,SIZE,SIZE,spec.palette~="ocean")
         assert(w==SIZE and h==SIZE and #rgba==SIZE*SIZE*4,"Flora texture size mismatch")
+        local other=Nature.rasterize(spec.kind,spec.seed,SIZE,SIZE,spec.palette~="ocean")
+        assert(rgba==other,"Flora texture must be deterministic")
+        local clear,visible,translucent=0,0,0
+        for i=4,#rgba,4 do local a=rgba:byte(i); if a==0 then clear=clear+1 elseif a<255 then translucent=translucent+1 end; if a>8 then visible=visible+1 end end
+        assert(clear>SIZE*SIZE*.3 and visible>100 and translucent>100,"Flora must have transparent silhouette and tissue")
     end
 end
 return M

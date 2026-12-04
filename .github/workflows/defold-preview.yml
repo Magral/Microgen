@@ -2,11 +2,24 @@ name: Defold preview
 
 on:
   push:
-    branches: [main, preview/defold, 'release/defold-*']
+    branches: [main, 'release/defold-*']
     tags: ['defold-*']
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      visual_captures:
+        description: 'Создать 80 игровых кадров (20 сцен, 4 профиля)'
+        type: boolean
+        default: false
+      verify_optics:
+        description: 'Проверить оптическое преломление без замеров FPS/P95'
+        type: boolean
+        default: false
+      profile_optics:
+        description: 'Дополнительно измерить FPS и P95 (необязательно)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -16,9 +29,9 @@ defaults:
     shell: bash
 
 concurrency:
-  # Не отменять балансные прогоны предыдущих коммитов рабочей ветки.
-  group: defold-preview-${{ github.ref }}${{ github.ref == 'refs/heads/preview/defold' && format('-{0}', github.sha) || '' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/preview/defold' }}
+  # Проверять каждый коммит main; не отменять релизный прогон.
+  group: defold-preview-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -123,11 +136,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.16'
-          STABLE_UPDATE_CODE: '166'
-          STABLE_UPDATE_ASSET: '813147662'
+          STABLE_UPDATE_VERSION: '1.5.18'
+          STABLE_UPDATE_CODE: '168'
+          STABLE_UPDATE_ASSET: '827766405'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: edf62555f30e7442a9bbac43310ba2d6e0cecaab66e0f0635345adffb0def9be
+          STABLE_UPDATE_SHA256: 8ade8587632d5b3cf9285f0adaad185850cba7847eb0dee106f9572a3e8d57a9
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
@@ -162,7 +175,7 @@ jobs:
           candidate_version=$(sed -n "s/.*versionName='\([^']*\)'.*/\1/p" <<< "$candidate_package")
           test "$candidate_version" = "$(sed -n 's/^version = //p' "$GITHUB_WORKSPACE/prototypes/defold/game.project")"
           test "$candidate_code" = "$(sed -n 's/^version_code = //p' "$GITHUB_WORKSPACE/prototypes/defold/game.project")"
-          if [[ ( "$GITHUB_REF" == refs/heads/preview/defold || "$GITHUB_REF" == refs/heads/main || "$GITHUB_EVENT_NAME" == pull_request ) && "$candidate_version" == "$STABLE_UPDATE_VERSION" ]]; then
+          if [[ ( "$GITHUB_REF" == refs/heads/main || "$GITHUB_EVENT_NAME" == pull_request ) && "$candidate_version" == "$STABLE_UPDATE_VERSION" ]]; then
             test "$candidate_code" -eq "$STABLE_UPDATE_CODE"
           else
             test "$candidate_code" -gt "$STABLE_UPDATE_CODE"
@@ -172,7 +185,7 @@ jobs:
 
       - name: Upload verified Android release candidate
         if: >-
-          startsWith(github.ref, 'refs/tags/defold-') ||
+          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/defold-')) ||
           (startsWith(github.ref, 'refs/heads/release/defold-') &&
            github.event_name == 'push' &&
            contains(github.event.head_commit.message, '[publish-defold-release]'))
@@ -188,6 +201,7 @@ jobs:
         run: java -jar "$RUNNER_TEMP/bob.jar" --platform x86_64-linux resolve
 
       - name: Build a Linux binary for runtime verification
+        id: linux_runtime
         working-directory: prototypes/defold
         run: |
           java -jar "$RUNNER_TEMP/bob.jar" --platform x86_64-linux \
@@ -205,6 +219,7 @@ jobs:
 
       - name: Capture visual scenes from native Linux runtime
         id: visual_capture
+        if: github.event_name == 'workflow_dispatch' && inputs.visual_captures
         timeout-minutes: 12
         working-directory: prototypes/defold
         run: |
@@ -219,8 +234,8 @@ jobs:
           test "${#executables[@]}" -eq 1
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
             cd "$(dirname "$1")"
-            # Семнадцать сцен на четырёх разрешениях, включая три фазы босса.
-            # Всего 68 PNG; балансная проверка остаётся отдельной.
+            # Двадцать сцен на четырёх разрешениях, включая три фазы босса.
+            # Всего 80 PNG; балансная проверка остаётся отдельной.
             for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology boss_phase1 boss_phase2 boss_phase3 research imprints family_goals; do
               for profile in standard wide taller narrow; do
                 case "$profile" in
@@ -312,8 +327,40 @@ jobs:
             ${{ runner.temp }}/defold-smoke/visual-*.log
           if-no-files-found: warn
 
+      - name: Verify native gel refraction
+        id: gel_optics
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'workflow_dispatch' && (inputs.verify_optics || inputs.profile_optics) }}
+        timeout-minutes: 4
+        working-directory: prototypes/defold
+        run: |
+          # Ручная проверка оптики независима от создания 80 кадров.
+          if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null \
+              || ! command -v scrot >/dev/null || ! command -v convert >/dev/null \
+              || ! command -v identify >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends xvfb xauth xdotool scrot imagemagick libglu1-mesa libopenal1
+          fi
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          profile_args=(--visual-only)
+          if [[ "${{ github.event_name == 'workflow_dispatch' && inputs.profile_optics }}" == "true" ]]; then profile_args=(); fi
+          xvfb-run -a -s '-screen 0 2460x1080x24' bash tools/run_gel_optics.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/gel-optics" "${profile_args[@]}"
+          python3 tools/verify_gel_optics.py "$RUNNER_TEMP/defold-smoke/gel-optics" "${profile_args[@]}"
+
+      - name: Upload gel optics evidence
+        if: ${{ !cancelled() && (steps.gel_optics.outcome == 'success' || steps.gel_optics.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-Defold-Gel-Optics
+          path: |
+            ${{ runner.temp }}/defold-smoke/gel-optics/optics-*.png
+            ${{ runner.temp }}/defold-smoke/gel-optics/optics-*.log
+            ${{ runner.temp }}/defold-smoke/gel-optics/optics-report.json
+          if-no-files-found: warn
+
       - name: Build and run native Linux smoke test
-        if: ${{ !cancelled() && (steps.visual_capture.outcome == 'success' || steps.visual_capture.outcome == 'failure') }}
+        # Обязательный smoke не зависит от пропущенных визуальных проверок.
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' }}
         timeout-minutes: 22
         working-directory: prototypes/defold
         run: |
@@ -365,6 +412,7 @@ jobs:
                 if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$log"; then exit 1; fi
                 ready=1
                 grep -Fq "MICROGEN MEMBRANE HIT RESPONSE READY" "$log" || ready=0
+                grep -Fq "MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
                   grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log" || ready=0
@@ -402,6 +450,7 @@ jobs:
               grep -Fq "MICROGEN TISSUE FRACTURE READY" "$log"
               grep -Fq "MICROGEN TISSUE LIFECYCLE READY" "$log"
               grep -Fq "MICROGEN MEMBRANE HIT RESPONSE READY" "$log"
+              grep -Fq "MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1" "$log"
               if [[ "$profile" == standard ]]; then
                 grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"
                 grep -Fq "MICROGEN MG12 SIGNATURE READY pairs=6 forms=3" "$log"
@@ -487,14 +536,12 @@ jobs:
                 test "$(grep -c 'MICROGEN MG17 BOSS ENGAGEMENT form=' "$log")" -eq 4
                 grep -Fq "MICROGEN MG17 LATE READY cases=4 transition=1 start_stage=4 age=600 horizon=600" "$log"
                 test "$(grep -c 'MICROGEN MG17 LATE RESULT form=' "$log")" -eq 4
-                # Ворота выпуска: реальная победа каждой формы, а не 100% побед на всех seed.
-                if [[ "$GITHUB_REF" == refs/heads/release/defold-* || "$GITHUB_REF" == refs/tags/defold-* ]]; then
-                  grep -Eq 'MICROGEN MG14 LATE COMBAT RESULT form=predator .*stage=5 .*reason=stage5_reached' "$log"
-                  for form in toxic colony; do
-                    grep -Eq "MICROGEN MG17 LATE RESULT form=$form .*stage=5 .*reason=stage5_reached" "$log"
-                  done
-                  echo "MICROGEN RELEASE LATE VICTORY READY forms=3"
-                fi
+                # Ворота кандидата: повторяем принятые поздние победы трёх форм.
+                grep -Eq 'MICROGEN MG14 LATE COMBAT RESULT form=predator .*stage=5 .*reason=stage5_reached' "$log"
+                for form in toxic colony; do
+                  grep -Eq "MICROGEN MG17 LATE RESULT form=$form .*stage=5 .*reason=stage5_reached" "$log"
+                done
+                echo "MICROGEN RELEASE LATE VICTORY READY forms=3"
                 grep -Fq "MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1" "$log"
                 grep -Fq "MICROGEN STAGE SIX BALANCE READY" "$log"
                 grep -Fq "MICROGEN CONTACT BALANCE READY" "$log"
@@ -528,15 +575,17 @@ jobs:
 
       # Внутренняя сборка для проверки на устройстве. Не создаёт тег или публичный релиз.
       - name: Prepare verified Android candidate for Poco X8 Pro acceptance
+        id: device_acceptance
         if: >-
-          startsWith(github.ref, 'refs/heads/preview/defold') &&
+          github.ref == 'refs/heads/main' &&
           github.event_name == 'push' &&
           contains(github.event.head_commit.message, '[device-acceptance-defold]')
         run: |
           version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
           version_code=$(sed -n 's/^version_code = //p' prototypes/defold/game.project)
-          test "$version" = "1.5.15"
-          test "$version_code" = "165"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$version_code" =~ ^[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           source="$RUNNER_TEMP/defold-preview/Microgen-Defold-Preview.apk"
           target="Microgen-Defold-${version}-Poco-X8-Pro-Acceptance.apk"
           test -s "$source"
@@ -545,14 +594,14 @@ jobs:
 
       - name: Upload signed Android candidate for Poco X8 Pro acceptance
         if: >-
-          startsWith(github.ref, 'refs/heads/preview/defold') &&
+          github.ref == 'refs/heads/main' &&
           github.event_name == 'push' &&
           contains(github.event.head_commit.message, '[device-acceptance-defold]')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Microgen-Defold-1.5.15-Poco-X8-Pro-Acceptance
+          name: Microgen-Defold-${{ steps.device_acceptance.outputs.version }}-Poco-X8-Pro-Acceptance
           path: |
-            ${{ runner.temp }}/defold-preview/Microgen-Defold-1.5.15-Poco-X8-Pro-Acceptance.apk
+            ${{ runner.temp }}/defold-preview/Microgen-Defold-${{ steps.device_acceptance.outputs.version }}-Poco-X8-Pro-Acceptance.apk
             ${{ runner.temp }}/defold-preview/DEVICE_ACCEPTANCE_SHA256SUMS.txt
             ${{ runner.temp }}/defold-preview/APK_SIGNATURE.txt
             ${{ runner.temp }}/defold-preview/APK_SIZE.txt
@@ -572,7 +621,7 @@ jobs:
 
   publish:
     if: >-
-      startsWith(github.ref, 'refs/tags/defold-') ||
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/defold-')) ||
       (startsWith(github.ref, 'refs/heads/release/defold-') &&
        github.event_name == 'push' &&
        contains(github.event.head_commit.message, '[publish-defold-release]'))

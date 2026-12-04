@@ -1,5 +1,6 @@
 name: "liquid"
 tags: "gui"
+tags: "gel_background"
 vertex_program: "/main/liquid.vp"
 fragment_program: "/main/liquid.fp"
 vertex_space: VERTEX_SPACE_WORLD

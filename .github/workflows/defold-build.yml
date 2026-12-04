@@ -2,12 +2,12 @@ name: Microgen Defold 1.14.1 CI
 
 on:
   push:
-    branches: [main, preview/defold]
+    branches: [main]
     paths:
       - 'prototypes/defold/**'
       - '.github/workflows/defold-build.yml'
   pull_request:
-    branches: [main, preview/defold]
+    branches: [main]
     paths:
       - 'prototypes/defold/**'
       - '.github/workflows/defold-build.yml'

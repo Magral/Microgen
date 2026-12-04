@@ -1,5 +1,6 @@
 name: "landmark"
 tags: "gui"
+tags: "gel_background"
 vertex_program: "/main/tissue.vp"
 fragment_program: "/main/landmark.fp"
 vertex_space: VERTEX_SPACE_WORLD

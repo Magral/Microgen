@@ -32,6 +32,7 @@ uniform fs_uniforms
 };
 
 #include "/main/tissue_deform.glsl"
+#include "/main/gel_contour.glsl"
 
 const float TAU = 6.283185307;
 
@@ -60,16 +61,7 @@ vec2 rotate_complex(vec2 a, vec2 b)
 
 float silhouette(vec2 normal)
 {
-    vec2 h2 = rotate_complex(normal, normal);
-    vec2 h3 = rotate_complex(h2, normal);
-    vec2 h4 = rotate_complex(h2, h2);
-    vec2 h5 = rotate_complex(h4, normal);
-    vec2 h6 = rotate_complex(h3, h3);
-    vec2 h7 = rotate_complex(h4, h3);
-    vec2 h8 = rotate_complex(h4, h4);
-    return anatomy_shape_rest.x + dot(anatomy_shape_12, vec4(normal, h2))
-        + dot(anatomy_shape_34, vec4(h3, h4)) + dot(anatomy_shape_56, vec4(h5, h6))
-        + dot(anatomy_shape_78, vec4(h7, h8));
+    return gel_contour(normal,anatomy_shape_12,anatomy_shape_34,anatomy_shape_56,anatomy_shape_78,anatomy_shape_rest.x).x;
 }
 
 vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
@@ -100,7 +92,7 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     if (kind > 1.5) organic += 0.17*cos(theta*2.0+3.14159265);
     float edge = r / organic;
     float volume = 1.0 - smoothstep(0.58, 1.02, edge);
-    float rim = line_mask(edge - 0.84, 0.075, 0.10);
+    float rim = line_mask(edge - 0.84, 0.050, 0.080);
     float shadow = 1.0 - smoothstep(0.10, 0.82, length(body + vec2(-0.18, 0.24)));
     float nucleus;
     if (kind < 0.5) {
@@ -130,30 +122,30 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
         * smoothstep(0.32,0.49,edge) * (1.0-smoothstep(0.67,0.83,edge));
     float perfusion = 0.64+0.36*sin(time*2.6-body.x*4.2+anchor);
     float halo = 1.0 - smoothstep(1.0, 1.35, edge);
-    base = layer(base, pigment * 0.28, halo * 0.24);
+    base = layer(base, pigment * 0.28, halo * 0.12);
     // Тёмная толща и мягкая полупрозрачная кромка секреторного мешка.
     float transmission=(1.0-smoothstep(.55,1.02,edge))*smoothstep(.12,.85,edge);
-    base = layer(base, pigment * (0.27 + diffuse * 0.46), volume * 0.86);
+    base = layer(base, pigment * (0.27 + diffuse * 0.46), volume * 0.34);
     base = layer(base,mix(pigment,vec3(.86,.95,.81),.22),transmission*.18*diffuse);
     base = layer(base, pigment * 0.16, shadow * 0.20 * volume);
-    base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.32 * tissue_light.z);
-    base = layer(base, pigment * 0.24, nucleus * 0.88);
-    base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.94);
+    base = layer(base, mix(pigment,vec3(0.93,1.0,0.91),0.60), specular * volume * 0.55 * tissue_light.z);
+    base = layer(base, pigment * 0.24, nucleus * 0.63);
+    base = layer(base, mix(pigment,vec3(0.97,1.0,0.87),0.38), nucleus*nucleus*0.31);
     // Внутреннее свечение следует пульсации железы; внешняя граница остаётся мягкой.
     float living_light=0.65+0.35*sin(time*rate+anchor*2.1+kind*1.3);
     float core_halo = (1.0-smoothstep(0.20,0.92,edge))*volume;
     base = layer(base, mix(pigment,vec3(0.93,1.0,0.86),0.20), core_halo * living_light * 0.17);
-    base = layer(base, pigment * 1.08, rim * (0.53 + 0.20 * living_light));
+    base = layer(base, pigment * 1.08, rim * (0.10 + 0.24 * diffuse + 0.06 * living_light));
     if (kind < 0.5) {
         float meniscus = line_mask(length(body+vec2(0.08,-0.10))-0.46,0.055,0.035);
-        base = layer(base,vec3(0.86,1.0,0.47),meniscus*0.72*volume);
+        base = layer(base,vec3(0.86,1.0,0.47),meniscus*0.30*volume);
     } else if (kind < 1.5) {
         float duct = line_mask(body.y-0.09*sin(body.x*5.0),0.075,0.032)
             * (1.0-smoothstep(0.43,0.76,abs(body.x)));
-        base = layer(base,vec3(1.0,0.79,0.39),duct*0.87*volume);
+        base = layer(base,vec3(1.0,0.79,0.39),duct*0.42*volume);
     } else {
         float split = line_mask(body.y,0.045,0.035)*(1.0-smoothstep(0.30,0.63,abs(body.x)));
-        base = layer(base,vec3(0.27,0.09,0.29),split*0.76*volume);
+        base = layer(base,vec3(0.27,0.09,0.29),split*0.37*volume);
     }
     base = layer(base, pigment * 1.24, vessel * 0.36 * perfusion);
     base = layer(base, mix(pigment,vec3(1.0),0.28), capillary * 0.31 * perfusion);
@@ -164,7 +156,7 @@ vec4 gland(vec4 base, vec2 p, float angle, float count, float offset,
     base = layer(base,pigment*0.34,(vacuole_a*0.30+vacuole_b*0.24)*volume);
     float vacuole_glint = 1.0-smoothstep(0.008,0.027,length(body-vec2(-0.25,0.16)));
     base = layer(base,vec3(1.0),vacuole_glint*0.26*volume);
-    return layer(base, vec3(1.0), glint * 0.27);
+    return layer(base, vec3(1.0), glint * 0.43);
 }
 
 void sample_segment(vec2 p, vec2 a, vec2 b, float index, inout vec3 nearest)
@@ -198,7 +190,7 @@ vec4 draw_ribbon()
     float taper = smoothstep(0.0,0.09,t) * (1.0-smoothstep(0.92,1.0,t));
     float alpha = (1.0-smoothstep(width-feather,width+feather,sqrt(nearest.x)))*taper;
     float sheen = line_mask(nearest.z-width*0.24,width*0.22,feather)*taper;
-    vec4 result = layer(vec4(0.0), anatomy_edge.rgb * mix(0.42,0.68,t), alpha * 0.89);
+    vec4 result = layer(vec4(0.0), anatomy_edge.rgb * mix(0.42,0.68,t), alpha * 0.54);
     return layer(result, anatomy_edge.rgb * (0.94+0.14*anatomy_edge.a),sheen*(0.46+0.28*anatomy_edge.a));
 }
 
@@ -226,9 +218,9 @@ void main()
     vec2 drift = vec2(sin(time*0.43), cos(time*0.37))*0.065;
     float plasma_a = 1.0-smoothstep(0.04,0.46,length((p+vec2(0.28,-0.18)+drift)*vec2(0.76,1.3)));
     float plasma_b = 1.0-smoothstep(0.05,0.32,length((p-vec2(0.27,0.19)-drift)*vec2(1.2,0.83)));
-    result = layer(result, anatomy_body.rgb*0.25, interior*plasma_b*0.12);
+    result = layer(result, anatomy_body.rgb*0.25, interior*plasma_b*0.045);
     result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.46),
-        interior*(plasma_a*0.20+plasma_b*0.10));
+        interior*(plasma_a*0.065+plasma_b*0.035));
     // Медленные токи цитоплазмы. Две изгибающиеся области разной плотности;
     // их рисунок прерывается по мере удаления от ядра, а не образует сетку.
     if (interior>0.0) {
@@ -236,8 +228,8 @@ void main()
         float stream=line_mask(p.y-stream_y,.052,.082)*(1.0-smoothstep(.22,.62,abs(p.x)));
         float counter=line_mask(p.y+stream_y+.22,.036,.065)*(1.0-smoothstep(.15,.55,abs(p.x+.12)));
         float moving=.55+.45*sin(p.x*7.0-time*1.5);
-        result=layer(result,anatomy_body.rgb*.25,counter*interior*.16);
-        result=layer(result,mix(anatomy_body.rgb,anatomy_edge.rgb,.65),stream*interior*(.10+.08*moving));
+        result=layer(result,anatomy_body.rgb*.25,counter*interior*.055);
+        result=layer(result,mix(anatomy_body.rgb,anatomy_edge.rgb,.65),stream*interior*(.045+.035*moving));
     }
     // Три небольшие полупрозрачные вакуоли с освещённым краем и тёмным объёмом.
     // Держим их под железами, не вводим новый игровой орган или отдельный узел.
@@ -254,9 +246,9 @@ void main()
         float fill=(1.0-smoothstep(0.70,1.0,d))*interior;
         float edge=line_mask(d-0.82,0.06,0.12)*interior;
         float highlight=(1.0-smoothstep(0.06,0.38,length(q-tissue_light.xy*.36)))*fill;
-        result=layer(result,anatomy_body.rgb*0.22,fill*0.31);
-        result=layer(result,anatomy_edge.rgb,edge*0.27);
-        result=layer(result,mix(anatomy_edge.rgb,vec3(0.92,1.0,0.95),0.45),highlight*0.28);
+        result=layer(result,anatomy_body.rgb*0.22,fill*0.14);
+        result=layer(result,anatomy_edge.rgb,edge*0.18);
+        result=layer(result,mix(anatomy_edge.rgb,vec3(0.92,1.0,0.95),0.45),highlight*0.22);
     }
 
     // Пищеварительные гранулы движутся от пасти к центральной ткани.
@@ -291,7 +283,7 @@ void main()
             * (1.0-smoothstep(reach-0.095,reach,membrane)) * (1.0-has_path);
         float flesh = line_mask(pos,width,feather) * envelope;
         float sheen = line_mask(pos+width*0.25,width*.30,feather) * envelope;
-        result = layer(result,anatomy_body.rgb*0.61,flesh*.89);
+        result = layer(result,anatomy_body.rgb*0.61,flesh*.56);
         result = layer(result,anatomy_edge.rgb,sheen*.58);
     }
 
@@ -335,9 +327,9 @@ void main()
         vec2 plate_light=vec2(dot(tissue_light.xy,normal),dot(tissue_light.xy,vec2(-normal.y,normal.x)));
         float dome = 1.0-smoothstep(0.12,0.92,length(plate_uv-plate_light*0.24));
         float ridge = line_mask(plate-0.84,0.09,0.09);
-        result = layer(result, anatomy_body.rgb*0.25, shell*0.78);
-        result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.65), dome*shell*0.66);
-        result = layer(result, anatomy_edge.rgb, ridge*0.62);
+        result = layer(result, anatomy_body.rgb*0.25, shell*0.45);
+        result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.65), dome*shell*0.43);
+        result = layer(result, anatomy_edge.rgb, ridge*0.35);
     }
 
     if (anatomy_ranks.z > 0.0) {
@@ -347,9 +339,9 @@ void main()
         float envelope = smoothstep(-0.11, -0.06, membrane) * (1.0 - smoothstep(reach - 0.045, reach, membrane));
         float center = sector.x * r - u * u * 0.055;
         float barb = line_mask(center, (1.0 - u) * 0.074, feather) * envelope;
-        result = layer(result, vec3(0.60, 0.41, 0.21), barb * 0.82);
+        result = layer(result, vec3(0.60, 0.41, 0.21), barb * 0.60);
         float sheen = line_mask(center + 0.012, 0.019 * (1.0 - u * 0.5), feather) * envelope;
-        result = layer(result, vec3(0.98, 0.76, 0.47), sheen * 0.73);
+        result = layer(result, vec3(0.98, 0.76, 0.47), sheen * 0.52);
     }
 
     if (anatomy_glands.x > 0.0) {
@@ -402,8 +394,8 @@ void main()
         // Осмотический кокон: плотный внешний и мягкий внутренний слои.
         float flow=.60+.40*sin(angle*3.0+time*2.7);
         float shell=line_mask(membrane-.045-.028*sin(angle*5.0+time),.038,.05);
-        result=layer(result,vec3(.25,.55,.28),shell*anatomy_ultimate.y*.46);
-        result=layer(result,vec3(.67,.94,.46),line_mask(membrane+.16,.043,.05)*flow*anatomy_ultimate.y*.64);
+        result=layer(result,vec3(.25,.55,.28),shell*anatomy_ultimate.y*.22);
+        result=layer(result,vec3(.67,.94,.46),line_mask(membrane+.16,.034,.048)*flow*anatomy_ultimate.y*.35);
     }
     if (anatomy_ultimate.z > 0.0) {
         // Рой: ритмически возбуждающиеся узлы с тонкими связями в мембране.
@@ -433,7 +425,7 @@ void main()
         float rim = membrane - 0.13 - curl - block * 0.14;
         float shield = line_mask(rim, 0.025 + 0.027 * block, feather * 1.7);
         float segments = 0.44 + 0.56 * smoothstep(-0.75, 0.62, cos(angle * 5.0 + 0.7));
-        result = layer(result, vec3(0.55, 0.89, 0.96), shield * segments * (0.11 + 0.42 * charge + 0.35 * block));
+        result = layer(result, vec3(0.55, 0.89, 0.96), shield * segments * (0.045 + 0.10 * charge + 0.62 * block));
     }
 
     if (anatomy_body.w > 0.0) {
@@ -457,8 +449,8 @@ void main()
     float wet_glint = pow(light_facing, 8.0) * body_edge;
     float underside = soft_shadow * (0.30 + 0.70 * body_edge);
     // Свет следует пигменту семейства; не перекрашивает все формы в зелёный.
-    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.38), body_inside * (0.018 + broad_glow * 0.055));
+    result = layer(result, mix(anatomy_body.rgb,anatomy_edge.rgb,0.38), body_inside * (0.008 + broad_glow * 0.024));
     result = layer(result, anatomy_body.rgb*0.22, body_inside * underside * 0.065);
-    result = layer(result, mix(anatomy_edge.rgb,vec3(0.94,1.0,0.96),0.45), wet_glint * 0.16 * tissue_light.z);
+    result = layer(result, mix(anatomy_edge.rgb,vec3(0.94,1.0,0.96),0.45), wet_glint * 0.065 * tissue_light.z);
     out_fragColor = result * var_color;
 }
