@@ -2,12 +2,16 @@ name: Defold preview
 
 on:
   push:
-    branches: [main, 'release/defold-*']
-    tags: ['defold-*']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
+      publish_version:
+        description: 'Версия стабильного релиза (например 1.5.19); пусто — только CI'
+        type: string
+        required: false
+        default: ''
       visual_captures:
         description: 'Создать 80 игровых кадров (20 сцен, 4 профиля)'
         type: boolean
@@ -34,6 +38,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  standard_check:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    uses: ./.github/workflows/defold-standard.yml
+  compile_check:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    uses: ./.github/workflows/defold-build.yml
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -43,6 +53,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify explicit main release request
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+        env:
+          REQUESTED_VERSION: ${{ inputs.publish_version }}
+        run: |
+          version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
+          [[ "$REQUESTED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$REQUESTED_VERSION" = "$version"
+          jq -e --arg version "$version" '.publish == false and .version == $version' release-request.json >/dev/null
 
       - name: Set up Java 25
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -184,11 +204,7 @@ jobs:
             "$STABLE_UPDATE_VERSION" "$STABLE_UPDATE_CODE" "$candidate_version" "$candidate_code"
 
       - name: Upload verified Android release candidate
-        if: >-
-          (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/defold-')) ||
-          (startsWith(github.ref, 'refs/heads/release/defold-') &&
-           github.event_name == 'push' &&
-           contains(github.event.head_commit.message, '[publish-defold-release]'))
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Microgen-Defold-Android
@@ -620,12 +636,11 @@ jobs:
           retention-days: 90
 
   publish:
-    if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/defold-')) ||
-      (startsWith(github.ref, 'refs/heads/release/defold-') &&
-       github.event_name == 'push' &&
-       contains(github.event.head_commit.message, '[publish-defold-release]'))
-    needs: build
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    needs: [build, standard_check, compile_check]
+    concurrency:
+      group: defold-stable-publication
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -642,37 +657,36 @@ jobs:
       - name: Publish stable Defold release
         env:
           GH_TOKEN: ${{ github.token }}
+          REQUESTED_VERSION: ${{ inputs.publish_version }}
         run: |
           version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="defold-$version"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            test "$GITHUB_REF_NAME" = "$tag"
-          else
-            test "$GITHUB_EVENT_NAME" = push
-            test "$GITHUB_REF_NAME" = "release/$tag"
-            test -f release-request.json
-            jq -e --arg version "$version" '.publish == true and .version == $version' release-request.json >/dev/null
-          fi
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$REQUESTED_VERSION" = "$version"
+          jq -e --arg version "$version" '.publish == false and .version == $version' release-request.json >/dev/null
+          # Не публиковать устаревший HEAD или повторно выпускать стабильную версию.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$latest" =~ ^defold-[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$latest" != "$tag"
+          test "$(printf '%s\n%s\n' "$latest" "$tag" | sort -V | tail -n 1)" = "$tag"
           cd dist
+          test "$(cat SOURCE_COMMIT.txt)" = "$GITHUB_SHA"
           sha256sum --check SHA256SUMS.txt
           asset="Microgen-Defold-$version.apk"
           mv Microgen-Defold-Preview.apk "$asset"
           sha256sum "$asset" > SHA256SUMS.txt
-          if ! gh release view "$tag" --json isDraft > release-state.json; then
-            gh release create "$tag" "$asset" SHA256SUMS.txt --draft --target "$GITHUB_SHA" \
-              --title "Микроген $version · Defold" --notes-file ../prototypes/defold/RELEASE_NOTES.md
-          elif [ "$(jq -r .isDraft release-state.json)" = true ]; then
-            gh release upload "$tag" "$asset" SHA256SUMS.txt --clobber
-          else
-            # A previously published release may exist without assets. Repair it
-            # by uploading the verified APK and checksum instead of silently skipping.
-            gh release upload "$tag" "$asset" SHA256SUMS.txt --clobber
+          # Существующий тег или релиз требуют отдельной проверки; не перезаписывать APK.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite it" >&2
+            exit 1
           fi
+          gh release create "$tag" "$asset" SHA256SUMS.txt --draft --target "$GITHUB_SHA" \
+            --title "Микроген $version · Defold" --notes-file ../prototypes/defold/RELEASE_NOTES.md
           expected=$(cut -d' ' -f1 SHA256SUMS.txt)
-          if [ "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true ]; then
-            gh release edit "$tag" --draft=false --prerelease=false --latest
-          fi
+          gh release edit "$tag" --draft=false --prerelease=false --latest
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq \
             "select(.draft == false and .prerelease == false) | .assets[] | select(.name == \"$asset\") | .digest" |
             grep -Fx "sha256:$expected"
