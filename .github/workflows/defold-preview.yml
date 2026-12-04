@@ -7,11 +7,6 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      publish_version:
-        description: 'Версия стабильного релиза (например 1.5.20); пусто — только CI'
-        type: string
-        required: false
-        default: ''
       visual_captures:
         description: 'Создать 80 игровых кадров (20 сцен, 4 профиля)'
         type: boolean
@@ -39,10 +34,10 @@ concurrency:
 
 jobs:
   standard_check:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-defold-stable:')
     uses: ./.github/workflows/defold-standard.yml
   compile_check:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-defold-stable:')
     uses: ./.github/workflows/defold-build.yml
   build:
     runs-on: ubuntu-24.04
@@ -54,14 +49,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify explicit main release request
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+      - name: Verify explicit versioned release commit
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-defold-stable:')
         env:
-          REQUESTED_VERSION: ${{ inputs.publish_version }}
+          RELEASE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
-          [[ "$REQUESTED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          test "$REQUESTED_VERSION" = "$version"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$RELEASE_COMMIT_MESSAGE" == *"[publish-defold-stable:$version]"* ]]
           jq -e --arg version "$version" '.publish == false and .version == $version' release-request.json >/dev/null
 
       - name: Set up Java 25
@@ -204,7 +199,7 @@ jobs:
             "$STABLE_UPDATE_VERSION" "$STABLE_UPDATE_CODE" "$candidate_version" "$candidate_code"
 
       - name: Upload verified Android release candidate
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-defold-stable:')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Microgen-Defold-Android
@@ -658,7 +653,7 @@ jobs:
           retention-days: 90
 
   publish:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_version != ''
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[publish-defold-stable:')
     needs: [build, standard_check, compile_check]
     concurrency:
       group: defold-stable-publication
@@ -679,14 +674,14 @@ jobs:
       - name: Publish stable Defold release
         env:
           GH_TOKEN: ${{ github.token }}
-          REQUESTED_VERSION: ${{ inputs.publish_version }}
+          RELEASE_COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           version=$(sed -n 's/^version = //p' prototypes/defold/game.project)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           tag="defold-$version"
           test "$GITHUB_REF" = refs/heads/main
-          test "$GITHUB_EVENT_NAME" = workflow_dispatch
-          test "$REQUESTED_VERSION" = "$version"
+          test "$GITHUB_EVENT_NAME" = push
+          [[ "$RELEASE_COMMIT_MESSAGE" == *"[publish-defold-stable:$version]"* ]]
           jq -e --arg version "$version" '.publish == false and .version == $version' release-request.json >/dev/null
           # Не публиковать устаревший HEAD или повторно выпускать стабильную версию.
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
