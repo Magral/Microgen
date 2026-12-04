@@ -2149,6 +2149,7 @@ local function prepare_visual_capture(app,scene_name)
         sim.effects[#sim.effects].life=.25
     end
     app.capture_mg22=mg22
+    app.capture_mg22_profile=mg22 and sys.get_config_string("microgen.mg22_profile","0")=="1"
     sim.spawn_timer=5
     app.sim=sim
     app.visual_capture=true
@@ -2158,13 +2159,14 @@ local function prepare_visual_capture(app,scene_name)
     app.capture_optics_profile=sys.get_config_string("microgen.gel_profile","0")=="1"
     -- Только изолированная визуальная фикстура MG-21. Штатный забег
     -- не получает ни таймеров профилирования, ни заморозки GUI.
-    if scene_name=="dense_combat" then
-        local mode=sys.get_config_string("microgen.mg21_profile","")
+    if scene_name=="dense_combat" or app.capture_mg22_profile then
+        local mode=app.capture_mg22_profile and "full" or sys.get_config_string("microgen.mg21_profile","")
         assert(mode=="" or mode=="full" or mode=="frozen","Unknown dense profile mode")
         app.capture_perf_mode=mode~="" and mode or nil
         if app.capture_perf_mode then
-            app.capture_perf_width=assert(tonumber(sys.get_config_string("microgen.mg21_width","")))
-            app.capture_perf_height=assert(tonumber(sys.get_config_string("microgen.mg21_height","")))
+            local prefix=app.capture_mg22_profile and "microgen.mg22_" or "microgen.mg21_"
+            app.capture_perf_width=assert(tonumber(sys.get_config_string(prefix.."width","")))
+            app.capture_perf_height=assert(tonumber(sys.get_config_string(prefix.."height","")))
             assert(app.capture_perf_width>0 and app.capture_perf_height>0,"Invalid profile window")
         end
         app.capture_perf_scene_time,app.capture_perf_frames,app.capture_perf_samples=0,0,0
@@ -3295,7 +3297,7 @@ function update(self,dt)
                 app.capture_perf_scene_time,app.capture_perf_frames,app.capture_perf_samples=0,0,0
             elseif app.capture_ready and not app.capture_diag then
                 app.capture_diag=Diagnostics.new()
-                print(string.format("MICROGEN MG21 MEASUREMENT START pixels=%dx%d",width,height))
+                print(string.format("MICROGEN %s MEASUREMENT START pixels=%dx%d",app.capture_mg22_profile and "MG22" or "MG21",width,height))
             end
             local started=socket.gettime()
             if not (app.capture_perf_mode=="frozen" and app.capture_ready and app.capture_diag) then
@@ -3438,7 +3440,7 @@ function update(self,dt)
             if app.capture_mg22 then
                 local rays=app.scene.ocean.rays
                 if app.capture_scene=="run" then
-                    assert(rays.enabled and not app.scene.dense_combat and app.scene.anatomy.draw.count>=1,
+                    assert(rays.enabled==(not rays.profile_disabled) and not app.scene.dense_combat and app.scene.anatomy.draw.count>=1,
                         "MG22 run fixture must show local rays and an active curved tentacle")
                 elseif app.capture_scene=="dense_combat" then
                     assert(not rays.enabled and app.scene.dense_combat,"MG22 dense combat must hide light rays")
@@ -3450,7 +3452,19 @@ function update(self,dt)
         elseif app.capture_diag then
             local fps,p95=app.capture_diag:step()
             if fps then
-                if app.capture_scene=="dense_combat" then
+                if app.capture_mg22_profile then
+                    assert(fps<=62,"MG22 capture exceeds frame cap")
+                    local width,height=window.get_size()
+                    assert(width==app.capture_perf_width and height==app.capture_perf_height,"MG22 profile window changed")
+                    app.capture_perf_samples=app.capture_perf_samples+1
+                    local scene_ms=1000*app.capture_perf_scene_time/math.max(1,app.capture_perf_frames)
+                    local rays=app.scene.ocean.rays
+                    local anatomy=app.scene.anatomy
+                    print(string.format("MICROGEN MG22 PROFILE scene=%s rays=%d curve=%d ribbons=%d sample=%d fps=%.2f p95_ms=%.2f scene_wall_ms=%.3f pixels=%dx%d",
+                        app.capture_scene,rays.enabled and 1 or 0,anatomy.legacy_curve and 0 or 1,
+                        anatomy.draw and anatomy.draw.count or 0,app.capture_perf_samples,fps,p95,scene_ms,width,height))
+                    app.capture_perf_scene_time,app.capture_perf_frames=0,0
+                elseif app.capture_scene=="dense_combat" then
                     assert(fps<=62,"Dense combat exceeds frame cap")
                     if app.capture_perf_mode then
                         app.capture_perf_samples=app.capture_perf_samples+1

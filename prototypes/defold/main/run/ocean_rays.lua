@@ -8,17 +8,22 @@ function M.parameters(world,x,y,w,h,time,dense)
     local zone=world:biome(x,y)
     local profile=BiomeVisual.profile(world.conditions[zone])
     local seed=world.seed_value%997
-    local side=seed%2==0 and .24 or .76
-    local cx=w*(side+.025*math.sin(time*.12+seed))
+    -- Верхняя свободная область между HUD и миникартой. Не накладываем
+    -- источник лучей на панели и не увеличиваем яркость.
+    local side=seed%2==0 and .46 or .54
+    local cx=w*(side+.018*math.sin(time*.12+seed))
     local cy=h*.77
-    return cx,cy,w*.32,h*.46,math.min(.30,.24*profile.scatter)
+    return cx,cy,w*.30,h*.42,math.min(.30,.24*profile.scatter)
 end
 function M.new()
     local node=gui.new_box_node(vmath.vector3(),vmath.vector3())
     gui.set_layer(node,"water_rays")
     Effects.apply(node,"atmosphere",0,0,5,0)
     gui.set_enabled(node,false)
-    return {node=node,enabled=false}
+    local profile_disabled=sys.get_config_string("microgen.visual_capture","0")=="1"
+        and sys.get_config_string("microgen.mg22_profile","0")=="1"
+        and sys.get_config_string("microgen.mg22_light","1")=="0"
+    return {node=node,enabled=false,profile_disabled=profile_disabled}
 end
 function M.hide(state)
     if state.enabled then gui.set_enabled(state.node,false) end
@@ -27,7 +32,7 @@ function M.hide(state)
 end
 function M.update(state,world,x,y,w,h,time,tick,dense)
     -- Скрываем немедленно; не даём фоновому слою конкурировать с MG-21.
-    if dense then M.hide(state);return end
+    if dense or state.profile_disabled then M.hide(state);return end
     local zone=world:biome(x,y)
     if state.enabled and state.world==world and state.zone==zone and tick%6~=0 then return end
     local cx,cy,width,height,strength=M.parameters(world,x,y,w,h,time,false)
@@ -42,7 +47,8 @@ function M.test()
     local x,y,w,h,a=M.parameters(world,-1,0,2460,1080,3,false)
     local _,_,_,_,b=M.parameters(world,1,0,2460,1080,3,false)
     assert(a>b and a<=.30 and b>0,"Rays must vary by biome and stay subtle")
-    assert(w*h<=2460*1080*.15 and x-w/2>=0 and x+w/2<=2460 and y+h/2<=1080,
+    assert(w*h<=2460*1080*.126001 and x-w/2>=2460*.29 and x+w/2<=2460*.71
+        and y-h/2>=1080*.55 and y+h/2<=1080,
         "Rays must stay within a local background rectangle")
     local _,_,_,_,off=M.parameters(world,0,0,2460,1080,3,true)
     assert(off==0,"Dense combat must disable decorative light")

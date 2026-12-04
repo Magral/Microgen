@@ -14,6 +14,11 @@ function init(self)
     self.active=false
     self.profile=sys.get_config_string("microgen.visual_capture","0")=="1"
         and sys.get_config_string("microgen.mg21_profile","")~=""
+    if sys.get_config_string("microgen.visual_capture","0")=="1"
+        and sys.get_config_string("microgen.mg22_capture","0")=="1"
+        and sys.get_config_string("microgen.mg22_profile","0")=="1" then
+        self.profile="MG22"
+    end
     self.view=vmath.matrix4()
     self.clear_color=CLEAR
     self.target=render.render_target("gel_background",{
@@ -34,7 +39,7 @@ function update(self)
     if w<1 or h<1 then return end
     if self.profile and (self.profile_w~=w or self.profile_h~=h) then
         self.profile_w,self.profile_h=w,h
-        print(string.format("MICROGEN MG21 FRAMEBUFFER pixels=%dx%d",w,h))
+        print(string.format("MICROGEN %s FRAMEBUFFER pixels=%dx%d",self.profile=="MG22" and "MG22" or "MG21",w,h))
     end
     render.set_view(self.view)
     render.set_projection(vmath.matrix4_orthographic(0,w,0,h,-1,1))

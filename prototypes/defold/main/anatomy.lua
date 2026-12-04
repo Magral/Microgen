@@ -44,7 +44,10 @@ local function new_box(layer)
 end
 
 function Anatomy.new(layer)
-    return {node = new_box(layer), layer = layer, ribbons = {}, lashes = {}, points = {}}
+    local legacy_curve=sys.get_config_string("microgen.visual_capture","0")=="1"
+        and sys.get_config_string("microgen.mg22_profile","0")=="1"
+        and sys.get_config_string("microgen.mg22_curve","1")=="0"
+    return {node = new_box(layer), layer = layer, ribbons = {}, lashes = {}, points = {}, legacy_curve=legacy_curve}
 end
 
 local silhouette=GelShape.radius
@@ -110,19 +113,23 @@ end
 
 -- Тот же корень, цель и десять точек прежней ленты. Контрольные точки
 -- задают плавный изгиб без увеличения числа сегментов или боевой дальности.
-local function strike_controls(points,rx,ry,tx,ty,dx,dy)
+local function strike_controls(points,rx,ry,tx,ty)
     local vx,vy=tx-rx,ty-ry
     local reach=math.sqrt(vx*vx+vy*vy)
-    local bend=math.min(.33,reach*.18)
+    -- Нормаль к фактическому направлению удара: при боковой цели
+    -- изгиб больше не вырождается в прямую. Амплитуда непрерывно
+    -- стремится к нулю при совпадении корня и цели.
+    local factor=reach>0 and math.min(.33,reach*.18)/reach or 0
+    local bx,by=vy*factor,-vx*factor
     points[1][1],points[1][2]=rx,ry
-    points[2][1],points[2][2]=rx+vx/3+dy*bend*.72,ry+vy/3-dx*bend*.72
-    points[3][1],points[3][2]=rx+vx*2/3+dy*bend,ry+vy*2/3-dx*bend
+    points[2][1],points[2][2]=rx+vx/3+bx*.72,ry+vy/3+by*.72
+    points[3][1],points[3][2]=rx+vx*2/3+bx,ry+vy*2/3+by
     points[4][1],points[4][2]=tx,ty
 end
 
 function Anatomy.test_curves()
     local p={{},{},{},{}}
-    strike_controls(p,0,0,2,0,1,0)
+    strike_controls(p,0,0,2,0)
     local x,y=Curves.cubic_bezier(p[1],p[2],p[3],p[4],0)
     local ex,ey=Curves.cubic_bezier(p[1],p[2],p[3],p[4],1)
     assert(x==0 and y==0 and ex==2 and ey==0,"Curve endpoints must remain fixed")
@@ -132,7 +139,11 @@ function Anatomy.test_curves()
         assert(sx>=previous and sx<=2.000001 and math.abs(sy)<=.33,"Bounded tentacle arc")
         previous=sx
     end
-    strike_controls(p,1,1,1,1,1,0)
+    strike_controls(p,0,0,0,2)
+    local lateral_x,lateral_y=Curves.cubic_bezier(p[1],p[2],p[3],p[4],.5)
+    assert(lateral_x>.1 and lateral_x<=.33 and math.abs(lateral_y-1)<.000001,
+        "Lateral strike must retain a smooth transverse arc")
+    strike_controls(p,1,1,1,1)
     local cx,cy=Curves.cubic_bezier(p[1],p[2],p[3],p[4],.5)
     assert(cx==1 and cy==1,"Zero-length strike must not generate a loop")
 end
@@ -154,9 +165,9 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
     local left, right, bottom, top = math.huge, -math.huge, math.huge, -math.huge
     local points = state.points
     local controls=state.strike_controls
-    if strike then
+    if strike and not state.legacy_curve then
         if not controls then controls={{},{},{},{}};state.strike_controls=controls end
-        strike_controls(controls,deform_x,deform_y,strike.x,strike.y,dir_x,dir_y)
+        strike_controls(controls,deform_x,deform_y,strike.x,strike.y)
     end
     for i = 0, 9 do
         local t = i / 9
@@ -165,7 +176,15 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
         local x = dir_x * anchor * extension + dir_y * swell + deform_x - root_x
         local y = dir_y * anchor * extension - dir_x * swell + deform_y - root_y
         if strike then
-            local sx,sy=Curves.cubic_bezier(controls[1],controls[2],controls[3],controls[4],t)
+            local sx,sy
+            if state.legacy_curve then
+                -- Старый визуальный вариант только для A/B изолированной фикстуры.
+                local arc=math.sin(t*math.pi)*.25
+                sx=deform_x+(strike.x-deform_x)*t+dir_y*arc
+                sy=deform_y+(strike.y-deform_y)*t-dir_x*arc
+            else
+                sx,sy=Curves.cubic_bezier(controls[1],controls[2],controls[3],controls[4],t)
+            end
             x = x + (sx - x) * strike.extension
             y = y + (sy - y) * strike.extension
         end
