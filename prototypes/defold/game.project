@@ -1,7 +1,7 @@
 [project]
 dependencies#0 = https://github.com/Magral/Defold-Visual-Core/archive/f5308bf901c9026c2ea3d50003b4878612c5d880.zip
 title = Microgen Defold
-version = 1.5.20
+version = 1.5.21
 
 [bootstrap]
 main_collection = /main/gameplay.collectionc
@@ -24,7 +24,7 @@ game_binding = /main/arena.input_bindingc
 [android]
 immersive_mode = 1
 package = org.magral.microgen.defold
-version_code = 170
+version_code = 171
 app_icon_36x36 = /assets/app_icons/microgen_36.png
 app_icon_48x48 = /assets/app_icons/microgen_48.png
 app_icon_72x72 = /assets/app_icons/microgen_72.png
