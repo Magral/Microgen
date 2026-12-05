@@ -448,6 +448,7 @@ jobs:
                 grep -Fq "MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG21 READABILITY READY labels=6 merged=1 player_priority=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG22 VISUAL READY rays=1 dense_off=1 curve_points=10" "$log" || ready=0
+                grep -Fq "MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
                   grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log" || ready=0
@@ -488,6 +489,7 @@ jobs:
               grep -Fq "MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1" "$log"
               grep -Fq "MICROGEN MG21 READABILITY READY labels=6 merged=1 player_priority=1" "$log"
               grep -Fq "MICROGEN MG22 VISUAL READY rays=1 dense_off=1 curve_points=10" "$log"
+              grep -Fq "MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1" "$log"
               if [[ "$profile" == standard ]]; then
                 grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"
                 grep -Fq "MICROGEN MG12 SIGNATURE READY pairs=6 forms=3" "$log"

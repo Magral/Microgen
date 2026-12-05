@@ -2531,6 +2531,8 @@ function init(self)
             and alpha_mid>alpha_fade and alpha_fade>alpha_end,
             "Absorbed tissue must shrink and fade monotonically")
         print("MICROGEN ABSORPTION ANIMATION READY")
+        require("main.run.tissue_lifecycle").test()
+        print("MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1")
         local function check_window()
             local ui=app.modal
             if ui.panel_width then

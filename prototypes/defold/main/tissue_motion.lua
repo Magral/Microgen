@@ -1,5 +1,6 @@
 local Jelly = require "main.jelly_motion"
 local GelShape = require "main.gel_shape"
+local Lifecycle = require "main.run.tissue_lifecycle"
 
 -- Keep the draw bounds in sync with the padded local coordinates in tissue.fp.
 local tissue = {OVERSCAN = 1.24}
@@ -73,10 +74,13 @@ function tissue.attach(atlas, node, frame)
     return state
 end
 
-function tissue.set_refraction(state,mode)
-    if not state or state.optics_mode==mode then return end
-    gui.set(state.node,optics_property,vmath.vector4(mode,0,0,0))
-    state.optics_mode=mode
+function tissue.set_refraction(state,mode,decay)
+    -- Свободный канал существующего uniform: без нового материала и узла.
+    -- При переиспользовании пула обязательно сбрасываем растворение.
+    decay=math.max(0,math.min(1,decay or 0))
+    if not state or (state.optics_mode==mode and state.decay==decay) then return end
+    gui.set(state.node,optics_property,vmath.vector4(mode,decay,0,0))
+    state.optics_mode,state.decay=mode,decay
 end
 
 function tissue.attach_fragment(atlas, node, look, first, last, phase)
@@ -194,7 +198,13 @@ function tissue.update(state, motion, time, angle, half_width, half_height, cont
     state.contact = vmath.vector4(contact_x, contact_y, bite, bite > 0 and math.sin(time * 10.2) or 0)
 
     local distress = smoothstep(0.04, 1, 1 - (health_ratio == nil and 1 or unit(health_ratio)))
-    state.wounds = distress > 0 and vmath.vector4(motion.wound_phase, distress, math.sin(time * 7 + phase), 0) or zero
+    -- Урон виден сразу, а рана затягивается с ограниченной скоростью.
+    -- История принадлежит организму, а не переиспользуемому GUI-слоту.
+    local wound_dt=motion.wound_time and time-motion.wound_time or 0
+    motion.wound_distress=Lifecycle.wound(motion.wound_distress,distress,wound_dt)
+    motion.wound_time=time
+    local shown=motion.wound_distress
+    state.wounds = shown > 0 and vmath.vector4(motion.wound_phase, shown, math.sin(time * 7 + phase), 0) or zero
     state.light = light or rest_light
     tissue.apply_deformation(node, state)
 

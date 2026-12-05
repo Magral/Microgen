@@ -24,7 +24,7 @@ uniform fs_uniforms
     mediump vec4 gel_shape_56;
     mediump vec4 gel_shape_78;
     mediump vec4 gel_shape_rest;
-    mediump vec4 tissue_optics;
+    mediump vec4 tissue_optics; // x: refraction mode, y: one-shot tissue dissolution.
 };
 
 #include "/main/tissue_deform.glsl"
@@ -118,6 +118,18 @@ void main()
         bool inside = last <= turn ? cut_angle >= first && cut_angle < last
             : cut_angle >= first || cut_angle < last - turn;
         if (!inside) discard;
+    }
+
+    // Адаптация порогового dissolve Visual-Core к реальному силуэту.
+    // Монотонный игровой прогресс вместо циклического времени; не рисуем
+    // прямоугольную подложку или огненную кромку. Премультипликация
+    // сохраняется при умножении финального RGBA на coverage.
+    if (tissue_optics.y>0.0) {
+        float noise=value_noise(source*vec2(8.0,8.0)+vec2(gel_shape_12.x*11.0,2.1));
+        noise=mix(noise,value_noise(source*16.0+11.3),.34);
+        float threshold=mix(-.12,1.12,tissue_optics.y);
+        coverage*=smoothstep(threshold-.025,threshold+.025,noise);
+        if (coverage<=0.0) {out_fragColor=vec4(0.0);return;}
     }
 
     // Высота желе падает от центра к свободному краю, а в узких

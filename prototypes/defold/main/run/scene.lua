@@ -10,6 +10,7 @@ local WallCells = require "main.run.wall_cells"
 local Effects = require "main.run.effects_view"
 local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
+local Lifecycle = require "main.run.tissue_lifecycle"
 
 local Scene = {}
 Scene.__index = Scene
@@ -619,7 +620,9 @@ function Scene:draw_body(sim, actor, is_player, serial)
     local compact=not is_player and radius*self.scale<32
     if slot.pose then
         local mode=compact and 0 or self.optics_mode
-        Tissue.set_refraction(slot.pose,mode)
+        -- Растворение только уже захваченной ткани, в прежнем узле.
+        local decay=actor.captured and Lifecycle.digestion(actor.engulf or 0) or 0
+        Tissue.set_refraction(slot.pose,mode,decay)
         if mode>0 then self.optics_needed=true end
     end
     Tissue.update(slot.pose,motion,phase,angle,dimensions[1]/(2*source_radius),dimensions[2]/(2*source_radius),
@@ -689,7 +692,7 @@ function Scene:fragment_look(part)
     return look
 end
 
-function Scene:draw_fragment(part,p,shrink,opacity,turn)
+function Scene:draw_fragment(part,p,shrink,opacity,turn,decay)
     if not part.genome then return end
     local look=self:fragment_look(part)
     if not self.atlas[look.frame] then return end
@@ -716,7 +719,7 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn)
     end
     if slot.pose then
         local mode=(look.pose and look.pose.compact) and 0 or self.optics_mode
-        Tissue.set_refraction(slot.pose,mode)
+        Tissue.set_refraction(slot.pose,mode,decay or 0)
         if mode>0 then self.optics_needed=true end
     end
     position(slot.node,x,y)
@@ -852,14 +855,15 @@ function Scene:render(sim, breakup_time, camera)
         local p,shrink,opacity=fragment.pos,1,1
         if fragment.captured then p,shrink,opacity=feeding_pose(sim,fragment,fragment.progress) end
         self:draw_fragment(fragment,p,shrink,opacity,
-            fragment.captured and feeding_turn(fragment.progress) or 0)
+            fragment.captured and feeding_turn(fragment.progress) or 0,
+            fragment.captured and Lifecycle.digestion(fragment.progress) or 0)
     end
     if breakup_time and sim.boss_breakup.pieces then
         local t=math.min(1,breakup_time/1.35)
         local drift=(1-(1-t)^3)*1.6
         for _,part in ipairs(sim.boss_breakup.pieces) do
             local p={x=part.pos.x+part.anchor.x*drift,y=part.pos.y+part.anchor.y*drift}
-            self:draw_fragment(part,p,1,1-t*t,part.spin*t)
+            self:draw_fragment(part,p,1,1-t*t,part.spin*t,Lifecycle.breakup(t))
         end
     end
     for _,cyst in ipairs(sim.cysts) do
