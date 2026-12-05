@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -748,6 +749,47 @@ jobs:
           path: |
             ${{ runner.temp }}/defold-smoke/mg23/*.png
             ${{ runner.temp }}/defold-smoke/mg23/*.log
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Compare MG22 and MG23 on one runner
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg23-profile]') }}
+        timeout-minutes: 5
+        working-directory: prototypes/defold
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! command -v glxinfo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends mesa-utils
+          fi
+          base="$RUNNER_TEMP/mg22-baseline"
+          out="$RUNNER_TEMP/defold-smoke/mg23-profile"
+          mkdir -p "$base" "$out"
+          # Зафиксированный успешный MG-22, не HEAD и не изменяемая ссылка.
+          curl --fail --silent --show-error --location --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/Magral/Microgen/actions/artifacts/15878341301/zip" \
+            -o "$base/runtime.zip"
+          unzip -p "$base/runtime.zip" defold-linux-runtime.tar.gz > "$base/runtime.tar.gz"
+          printf '%s  %s\n' '19260985fe0b444caf6f562189b3b8d013d9a663ed92f384f253940c20831a18' "$base/runtime.tar.gz" | sha256sum --check
+          mkdir -p "$base/bin"
+          tar -xzf "$base/runtime.tar.gz" -C "$base/bin"
+          mapfile -t old < <(find "$base/bin" -type f -executable ! -name '*.so*')
+          mapfile -t new < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#old[@]}" -eq 1
+          test "${#new[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash tools/profile_mg23.sh "${old[0]}" "${new[0]}" "$out"
+
+      - name: Upload MG23 performance evidence
+        if: ${{ !cancelled() && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg23-profile]') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-MG23-Profile
+          path: |
+            ${{ runner.temp }}/defold-smoke/mg23-profile/*.log
+            ${{ runner.temp }}/defold-smoke/mg23-profile/*.tsv
           if-no-files-found: warn
           retention-days: 90
 
