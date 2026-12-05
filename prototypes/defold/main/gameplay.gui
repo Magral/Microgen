@@ -20,8 +20,10 @@ layers { name: "water" }
 layers { name: "water_rays" }
 layers { name: "deepwater" }
 layers { name: "bed" }
+layers { name: "bed_decals" }
 layers { name: "substrate" }
 layers { name: "fields" }
+layers { name: "cyst_glow" }
 layers { name: "objects" }
 layers { name: "organisms" }
 layers { name: "anatomy" }

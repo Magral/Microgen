@@ -8,6 +8,13 @@ end
 function M.breakup(progress)
     return Animation.smoothstep(.22,1,progress or 0)
 end
+function M.release(delay)
+    return Animation.smoothstep(0,.10,.10-math.max(0,delay or 0))
+end
+function M.glow(tier,time,seed,dense)
+    if dense or tier<3 then return 0 end
+    return .09+.045*Animation.pulse(time,2.4,(seed or 0)%17/17)
+end
 function M.wound(previous,target,dt)
     if previous==nil or target>=previous then return target end
     local next_value=Animation.damp(previous,target,7,math.max(0,math.min(.1,dt or 0)))
@@ -17,6 +24,9 @@ end
 function M.test()
     assert(M.digestion(0)==0 and M.digestion(.48)==0 and M.digestion(1)==1)
     assert(M.breakup(0)==0 and M.breakup(1)==1)
+    assert(M.release(.1)==0 and M.release(0)==1 and M.release(.05)>.49 and M.release(.05)<.51)
+    assert(M.glow(2,0,1,false)==0 and M.glow(3,0,1,true)==0)
+    assert(M.glow(3,0,1,false)>=.09 and M.glow(3,1,1,false)<=.135001)
     local previous=0
     for i=0,100 do
         local v=M.digestion(i/100)

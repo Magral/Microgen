@@ -2148,6 +2148,17 @@ local function prepare_visual_capture(app,scene_name)
         sim:_effect("lash",sim.player,200,.5,{["end"]=sim.enemies[4].pos,limb=0,count=1})
         sim.effects[#sim.effects].life=.25
     end
+    local mg23=sys.get_config_string("microgen.mg23_capture","0")=="1"
+    if mg23 and scene_name=="run" then
+        -- Фикстура визуальных фаз, не шаг симуляции и не запись прогресса.
+        local captured=sim.enemies[4]
+        captured.captured,captured.engulf,captured.entry_angle,captured.entry_distance=true,.72,0,sim:body_radius()*1.25
+        local fallen=enemy("hunter",-190,190,68)
+        sim:_leave_remains(fallen)
+        table.remove(sim.enemies,#sim.enemies)
+        for _,part in ipairs(sim.remains) do part.release_delay=.025 end
+    end
+    app.capture_mg23=mg23
     app.capture_mg22=mg22
     app.capture_mg22_profile=mg22 and sys.get_config_string("microgen.mg22_profile","0")=="1"
     sim.spawn_timer=5
@@ -2532,6 +2543,8 @@ function init(self)
             "Absorbed tissue must shrink and fade monotonically")
         print("MICROGEN ABSORPTION ANIMATION READY")
         require("main.run.tissue_lifecycle").test()
+        require("main.run.biome_decals").test()
+        print("MICROGEN MG23 DECALS READY variants=3 size=64")
         print("MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1")
         local function check_window()
             local ui=app.modal
@@ -3438,6 +3451,18 @@ function update(self,dt)
                 print(string.format("MICROGEN MENU PROFILE scene=%s open_ms=%.2f ready_ms=%.2f builds=%d max_build_ms=%.2f",
                     app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
+            end
+            if app.capture_mg23 then
+                if app.capture_scene=="run" then
+                    if app.scene.decals.ready<3 then return end
+                    assert(counts.dissolving>=1 and counts.torn>=1 and counts.luminous>=1
+                        and counts.cyst_glow>=1 and counts.decals>=1 and counts.decals<=6,
+                        "MG23 fixture must display tissue, fragments, glow and decals")
+                elseif app.capture_scene=="dense_combat" then
+                    assert(counts.decals==0 and counts.cyst_glow==0 and counts.luminous==0,
+                        "MG23 decorative layers must be absent in dense combat")
+                end
+                print(string.format("MICROGEN MG23 CAPTURE READY scene=%s dissolve=%d torn=%d luminous=%d cyst_glow=%d decals=%d",app.capture_scene,counts.dissolving,counts.torn,counts.luminous,counts.cyst_glow,counts.decals))
             end
             if app.capture_mg22 then
                 local rays=app.scene.ocean.rays

@@ -11,6 +11,7 @@ local Effects = require "main.run.effects_view"
 local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
 local Lifecycle = require "main.run.tissue_lifecycle"
+local Decals = require "main.run.biome_decals"
 
 local Scene = {}
 Scene.__index = Scene
@@ -94,7 +95,7 @@ local function take(group)
     return slot
 end
 
-local POOL_NAMES={"bed","walls","landmarks","fields","organisms","fragments","objects","effects","labels","health_bars"}
+local POOL_NAMES={"bed","walls","landmarks","fields","organisms","fragments","objects","effects","labels","health_bars","cyst_glow"}
 
 local function finish(group)
     return GuiPool.finish(group)
@@ -166,7 +167,7 @@ function Scene.new(tissue_atlas)
         walls=pool("substrate",nil,1024), bed=pool("bed",nil,512), landmarks=pool("substrate",nil,48),
         fields=pool("fields",nil,96), organisms=pool("organisms",nil,64), fragments=pool("organisms",nil,96),
         objects=pool("objects",nil,96), effects=pool("effects",nil,192), labels=pool("world_labels",true,96),
-        health_bars=pool("world_labels",nil,128),
+        health_bars=pool("world_labels",nil,128), cyst_glow=pool("cyst_glow",nil,2), decals=Decals.new(),
         motions=setmetatable({},{__mode="k"}), scale=1,width=WIDTH,height=HEIGHT,
         hud_visible=true,world_label_positions={},
         impact_x=0,impact_y=0,impact_strength=0,
@@ -262,6 +263,7 @@ function Scene:render_ground(sim)
             end
         end
     end
+    Decals.draw(self.decals,world,x0,x1,y0,y1,function(p) return self:project(p) end,scale,self.dense_combat)
     local time=self.visual_time
     for _,nest in ipairs(world.nests) do
         local kind=math.max(0,math.min(2,nest.kind or 0))
@@ -622,7 +624,16 @@ function Scene:draw_body(sim, actor, is_player, serial)
         local mode=compact and 0 or self.optics_mode
         -- Растворение только уже захваченной ткани, в прежнем узле.
         local decay=actor.captured and Lifecycle.digestion(actor.engulf or 0) or 0
-        Tissue.set_refraction(slot.pose,mode,decay)
+        -- Подсвечиваем активное пищеварение и редкую крупную форму
+        -- внутри её ткани, без новых колец. В плотном бою выключено.
+        local glow=0
+        if not self.dense_combat and not actor.captured then
+            if is_player and bite>0 and sim.build:rank("acid")>0 then glow=.10*bite
+            elseif actor.kind=="miniboss" then glow=.06 end
+        end
+        Tissue.set_refraction(slot.pose,mode,decay,glow)
+        if self.capture_counts and decay>0 then self.capture_counts.dissolving=self.capture_counts.dissolving+1 end
+        if self.capture_counts and glow>0 then self.capture_counts.luminous=self.capture_counts.luminous+1 end
         if mode>0 then self.optics_needed=true end
     end
     Tissue.update(slot.pose,motion,phase,angle,dimensions[1]/(2*source_radius),dimensions[2]/(2*source_radius),
@@ -719,7 +730,10 @@ function Scene:draw_fragment(part,p,shrink,opacity,turn,decay)
     end
     if slot.pose then
         local mode=(look.pose and look.pose.compact) and 0 or self.optics_mode
-        Tissue.set_refraction(slot.pose,mode,decay or 0)
+        local tear=not self.dense_combat and part.piece_count and Lifecycle.release(part.release_delay) or 0
+        Tissue.set_refraction(slot.pose,mode,decay or 0,0,tear)
+        if self.capture_counts and tear>0 then self.capture_counts.torn=self.capture_counts.torn+1 end
+        if self.capture_counts and (decay or 0)>0 then self.capture_counts.dissolving=self.capture_counts.dissolving+1 end
         if mode>0 then self.optics_needed=true end
     end
     position(slot.node,x,y)
@@ -764,6 +778,7 @@ function Scene:render(sim, breakup_time, camera)
         self.capture_counts.organisms,self.capture_counts.effects=0,0
         self.capture_counts.player,self.capture_counts.bosses=0,0
         self.capture_counts.minibosses,self.capture_counts.spitters=0,0
+        self.capture_counts.dissolving,self.capture_counts.torn,self.capture_counts.luminous=0,0,0
     else
         self.capture_counts=nil
         if math.abs(target-self.scale)>0.0001 then
@@ -872,6 +887,11 @@ function Scene:render(sim, breakup_time, camera)
             local p,shrink,opacity=cyst.pos,1,1
             if cyst.captured then p,shrink,opacity=feeding_pose(sim,cyst,cyst.progress or 0) end
             local radius=(12+tier*3)*(1+math.sin(time*2.3+cyst.id)*.045)
+            local glow=not cyst.captured and Lifecycle.glow(tier,time,cyst.id,self.dense_combat) or 0
+            if glow>0 and self.cyst_glow.count<2 then
+                self:draw_atlas(self.cyst_glow,"water_details","water_haze",p,
+                    radius*3.8,radius*3.8,vmath.vector4(.55,.95,.76,glow),0)
+            end
             self:draw_atlas(cyst.captured and self.effects or self.objects,"collectibles","cyst_"..tier,p,
                 radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48+cyst.id)*.20)
         end
@@ -944,6 +964,7 @@ function Scene:render(sim, breakup_time, camera)
         self.capture_counts.hostile_fields=self.hostile_fields_drawn
         self.capture_counts.friendly_fields=self.friendly_fields_drawn
         self.capture_counts.landmark_nodes=self.landmarks.count
+        self.capture_counts.decals,self.capture_counts.cyst_glow=self.decals.count,self.cyst_glow.count
     end
     self.body_looks,self.next_body_looks=self.next_body_looks,self.body_looks
     self.ocean:draw(self.x,self.y,self.scale)
@@ -961,6 +982,7 @@ function Scene:hide()
     end
     Anatomy.hide(self.anatomy)
     self.ocean:hide()
+    Decals.hide(self.decals)
     for _,name in ipairs(POOL_NAMES) do
         self[name].count=0
         finish(self[name])

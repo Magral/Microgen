@@ -24,7 +24,7 @@ uniform fs_uniforms
     mediump vec4 gel_shape_56;
     mediump vec4 gel_shape_78;
     mediump vec4 gel_shape_rest;
-    mediump vec4 tissue_optics; // x: refraction mode, y: one-shot tissue dissolution.
+    mediump vec4 tissue_optics; // x: refraction, y: dissolve, z: lumen glow, w: fragment seam.
 };
 
 #include "/main/tissue_deform.glsl"
@@ -118,6 +118,10 @@ void main()
         bool inside = last <= turn ? cut_angle >= first && cut_angle < last
             : cut_angle >= first || cut_angle < last - turn;
         if (!inside) discard;
+        if (tissue_optics.w>0.0) {
+            float seam=min(mod(cut_angle-first,turn),mod(last-cut_angle,turn));
+            coverage*=mix(1.0,smoothstep(0.0,.045,seam),tissue_optics.w*.85);
+        }
     }
 
     // Адаптация порогового dissolve Visual-Core к реальному силуэту.
@@ -347,6 +351,10 @@ void main()
                 rgba+=vec4(through*a,a);
             }
         }
+    }
+    if (tissue_optics.z>0.0) {
+        float lumen=1.0-smoothstep(.15,.55,length(source-vec2(.18,.12)));
+        rgba.rgb=min(rgba.rgb+vec3(.34,.84,.59)*rgba.a*lumen*tissue_optics.z,vec3(rgba.a));
     }
     out_fragColor = vec4(min(rgba.rgb,vec3(rgba.a)),rgba.a) * var_color * coverage;
 }

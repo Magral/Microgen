@@ -74,13 +74,15 @@ function tissue.attach(atlas, node, frame)
     return state
 end
 
-function tissue.set_refraction(state,mode,decay)
+function tissue.set_refraction(state,mode,decay,glow,tear)
     -- Свободный канал существующего uniform: без нового материала и узла.
     -- При переиспользовании пула обязательно сбрасываем растворение.
     decay=math.max(0,math.min(1,decay or 0))
-    if not state or (state.optics_mode==mode and state.decay==decay) then return end
-    gui.set(state.node,optics_property,vmath.vector4(mode,decay,0,0))
-    state.optics_mode,state.decay=mode,decay
+    glow=math.max(0,math.min(.10,glow or 0))
+    tear=math.max(0,math.min(1,tear or 0))
+    if not state or (state.optics_mode==mode and state.decay==decay and state.glow==glow and state.tear==tear) then return end
+    gui.set(state.node,optics_property,vmath.vector4(mode,decay,glow,tear))
+    state.optics_mode,state.decay,state.glow,state.tear=mode,decay,glow,tear
 end
 
 function tissue.attach_fragment(atlas, node, look, first, last, phase)
