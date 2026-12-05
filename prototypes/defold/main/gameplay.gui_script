@@ -1921,7 +1921,7 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3})[scene_name]
-    assert(scene_name=="dense_combat" or scene_name=="run" or scene_name=="organism" or scene_name=="nests"
+    assert(scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
@@ -1988,7 +1988,7 @@ local function prepare_visual_capture(app,scene_name)
     sim.build.adaptations.magnet=2
     sim.hp,sim.max_hp,sim.facing=74,100,.18
     local camera
-    if scene_name=="run" then
+    if scene_name=="run" or scene_name=="map" then
         set_nests({{-480,-140},{480,-140},{-480,140},{480,140}})
         set_colonies({{-320,-230},{320,-230},{-320,230},{320,230}})
         sim:_drop({x=center-180,y=y+270},"dna",5)
@@ -2192,9 +2192,18 @@ local function prepare_visual_capture(app,scene_name)
     app.audio_enabled=false
     app:show_run()
     app:draw_hud()
-    local menu_screens={mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry",research="legacy_research",imprints="legacy",family_goals="legacy"}
+    local menu_screens={map="map",mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry",research="legacy_research",imprints="legacy",family_goals="legacy"}
     local menu_start=socket.gettime()
-    if scene_name=="mutations" then app:level_up()
+    if scene_name=="map" then
+        local world=sim.world
+        world.conditions={0,2}
+        local tx,ty=math.floor(sim.player.x/world.tile_size),math.floor(sim.player.y/world.tile_size)
+        for row=math.max(0,ty-7),math.min(world.h-1,ty+7) do
+            for col=math.max(0,tx-10),math.min(world.w-1,tx+10) do sim.explored[row*world.w+col+1]=true end
+        end
+        sim.cysts[1].captured=true
+        app:map()
+    elseif scene_name=="mutations" then app:level_up()
     elseif scene_name=="body_menu" then app:body(true)
     elseif scene_name=="inventory" then app:inventory(1,true,"equipped")
     elseif scene_name=="colony_menu" then app:colony(1)
@@ -2544,6 +2553,9 @@ function init(self)
         print("MICROGEN ABSORPTION ANIMATION READY")
         require("main.run.tissue_lifecycle").test()
         require("main.run.biome_decals").test()
+        require("main.run.map_state").test()
+        Minimap.test()
+        print("MICROGEN MG24 MAP READY bounds=1 state=1 exploration=1")
         print("MICROGEN MG23 DECALS READY variants=3 size=64")
         print("MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1")
         local function check_window()
@@ -3344,6 +3356,9 @@ function update(self,dt)
                     "Dense combat must keep the hostile field and compact friendly fields")
                 print(string.format("MICROGEN DENSE COMBAT READY organisms=9 secondary=%d feedback=%d hostile=%d friendly=%d",
                     counts.secondary,counts.feedback,counts.hostile_fields,counts.friendly_fields))
+            elseif app.capture_scene=="map" then
+                assert(app.screen=="map" and #app.modal.buttons>=4,"Map capture needs navigation controls")
+                print("MICROGEN MG24 CAPTURE READY scene=map")
             elseif app.capture_scene=="run" then
                 assert(counts.organisms==6 and counts.nests==4 and counts.colonies==4 and counts.landmark_nodes==8,
                     "Общая сцена должна отрисовать игрока, пять противников, четыре гнезда и четыре колонии")

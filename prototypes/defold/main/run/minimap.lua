@@ -1,42 +1,20 @@
 local Minimap = {}
 Minimap.__index = Minimap
+local State=require "main.run.map_state"
+local DynamicTexture=require "visual_core.dynamic_texture"
+local TEXTURE="discovered_map"
+local UNKNOWN=string.char(10,32,39,255)
+local WALL=string.char(25,57,66,255)
+-- Те же три условия среды, что на большой карте.
+local CONDITIONS={[0]=string.char(66,129,127,255),[1]=string.char(119,136,78,255),[2]=string.char(135,91,178,255)}
+local COLONY=string.char(114,237,203,255)
+local NEST=string.char(225,166,98,255)
+local THREAT=string.char(243,103,135,255)
+local PLAYER=string.char(224,255,240,255)
+local INTERVAL=.25
 
-local TEXTURE = "discovered_map"
-local UNKNOWN = string.char(10,32,39,255)
-local WALL = string.char(25,57,66,255)
-local COLD = string.char(66,129,127,255)
-local WARM = string.char(119,136,78,255)
-local COLONY = string.char(114,237,203,255)
-local NEST = string.char(225,166,98,255)
-local THREAT = string.char(243,103,135,255)
-local PLAYER = string.char(224,255,240,255)
-
-local function index(world,p)
-    return math.floor(p.y/world.tile_size)*world.w+math.floor(p.x/world.tile_size)+1
-end
-
-function Minimap.new(world)
-    local visible = {}
-    for i=1,world.w*world.h do visible[i]=UNKNOWN end
-    -- The minimap's first data row is world row y=0. Upload without vertical
-    -- flipping so the marker and explored terrain use the gameplay orientation.
-    local created=gui.new_texture(TEXTURE,world.w,world.h,"rgba",table.concat(visible),false)
-    return setmetatable({visible=visible,created=created},Minimap)
-end
-
-function Minimap:attach(node)
-    if self.created then gui.set_texture(node,TEXTURE) end
-end
-
-function Minimap:update(sim)
-    if not self.created then return end
+local function raster(sim,pixels)
     local world=sim.world
-    local player=index(world,sim.player)
-    local active=sim.boss_spawned and index(world,sim.boss_marker or world.boss_pos) or -1
-    local marker = player..":"..active..":"..sim.stage_index
-    if self.marker==marker then return end
-    self.marker=marker
-    local pixels=self.visible
     for i=1,world.w*world.h do
         local tile=UNKNOWN
         if sim.explored[i] then
@@ -44,22 +22,69 @@ function Minimap:update(sim)
             else
                 local x=((i-1)%world.w+.5)*world.tile_size
                 local y=(math.floor((i-1)/world.w)+.5)*world.tile_size
-                tile=world:biome(x,y)==1 and COLD or WARM
+                tile=CONDITIONS[world.conditions[world:biome(x,y)]] or CONDITIONS[0]
             end
         end
         pixels[i]=tile
     end
-    for _,colony in ipairs(world.colonies) do
-        local at=index(world,colony.pos)
-        if colony.visited then pixels[at]=COLONY end
+    for _,colony in ipairs(world.colonies or {}) do
+        local at=State.point_index(world,colony.pos)
+        if at and colony.visited then pixels[at]=COLONY end
     end
-    for _,nest in ipairs(world.nests) do
-        local at=index(world,nest.pos)
-        if sim.explored[at] and not nest.used then pixels[at]=NEST end
+    for _,nest in ipairs(world.nests or {}) do
+        local at=State.point_index(world,nest.pos)
+        if at and sim.explored[at] and not nest.used then pixels[at]=NEST end
     end
-    if active>=1 and active<=#pixels then pixels[active]=THREAT end
-    pixels[player]=PLAYER
-    gui.set_texture_data(TEXTURE,world.w,world.h,"rgba",table.concat(pixels),false)
+    local active=State.point_index(world,State.boss_active(sim))
+    if active then pixels[active]=THREAT end
+    local player=State.point_index(world,sim.player)
+    if player then pixels[player]=PLAYER end
+    return table.concat(pixels)
 end
 
+function Minimap.new(world)
+    local visible={}
+    for i=1,world.w*world.h do visible[i]=UNKNOWN end
+    local texture=DynamicTexture.new(TEXTURE,world.w,world.h,{flip_vertically=false})
+    local data=table.concat(visible)
+    DynamicTexture.upload(texture,data,0)
+    return setmetatable({visible=visible,texture=texture,data=data,revision=0},Minimap)
+end
+function Minimap:attach(node)
+    if DynamicTexture.is_ready(self.texture) then gui.set_texture(node,TEXTURE) end
+end
+
+function Minimap:update(sim)
+    local world=sim.world
+    local now=sim.elapsed or 0
+    local player=State.point_index(world,sim.player)
+    local active=State.point_index(world,State.boss_active(sim))
+    -- Смена мира и перемещение маркеров немедленны. Изменения ресурсов
+    -- при стоящем игроке проверяются не чаще 4 Гц; одинаковые байты не загружаются.
+    if self.world==world and self.sim==sim and self.player==player and self.active==active
+        and self.next_refresh and now<self.next_refresh and now>=(self.last_refresh or 0) then return end
+    self.world,self.sim,self.player,self.active=world,sim,player,active
+    self.last_refresh,self.next_refresh=now,now+INTERVAL
+    local data=raster(sim,self.visible)
+    if self.data==data and DynamicTexture.is_ready(self.texture) then return end
+    local revision=self.revision+1
+    if DynamicTexture.upload(self.texture,data,revision) then
+        self.revision,self.data=revision,data
+    end
+end
+
+function Minimap.test()
+    local world={w=3,h=2,tile_size=10,conditions={0,2},cells={0,0,0,0,0,0},
+        nests={{pos={x=15,y=5}}},colonies={},boss_pos={x=25,y=15}}
+    function world:biome(x) return x<10 and 1 or 2 end
+    local sim={world=world,player={x=5,y=5},explored={[1]=true,[2]=true,[3]=true,[6]=true},boss_spawned=true}
+    local pixels={}
+    local first=raster(sim,pixels)
+    assert(pixels[1]==PLAYER and pixels[2]==NEST and pixels[3]==CONDITIONS[2] and pixels[4]==UNKNOWN and pixels[6]==THREAT)
+    world.nests[1].used=true
+    sim.stage_transition=true
+    local second=raster(sim,pixels)
+    assert(first~=second and pixels[2]==CONDITIONS[2] and pixels[6]==CONDITIONS[2],"Stationary map must reflect depleted nest and defeated boss")
+    assert(second==raster(sim,pixels))
+end
 return Minimap

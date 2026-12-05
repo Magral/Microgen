@@ -1,5 +1,6 @@
 local MapView = {}
 local DynamicTexture = require "visual_core.dynamic_texture"
+local State = require "main.run.map_state"
 
 local MAP_TEXTURE = "microgen_detailed_map"
 local MAP_SCALE = 8
@@ -14,7 +15,7 @@ local RGB = {
 local MEMBRANE = {[2]={44,223,241}, [4]={185,228,76}, [6]={180,111,255}}
 
 local function cell_index(world, x, y)
-    return y * world.w + x + 1
+    return State.index(world,x,y)
 end
 
 local function cell_tint(world, x, y, sim, reveal)
@@ -36,18 +37,18 @@ local function upload(cache)
     if uploaded_map == cache then return end
     assert(cache.width == MAP_WIDTH and cache.height == MAP_HEIGHT,
         "microgen map dimensions differ from the shared texture contract")
-    local updated = DynamicTexture.upload(map_texture, cache.data, cache.key)
-    if updated or (map_texture.ready and map_texture.revision == cache.key) then
+    local updated = DynamicTexture.upload(map_texture, cache.data, cache)
+    if updated or (map_texture.ready and map_texture.revision == cache) then
         uploaded_map = cache
     end
 end
 
 local function raster_map(world, sim, reveal)
     local width, height = world.w * MAP_SCALE, world.h * MAP_SCALE
-    local seen_count = 0
-    if sim and not reveal then for _ in pairs(sim.explored or {}) do seen_count = seen_count + 1 end end
+    local explored=State.exploration(world,sim,reveal)
     local cache = sim and sim.map_raster_cache
-    local key = tostring(world.seed_value) .. ":" .. tostring(reveal) .. ":" .. tostring(seen_count)
+    -- Одинаковое количество открытых клеток не гарантирует одинаковую карту.
+    local key = tostring(world.seed_value)..":"..table.concat(world.conditions,",")..":"..explored
     if cache and cache.world == world and cache.key == key then return upload(cache) end
     local kinds = {}
     for y = 0, world.h - 1 do
@@ -121,10 +122,7 @@ local function raster_map(world, sim, reveal)
 end
 
 local function discovered(sim, world, point)
-    if not sim or not sim.explored or not point then return false end
-    local x = math.floor(point.x / world.tile_size)
-    local y = math.floor(point.y / world.tile_size)
-    return sim.explored[cell_index(world, x, y)] == true
+    return State.discovered(sim,world,point)
 end
 
 local function map_point(world, p, left, top, tile)
@@ -201,20 +199,22 @@ function MapView.grid(ui, world, sim, left, bottom, tile, reveal, labels, framel
             if not nest.used then consider(nest.pos) end
         end
         for _, cyst in ipairs(sim.cysts or {}) do
-            if not cyst.consumed then consider(cyst.pos) end
+            if State.cyst_available(cyst) then consider(cyst.pos) end
         end
-        target = target or (sim.boss_spawned and (sim.boss_marker or world.boss_pos) or nil)
+        target = target or State.boss_active(sim)
         draw_route(ui, world, sim.player, target, left, top, tile, reveal, sim)
     elseif labels and world.start and world.boss_pos then
         draw_route(ui, world, world.start, world.boss_pos, left, top, tile, true, nil)
     end
 
-    local function mark(point, color, radius, atlas, frame)
+    local function mark(point, color, radius, atlas, frame, exhausted)
+        if not State.point_index(world,point) then return end
         local x, y = map_point(world, point, left, top, tile)
         local size = radius * (frameless and 3.25 or 1.65)
         local halo=ui:image("cells","surge",x,y,size*1.85,size*1.85)
         gui.set_color(halo,vmath.vector4(color.x,color.y,color.z,.64))
-        ui:image(atlas, frame, x, y, size, size)
+        local icon=ui:image(atlas, frame, x, y, size, size)
+        if exhausted then gui.set_color(icon,vmath.vector4(.46,.51,.54,.75)) end
     end
     for _, colony in ipairs(world.colonies or {}) do
         if colony.visited or reveal or discovered(sim, world, colony.pos) then
@@ -224,21 +224,22 @@ function MapView.grid(ui, world, sim, left, bottom, tile, reveal, labels, framel
     for _, nest in ipairs(world.nests or {}) do
         if reveal or (sim and sim.explored and sim.explored[cell_index(world,
             math.floor(nest.pos.x / world.tile_size), math.floor(nest.pos.y / world.tile_size))]) then
-            mark(nest.pos, vmath.vector4(.98, .72, .33, 1), tile * .49, "cells", "field")
+            local tint=nest.used and vmath.vector4(.43,.48,.50,.75) or vmath.vector4(.98,.72,.33,1)
+            mark(nest.pos,tint,tile*.49,"cells","field",nest.used)
         end
     end
     if sim then
         for _, cyst in ipairs(sim.cysts or {}) do
             local gx = math.floor(cyst.pos.x / world.tile_size)
             local gy = math.floor(cyst.pos.y / world.tile_size)
-            if not cyst.consumed and (reveal or (sim.explored and sim.explored[cell_index(world, gx, gy)])) then
+            if State.cyst_available(cyst) and (reveal or State.discovered(sim,world,cyst.pos)) then
                 mark(cyst.pos, vmath.vector4(.82, .56, 1, 1), tile * .43,
                     "collectibles", "cyst_" .. tostring(cyst.tier or 1))
             end
         end
     end
-    local boss = (sim and sim.boss_marker) or world.boss_pos
-    if boss and (reveal or (sim and sim.boss_spawned) or discovered(sim, world, boss)) then
+    local boss = reveal and world.boss_pos or State.boss_active(sim)
+    if boss then
         mark(boss, vmath.vector4(1, .43, .49, 1), tile * .55, "collectibles", "core")
     end
     if sim and sim.player then
@@ -293,6 +294,8 @@ function MapView.screen(ui, sim, leave, zoom, set_zoom, locate)
     ui:text(1450,1020,"Биомасса  "..sim.build.biomass,1.06,mint)
     ui:button(2362,1016,90,86,"×",leave,false,1.4)
     ui:text(64,904,"Карта",1.74,pale)
+    local _,explored=State.exploration(world,sim,false)
+    ui:fit_text(64,858,string.format("Исследовано %.0f%%",100*explored/(world.w*world.h)),.78,dim,464,38)
     for biome=1,2 do
         local tint=MEMBRANE[2+world.conditions[biome]*2]
         local shade=vmath.vector4(tint[1]/255,tint[2]/255,tint[3]/255,1)
@@ -320,7 +323,7 @@ function MapView.screen(ui, sim, leave, zoom, set_zoom, locate)
     local legend = {
         {"cells", "player", "Твой организм", vmath.vector4(.88, 1, .96, 1)},
         {"collectibles", "bio", "Колония", vmath.vector4(.35, 1, .76, 1)},
-        {"cells", "field", "Гнездо", vmath.vector4(.98, .72, .33, 1)},
+        {"cells", "field", "Гнездо · серое истощено", vmath.vector4(.98, .72, .33, 1)},
         {"collectibles", "cyst_2", "Циста с наградой", vmath.vector4(.82, .56, 1, 1)},
         {"collectibles", "core", "Главная угроза", vmath.vector4(1, .43, .49, 1)},
         {nil, nil, "Ценный нутриент", vmath.vector4(.84, .68, 1, 1)},
