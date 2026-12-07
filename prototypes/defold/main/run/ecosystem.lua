@@ -88,7 +88,7 @@ local function cycle(state,world)
         -- ограничено количеством добычи и численностью хищников.
         local target=z.grazers>=z.scavengers and "grazers" or "scavengers"
         local extra=event and z.predators>=4 and event.catch or 0
-        local caught=min(z[target],floor(z.predators/4)+extra)
+        local caught=min(z[target],24,floor(z.predators/4)+extra)
         z.target,z.caught=target,caught
         z[target]=z[target]-caught
         state.hunted=state.hunted+caught
@@ -152,6 +152,15 @@ function M.test_events()
             and a.food==restored.zones[1].food and a.detritus==restored.zones[1].detritus
             and a.caught==restored.zones[1].caught,"Event restore must reproduce the next cycle")
     end
+    -- Сохраняем прежний допустимый диапазон caught при максимуме
+    -- фоновых хищников: старое восстановление ограничивает его 24.
+    local world={seed_value=147,conditions={2,2}}
+    local state=M.new(world)
+    state.tick=Events.first(world,1)-1
+    state.zones[1].grazers,state.zones[1].predators=CAP,CAP
+    M.update(state,world,2)
+    assert(state.zones[1].caught==24 and M.restore(world,state).zones[1].caught==24,
+        "Hunting event must preserve legacy catch cap")
 end
 function M.test(world)
     local a,b=M.new(world),M.new(world)
