@@ -2190,6 +2190,14 @@ local function prepare_visual_capture(app,scene_name)
         cyst.pos={x=center+180,y=y+110}
         cyst.rare=assert(require("main.run.rare_encounters").select(147,4,3,"map:5"))
     end
+    local mg28=sys.get_config_string("microgen.mg28_capture","0")=="1"
+    if mg28 then
+        assert(scene_name=="family_goals")
+        app.store.profile.legacy.lineage={predator=4,toxic=2,colony=0}
+        app.store.profile.legacy.branch_preference="colony"
+        app.store.profile.legacy=Legacy.normalize(app.store.profile)
+    end
+    app.capture_mg28=mg28
     app.capture_mg27=mg27
     app.capture_mg26=mg26
     app.capture_mg25=mg25
@@ -2245,7 +2253,7 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="evolution" then Panels.catalog(app,"evolutions",1,function() end,mg26 and "cilia" or "tentacle")
     elseif scene_name=="research" then Panels.legacy(app,"research",1,function() end)
     elseif scene_name=="imprints" then Panels.legacy(app,"imprint",1,function() end)
-    elseif scene_name=="family_goals" then Panels.legacy(app,"goals",1,function() end)
+    elseif scene_name=="family_goals" then Panels.legacy(app,mg28 and "lineage" or "goals",1,function() end)
     elseif scene_name~="run" and scene_name~="dense_combat" then hide_visual_capture_hud(app) end
     app.focused=true
     app.toast_time=0
@@ -2707,6 +2715,19 @@ function init(self)
         assert(press_modal_button("Исследования") and app.screen=="legacy_research","Goal must link to research")
         check_window()
         print("MICROGEN MG15 FAMILY GOALS UI READY")
+        local lineage_profile=Copy(app.store.profile)
+        app.store.profile.legacy.lineage={predator=4,toxic=2,colony=0}
+        app.store.profile.legacy=Legacy.normalize(app.store.profile)
+        Panels.legacy(app,"lineage",1);check_window()
+        assert(has_modal_text("Линии наследия") and has_modal_text("Хищная линия")
+            and has_modal_text("ЖИЗНЕЙ 6 · ФОРМ 2/3"),"Lineage panel must display actual experience")
+        Panels.legacy(app,"trait",1);check_window()
+        local traits=Legacy.normalize(app.store.profile).traits
+        local found=false
+        for _,id in ipairs(traits) do if id=="dense" then found=true end end
+        assert(found,"Lineage trait must be unlocked in trait panel")
+        app.store.profile=lineage_profile
+        print("MICROGEN MG28 UI READY")
         app:inventory(1,true);check_window()
         app:stock_sources(true);check_window()
         app:pause();check_window()
@@ -3427,6 +3448,11 @@ function update(self,dt)
                     assert(app.modal.live_portrait,"Нужен живой портрет организма")
                 end
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4 level=41 menu=ready")
+            elseif app.capture_scene=="family_goals" and app.capture_mg28 then
+                local inheritance=Legacy.normalize(app.store.profile)
+                local total,forms=Legacy.lineage_progress(inheritance)
+                assert(app.screen=="legacy" and total==6 and forms==2 and inheritance.branch_preference=="colony")
+                print("MICROGEN MG28 CAPTURE READY scene=family_goals")
             elseif app.capture_scene=="family_goals" then
                 local goals=Legacy.goals(app.store.profile)
                 assert(app.screen=="legacy" and #goals==4 and goals[1].current==2 and goals[1].target==4

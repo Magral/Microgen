@@ -281,6 +281,14 @@ function Store:select_form(id)
     return self:write_profile(profile)
 end
 
+function Store:select_lineage_branch(id)
+    if id~="" and not legacy.FORMS[id] then return false end
+    if id~="" and legacy.lineage_progress(self.profile.legacy)<3 then return false end
+    local profile=util.copy(self.profile)
+    profile.legacy.branch_preference=id
+    return self:write_profile(profile)
+end
+
 function Store:toggle_trait(id)
     if not util.index(self.profile.legacy.traits, id) then return false end
     local profile = util.copy(self.profile)
@@ -332,6 +340,7 @@ function Store:load_preset(index)
     local profile = util.copy(self.profile)
     profile.legacy.selected_form, profile.legacy.selected_imprint = preset.form, preset.imprint
     profile.legacy.equipped_traits, profile.legacy.morphology_seed = util.copy(preset.traits), preset.seed
+    profile.legacy.branch_preference=preset.preferred_branch or ""
     return self:write_profile(profile)
 end
 

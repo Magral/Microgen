@@ -13,6 +13,8 @@ M.TRAITS = {
     sensory = {name = "Чувствительная мембрана", research = "sensory", desc = "Обнаружение ценных ресурсов +160.", tradeoff = "Скорость −5%.", visual = "Рецепторные выступы по краю тела."},
     folds = {name = "Пищеварительные складки", research = "folds", desc = "Переваривание отделённых фрагментов быстрее на 20%.", tradeoff = "Получаемое лечение −10%.", visual = "Глубокие складки пищеварительной ткани."},
     receptive = {name = "Генетическая восприимчивость", research = "receptive", desc = "Вес выбранной ветви мутаций: 1,75 вместо 1,35.", tradeoff = "Получаемая ДНК −5%.", visual = "Светящиеся рецепторные камеры."},
+    streamlined = {name = "Плавучие вакуоли", desc = "Скорость +4%.", tradeoff = "Разгон и торможение на 20% медленнее.", visual = "Удлинённые доли.", lives = 3},
+    dense = {name = "Плотная оболочка", desc = "Контактный урон −5%.", tradeoff = "Получаемое лечение −5%.", visual = "Плотные ткани и дополнительные ядра.", lives = 6, forms = 2},
 }
 M.RESEARCH = {
     toxic = {name = "Железистая форма", branch = "structure", cost = 4, requires = {}, effect = "Открывает железистый старт с кислотой и сигнатурную осмотическую вакуоль.", visual = "Мягкое складчатое тело и железы."},
@@ -29,7 +31,7 @@ M.BRANCHES = {
     memory = "Генетическая память",
 }
 M.FORM_IDS = {"predator", "toxic", "colony"}
-M.TRAIT_IDS = {"elastic", "sensory", "folds", "receptive"}
+M.TRAIT_IDS = {"elastic", "sensory", "folds", "receptive", "streamlined", "dense"}
 M.RESEARCH_IDS = {"toxic", "colony", "elastic", "sensory", "folds", "receptive", "memory"}
 M.MAX_PENDING_QUEUE = 8
 
@@ -39,6 +41,7 @@ function M.defaults()
         selected_form = "predator", selected_imprint = "", morphology_seed = 1, focus = "",
         knowledge = {structure = 0, adaptation = 0, memory = 0}, imprints = {}, pending = {},
         pending_queue = {}, presets = {}, history = {},
+        lineage = {predator=0,toxic=0,colony=0}, branch_preference = "",
     }
 end
 
@@ -90,7 +93,39 @@ local function imprints(raw)
     return result
 end
 
-local function selection(legacy, form, traits, imprint, seed)
+-- Долгосрочный опыт считается только по завершённым жизням от 60 с.
+-- Старый профиль получает нижнюю оценку по доступным записям истории.
+local function normalize_lineage(raw)
+    local counts,history={predator=0,toxic=0,colony=0},{predator=0,toxic=0,colony=0}
+    for _,entry in ipairs(util.array_or_empty(raw.history)) do
+        if type(entry)=="table" and history[entry.form]~=nil and util.integer(entry.elapsed)>=60
+            and util.string(entry.outcome)~="" then history[entry.form]=history[entry.form]+1 end
+    end
+    local saved=util.table(raw.lineage)
+    for _,form in ipairs(M.FORM_IDS) do
+        counts[form]=math.max(history[form],util.clamp(util.integer(saved[form]),0,util.MAX_INTEGER))
+    end
+    return counts
+end
+
+function M.lineage_progress(legacy)
+    local total,forms=0,0
+    for _,form in ipairs(M.FORM_IDS) do
+        local n=util.table(legacy.lineage)[form] or 0
+        total=math.min(util.MAX_INTEGER,total+n)
+        if n>0 then forms=forms+1 end
+    end
+    return total,forms
+end
+
+function M.lineage_trait(legacy,id)
+    local spec=M.TRAITS[id]
+    if not spec or not spec.lives then return false end
+    local lives,forms=M.lineage_progress(legacy)
+    return lives>=spec.lives and forms>=(spec.forms or 1)
+end
+
+local function selection(legacy, form, traits, imprint, seed, branch_preference)
     if form == "division" then form = "colony" end
     form = util.index(legacy.forms, form) and form or "predator"
     local equipped = {}
@@ -98,10 +133,13 @@ local function selection(legacy, form, traits, imprint, seed)
         if util.index(legacy.traits, trait) then equipped[#equipped + 1] = trait end
     end
     local inherited = util.find(legacy.imprints, imprint)
+    local lives=M.lineage_progress(legacy)
+    local preferred=lives>=3 and M.FORMS[branch_preference] and branch_preference or ""
     return {
         form = form, traits = equipped, imprint = inherited and imprint or "",
         seed = util.clamp(util.integer(seed, 1), 1, 2147483646),
-        branch = M.FORMS[form].branch, ancestry_recipe = inherited and util.copy(inherited.recipe) or {},
+        branch = preferred~="" and preferred or M.FORMS[form].branch, preferred_branch=preferred,
+        ancestry_recipe = inherited and util.copy(inherited.recipe) or {},
     }
 end
 
@@ -125,8 +163,9 @@ function M.normalize(profile)
     for _, id in ipairs(M.FORM_IDS) do
         if util.index(clean.research, M.FORMS[id].research) then clean.forms[#clean.forms + 1] = id end
     end
+    clean.lineage=normalize_lineage(raw)
     for _, id in ipairs(M.TRAIT_IDS) do
-        if util.index(clean.research, id) then clean.traits[#clean.traits + 1] = id end
+        if util.index(clean.research, id) or M.lineage_trait(clean,id) then clean.traits[#clean.traits + 1] = id end
     end
     clean.imprints, clean.pending = imprints(raw.imprints), imprints(raw.pending)
     for _, life in ipairs(util.array_or_empty(raw.pending_queue)) do
@@ -135,16 +174,17 @@ function M.normalize(profile)
         if #candidates > 0 then clean.pending_queue[#clean.pending_queue + 1] = candidates end
     end
     if #clean.pending == 0 and #clean.pending_queue > 0 then clean.pending = table.remove(clean.pending_queue, 1) end
-    local active = selection(clean, raw.selected_form, raw.equipped_traits, raw.selected_imprint, raw.morphology_seed)
+    local active = selection(clean, raw.selected_form, raw.equipped_traits, raw.selected_imprint, raw.morphology_seed,raw.branch_preference)
     clean.selected_form, clean.equipped_traits = active.form, active.traits
     clean.selected_imprint, clean.morphology_seed = active.imprint, active.seed
+    clean.branch_preference=active.preferred_branch
     if M.RESEARCH[raw.focus] and not util.index(clean.research, raw.focus) then clean.focus = raw.focus end
     local knowledge = util.table(raw.knowledge)
     for branch in pairs(M.BRANCHES) do clean.knowledge[branch] = util.clamp(util.integer(knowledge[branch]), 0, 3) end
     for _, preset in ipairs(util.array_or_empty(raw.presets)) do
         if #clean.presets == 6 then break end
         if type(preset) == "table" then
-            local entry = selection(clean, preset.form, preset.traits, preset.imprint, preset.seed)
+            local entry = selection(clean, preset.form, preset.traits, preset.imprint, preset.seed,preset.preferred_branch)
             entry.name = util.limit_text(util.string(preset.name, "Набор"), 32)
             clean.presets[#clean.presets + 1] = entry
         end
@@ -169,7 +209,7 @@ end
 
 function M.loadout(profile)
     local legacy = M.normalize(profile)
-    return selection(legacy, legacy.selected_form, legacy.equipped_traits, legacy.selected_imprint, legacy.morphology_seed)
+    return selection(legacy, legacy.selected_form, legacy.equipped_traits, legacy.selected_imprint, legacy.morphology_seed,legacy.branch_preference)
 end
 
 function M.focus_progress_in(profile, legacy, id)
@@ -260,6 +300,9 @@ function M.complete(profile, sim)
         else
             return false
         end
+    end
+    if elapsed>=60 and legacy.lineage[loadout.form]~=nil then
+        legacy.lineage[loadout.form]=math.min(util.MAX_INTEGER,legacy.lineage[loadout.form]+1)
     end
     local candidate_ids = {}
     for index, entry in ipairs(candidates) do candidate_ids[index] = entry.id end

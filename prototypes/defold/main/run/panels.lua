@@ -338,11 +338,12 @@ function Panels.legacy(app,section,page,leave)
             {"Наборы","presets","collectibles","core",#legacy.presets.." сохранённых сборок",Interface.color("8fb8ed")},
             {"Постоянные улучшения","upgrades","icons","icon_regen","Усиления для следующих поколений",Interface.color("86e29b")},
             {"Цели семейства","goals","collectibles","core","Открытия и освоение новых стадий",Interface.color("e3ca83")},
+            {"Линии наследия","lineage","icons","icon_metabolism","Опыт форм и выбор ветви",Interface.color("a3d8c8")},
         }
         for i,item in ipairs(categories) do
             local column=(i-1)%3
             local row=math.floor((i-1)/3)
-            local x=i>=7 and (875+(i-7)*710) or 520+column*710
+            local x=520+column*710
             local y=690-row*230
             local callback=item[2]=="equipment" and function() app:inventory(1,false) end
                 or function() Panels.legacy(app,item[2],1,back) end
@@ -370,6 +371,22 @@ function Panels.legacy(app,section,page,leave)
         end
         Panels.list(ui,"Цели семейства","Достижения сохраняются · свободный выбор пути",rows,1,open_page,root)
         return
+    elseif section=="lineage" then
+        local total,forms=Legacy.lineage_progress(legacy)
+        local chosen=Legacy.loadout(profile).branch
+        for _,id in ipairs(Legacy.FORM_IDS) do
+            local entry=Legacy.FORMS[id]
+            local count=legacy.lineage[id]
+            rows[#rows+1]={title=entry.name.." линия",icon=entry.organ,meta="ЗАВЕРШЕНО ЖИЗНЕЙ · "..count,
+                detail=total>=3 and "Предпочтение мутаций этой ветви. Стартовая форма не меняется." or "Выбор ветви после трёх жизней от 60 с.",
+                extra=chosen==id and "Текущая ветвь" or nil,color=chosen==id and ui.colors.mint or ui.colors.dim,
+                label=total>=3 and "Выбрать" or nil,action=total>=3 and function() edit("select_lineage_branch",id) end or nil}
+        end
+        rows[#rows+1]={title="Наследственный опыт",icon="metabolism",meta=string.format("ЖИЗНЕЙ %d · ФОРМ %d/3",total,forms),
+            detail="Вакуоли: 3 жизни. Оболочка: 6 жизней и 2 формы.",extra=legacy.branch_preference=="" and "Ветвь по форме" or "Свободный выбор ветви",
+            label="По форме",action=function() edit("select_lineage_branch","") end}
+        Panels.list(ui,"Линии наследия","Учитываются завершённые жизни от 60 с · без обязательных усилений",rows,1,open_page,root)
+        return
     elseif section=="form" then
         for _,id in ipairs(legacy.forms) do
             local entry = Legacy.FORMS[id]
@@ -378,17 +395,26 @@ function Panels.legacy(app,section,page,leave)
                 action=function() edit("select_form",id) end}
         end
     elseif section=="trait" then
-        local trait_icons={elastic="speed",sensory="magnet",folds="devour",receptive="infection"}
+        local trait_icons={elastic="speed",sensory="magnet",folds="devour",receptive="infection",streamlined="speed",dense="armor"}
         for _,id in ipairs(legacy.traits) do
             local entry = Legacy.TRAITS[id]
             local chosen = false
             for _,selected in ipairs(legacy.equipped_traits) do if selected==id then chosen=true end end
             rows[#rows+1] = {title=entry.name,icon=trait_icons[id],meta=chosen and "УСТАНОВЛЕН" or "ДОСТУПЕН",
-                detail=entry.desc,extra_color=chosen and ui.colors.mint or ui.colors.dim,
+                detail=entry.desc.." "..entry.tradeoff,extra=entry.visual,extra_color=chosen and ui.colors.mint or ui.colors.dim,
                 label=chosen and "Снять" or "Выбрать",action=function() edit("toggle_trait",id) end}
         end
+        for _,id in ipairs({"streamlined","dense"}) do
+            if not require("main.run.meta_util").index(legacy.traits,id) then
+                local entry=Legacy.TRAITS[id]
+                rows[#rows+1]={title=entry.name,icon=trait_icons[id],meta="ЕЩЁ НЕ ОТКРЫТ",
+                    detail=entry.desc.." "..entry.tradeoff,
+                    extra=id=="streamlined" and "Нужно 3 жизни от 60 с" or "Нужно 6 жизней · 2 формы",
+                    label="Линии",action=function() Panels.legacy(app,"lineage",1,root) end,color=ui.colors.dim}
+            end
+        end
     elseif section=="imprint" then
-        local trait_icons={elastic="speed",sensory="magnet",folds="devour",receptive="infection"}
+        local trait_icons={elastic="speed",sensory="magnet",folds="devour",receptive="infection",streamlined="speed",dense="armor"}
         for _,item in ipairs(legacy.pending) do
             local trait_id=item.id:match("^trait:(.+)$")
             rows[#rows+1] = {title=item.name,art_id=item.id,icon=Catalog.ORGANS[item.id] and item.id or trait_id and trait_icons[trait_id],
@@ -424,7 +450,7 @@ function Panels.legacy(app,section,page,leave)
             rows[#rows+1] = {title=item.name or ("Набор "..i),label="Применить",action=function() edit("load_preset",i) end}
         end
     end
-    local names = {form="Форма",trait="Признаки",imprint="Отпечатки",research="Исследования",equipment="Организм",presets="Наборы",upgrades="Постоянные улучшения"}
+    local names = {form="Форма",trait="Признаки",imprint="Отпечатки",research="Исследования",equipment="Организм",presets="Наборы",upgrades="Постоянные улучшения",lineage="Линии наследия"}
     Panels.list(ui,names[section],nil,rows,page,open_page,root)
 end
 

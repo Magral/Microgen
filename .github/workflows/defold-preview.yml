@@ -470,6 +470,7 @@ jobs:
               grep -Fq "MICROGEN RECOMMENDATIONS READY" "$log"
               grep -Fq "MICROGEN MG12 SUPPORT HINT READY" "$log"
               grep -Fq "MICROGEN MG27 UI READY" "$log"
+              grep -Fq "MICROGEN MG28 UI READY" "$log"
               grep -Fq "MICROGEN MG15 FAMILY GOALS UI READY" "$log"
               grep -Fq "MICROGEN MG13 ECOLOGY READY seeds=8 ticks=300 checkpoint=1" "$log"
               grep -Fq "MICROGEN MG13 ECOLOGY MOTION READY" "$log"
@@ -558,6 +559,7 @@ jobs:
                 grep -Fq "MICROGEN MG12 CATALOG READY specializations=30 temporary=9 synergies=16 evolutions=11" "$log"
                 grep -Fq "MICROGEN MG26 HYBRIDS READY pairs=3 temporary=3 evolutions=2 restore=1" "$log"
                 grep -Fq "MICROGEN MG27 ENCOUNTERS READY species=3 seeds=6 restore=1 rng=1 bounded=1" "$log"
+                grep -Fq "MICROGEN MG28 LINEAGE READY lives=6 forms=2 migration=1 duplicate=1 family=1 preset=1 restore=1" "$log"
                 grep -Fq "MICROGEN MG12 SURVIVAL CONTROL READY forms=3 seeds=6 exact_outcomes=18" "$log"
                 grep -Fq "MICROGEN MG14 BOSS PHASES READY seeds=3 phases=3 checkpoint=1" "$log"
                 grep -Fq "MICROGEN MG14 MINIBOSS PATTERNS READY patterns=2 rays=5 checkpoint=1" "$log"
@@ -819,6 +821,27 @@ jobs:
           path: |
             ${{ runner.temp }}/defold-smoke/mg27/*.png
             ${{ runner.temp }}/defold-smoke/mg27/*.log
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Capture MG28 lineage
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg28-capture]') }}
+        timeout-minutes: 3
+        working-directory: prototypes/defold
+        run: |
+          mkdir -p "$RUNNER_TEMP/defold-smoke/mg28"
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash tools/capture_mg28.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/mg28"
+
+      - name: Upload MG28 visual evidence
+        if: ${{ !cancelled() && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg28-capture]') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-MG28-Visual
+          path: |
+            ${{ runner.temp }}/defold-smoke/mg28/*.png
+            ${{ runner.temp }}/defold-smoke/mg28/*.log
           if-no-files-found: warn
           retention-days: 90
 

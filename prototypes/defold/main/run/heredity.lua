@@ -3,7 +3,7 @@ local genome = require "main.run.genome"
 local catalog = require "main.run.catalog"
 local M = {}
 
-M.TRAITS = {"elastic", "sensory", "folds", "receptive"}
+M.TRAITS = {"elastic", "sensory", "folds", "receptive", "streamlined", "dense"}
 local FORM_FAMILIES = {predator = 1, toxic = 0, colony = 4}
 
 function M.normalize(source)
@@ -54,7 +54,18 @@ function M.recipe(loadout)
     if util.index(traits, "elastic") then recipe.stretch, recipe.asymmetry = 1.12, 0.13 end
     if util.index(traits, "sensory") then recipe.membrane = 1 end
     if util.index(traits, "folds") then recipe.membrane = 2 end
+    if util.index(traits,"streamlined") then recipe.stretch=math.max(recipe.stretch,1.10);recipe.lobes=3 end
+    if util.index(traits,"dense") then recipe.tissue=2;recipe.nuclei=math.max(2,recipe.nuclei) end
     return recipe
 end
 
+-- Побочные эффекты ограничены и не меняют базовые параметры без выбора признака.
+function M.motion_modifiers(traits)
+    if util.index(traits,"streamlined") then return 1.04,1.20 end
+    return 1,1
+end
+function M.dense_modifiers(traits)
+    if util.index(traits,"dense") then return .95,.95 end
+    return 1,1
+end
 return M

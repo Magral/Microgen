@@ -43,6 +43,8 @@ function Simulation.new(seed, unlocked, upgrades, branch, loadout)
     }, Simulation)
     self.player, self.previous_player = self.world.start, self.world.start
     self.inherited_traits = Heredity.traits(self.run_loadout)
+    self.lineage_speed,self.lineage_inertia=Heredity.motion_modifiers(self.inherited_traits)
+    self.lineage_contact,self.lineage_healing=Heredity.dense_modifiers(self.inherited_traits)
     self.player_genome = next(self.run_loadout) and Heredity.recipe(self.run_loadout) or Genome.create(seed, 0, "player", 0)
     self.facing = self.player_genome.rotation
     self.tissue_pigment = V.pigment(Genome.colors(self.player_genome)[1])
@@ -943,6 +945,7 @@ function Simulation:step(dt, x, y)
     end
     local inertia = self:has_trait("elastic") and 0.13 or 0.2
     if self:has_trait("sensory") then speed = speed * 0.95 end
+    speed,inertia=speed*self.lineage_speed,inertia*self.lineage_inertia
     local magnitude = max(1, sqrt(x * x + y * y))
     x, y = x * speed / magnitude, y * speed / magnitude
     local response = exp(-dt / inertia)
@@ -1290,6 +1293,9 @@ function Simulation.restore(saved)
     self.rng.state = copy(saved.rng_state)
     self.combat_stats = Stats.restore(saved.combat_stats)
     self.run_loadout = Heredity.normalize(saved.run_loadout)
+    self.inherited_traits=Heredity.traits(self.run_loadout)
+    self.lineage_speed,self.lineage_inertia=Heredity.motion_modifiers(self.inherited_traits)
+    self.lineage_contact,self.lineage_healing=Heredity.dense_modifiers(self.inherited_traits)
     self.build.form=self.run_loadout.form or ""
     self.absorbed=finite(self.absorbed) and max(0,floor(self.absorbed)) or 0
     -- Старые отложенные волны прежней кнопки «Сбор колонии» больше не используются.

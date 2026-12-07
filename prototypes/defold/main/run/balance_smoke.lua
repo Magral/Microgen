@@ -3191,8 +3191,67 @@ local function validate_rare_encounters()
     print("MICROGEN MG27 ENCOUNTERS READY species=3 seeds=6 restore=1 rng=1 bounded=1")
 end
 
+local function validate_lineage()
+    local Heredity=require("main.run.heredity")
+    local migrated={legacy={history={
+        {form="predator",elapsed=60,outcome="death"},
+        {form="predator",elapsed=75,outcome="death"},
+        {form="toxic",elapsed=90,outcome="death"},
+        {form="colony",elapsed=59,outcome="death"},
+    }}}
+    local clean=Legacy.normalize(migrated)
+    local lives,forms=Legacy.lineage_progress(clean)
+    assert(lives==3 and forms==2 and Legacy.lineage_trait(clean,"streamlined")
+        and not Legacy.lineage_trait(clean,"dense") and clean.branch_preference=="")
+    migrated.legacy=clean
+    assert(Legacy.lineage_progress(Legacy.normalize(migrated))==3,"Migration must be idempotent")
+    local records={}
+    local backend={get_save_file=function(_,name) return name end,
+        load=function(path) return Util.copy(records[path]) end,
+        save=function(path,record) records[path]=Util.copy(record);return true end}
+    local store=SaveStore.new("mg28-lineage",backend)
+    assert(store:create_family("Линия","predator"))
+    local family=store:family_id()
+    assert(not store:select_lineage_branch("toxic") and not store:toggle_trait("streamlined"))
+    for i=1,6 do
+        local form=i<=4 and "predator" or "toxic"
+        local sim=Simulation.new(147,nil,nil,form,{form=form,branch=form,seed=147})
+        sim.family_id,sim.elapsed,sim.outcome=family,60,"death"
+        local token="mg28-life-"..i
+        assert(store:finish_run(sim,token,0) and store:finish_run(sim,token,0))
+        assert(Legacy.lineage_progress(store.profile.legacy)==i,"Duplicate life must not advance lineage")
+    end
+    assert(Legacy.lineage_trait(store.profile.legacy,"dense") and store:toggle_trait("streamlined") and store:toggle_trait("dense"))
+    assert(store:select_lineage_branch("colony") and store:save_preset("Линия") and store:select_lineage_branch("")
+        and store:load_preset(1))
+    local loadout=Legacy.loadout(store.profile)
+    assert(loadout.form=="predator" and loadout.branch=="colony" and #loadout.traits==2)
+    local sim=Simulation.new(147,nil,nil,loadout.branch,loadout)
+    local base=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
+    assert(sim.build.branch=="colony" and sim.build:rank("devour")==base.build:rank("devour")
+        and sim.max_hp==base.max_hp)
+    near(sim.lineage_speed,1.04);near(sim.lineage_inertia,1.20)
+    near(sim.lineage_contact,.95);near(sim.lineage_healing,.95)
+    assert(sim.player_genome.stretch>=1.10 and sim.player_genome.tissue==2 and sim.player_genome.nuclei>=2)
+    assert(Heredity.motion_modifiers({})==1 and Heredity.dense_modifiers({})==1)
+    local copy=assert(Simulation.restore(sim:snapshot()))
+    assert(copy.build.branch=="colony" and copy:has_trait("streamlined") and copy:has_trait("dense"))
+    near(copy.lineage_speed,sim.lineage_speed);near(copy.lineage_contact,sim.lineage_contact)
+    sim.hp,base.hp=50,50
+    sim:heal_player(10);base:heal_player(10)
+    near(sim.hp,59.5);near(base.hp,60)
+    assert(store:create_family("Отдельная","predator"))
+    assert(Legacy.lineage_progress(store.profile.legacy)==0 and not store:toggle_trait("dense"))
+    assert(store:select_family(family))
+    local reopened=SaveStore.new("mg28-lineage",backend)
+    reopened:load_profile()
+    assert(Legacy.lineage_progress(reopened.profile.legacy)==6 and Legacy.loadout(reopened.profile).branch=="colony")
+    print("MICROGEN MG28 LINEAGE READY lives=6 forms=2 migration=1 duplicate=1 family=1 preset=1 restore=1")
+end
+
 function M.run()
     require("main.run.audio_smoke").run()
+    validate_lineage()
     validate_rare_encounters()
     validate_mg15_family_goals()
     validate_mg15_research_progress()
