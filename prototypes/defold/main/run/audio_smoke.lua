@@ -6,7 +6,7 @@ function M.run()
     local backend={
         play=function(url,options,callback)
             local id=#calls+1
-            calls[id]={url=url,gain=options.gain,callback=callback}
+            calls[id]={url=url,gain=options.gain,speed=options.speed,callback=callback}
             return id
         end,
         stop=function(url,options) stopped[#stopped+1]={url=url,id=options.play_id} end,
@@ -61,6 +61,25 @@ function M.run()
     for _,voice in ipairs(audio.voices) do assert(voice.id~=id,"Completion must release the voice") end
     step(.1,{},false,false)
     assert(not next(audio.pending))
+    -- Новый изолированный проход: важные сигналы не изменяют высоту тона,
+    -- тихое поглощение разнообразнее; движение приглушается и восстанавливается.
+    audio:stop()
+    for _=1,20 do step(.1) end
+    local normal=audio.movement_gain
+    step(.1,{{kind="absorb"}});local first=calls[#calls].speed
+    step(.8,{{kind="absorb"}});local second=calls[#calls].speed
+    assert(first==.96 and second==1.02,"Absorption variants must be bounded and deterministic")
+    step(.1,{{kind="attack_warning"}})
+    assert(calls[#calls].url=="/audio#attack_warning" and calls[#calls].speed==1)
+    for _=1,4 do step(.1) end
+    assert(audio.movement_gain<normal*.8 and audio.movement_gain>normal*.4,"Warning must duck movement")
+    for _=1,20 do step(.1) end
+    assert(audio.movement_gain>normal*.95,"Movement must recover after warning")
+    step(.5,{{kind="reward",tier=3}},true)
+    assert(calls[#calls].url=="/audio#reward_rare" and calls[#calls].speed==.94)
+    audio:stop()
+    assert(audio.duck_until==0 and audio.absorb_serial==0 and #audio.voices==6)
+    print("MICROGEN MG29 AUDIO POLISH READY variants=3 legendary=1 duck=1 recovery=1")
     print("MICROGEN MG16 AUDIO MIX READY variants=3 voices=6 priority=1 pause=1")
     print("MICROGEN MG16 AUDIO GAIN READY variants=3 reward_menu=1 completion=1")
 end

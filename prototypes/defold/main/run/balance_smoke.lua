@@ -2934,6 +2934,20 @@ local function validate_world_label_layout()
     local c=fake.world_label_positions[3]
     assert(third and c and not (c.x+c.width*.5>right-560 and c.y+c.height*.5>top-210),
         "World labels must avoid minimap and top-right buttons, including safe area")
+    -- Редкая клетка не получает чужой далёкий якорь, даже если
+    -- свободное место имеется в другой части экрана.
+    Scene.reset_world_label_layout(fake)
+    fake.hud_visible=false
+    local near_anchor={x=width*.5,y=height*.5}
+    local local_label=Scene.place_world_label(fake,near_anchor,"Симбионт",.68,128)
+    assert(local_label and #fake.world_label_positions==1)
+    local local_slot=fake.world_label_positions[1]
+    assert((local_slot.x-near_anchor.x)^2+(local_slot.y-near_anchor.y)^2<=128^2)
+    Scene.reset_world_label_layout(fake)
+    Scene.reserve_world_label_obstacle(fake,near_anchor,300,300)
+    assert(not Scene.place_world_label(fake,near_anchor,"Симбионт",.68,128)
+        and #fake.world_label_positions==0,"Local labels must not jump to a remote object")
+    print("MICROGEN MG29 LOCAL LABEL READY limit=128 blocked=1")
     print("MICROGEN WORLD LABEL LAYOUT READY hud=clear objects=clear labels=2")
 end
 

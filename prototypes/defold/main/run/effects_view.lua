@@ -303,14 +303,17 @@ function Effects.draw_batch(scene, sim)
         end
     end
     local start=scene.effects.count
-    scene.secondary_limit=start+36
+    local budget=scene.dense_combat and 24 or 36
+    local per_kind=scene.dense_combat and 1 or 2
+    local maximum=scene.dense_combat and 7 or 10
+    scene.secondary_limit=start+budget
     local kinds={}
     local drawn=0
     for i=#entries,1,-1 do
         local fx=entries[i]
         local kind=fx.type
         if not essential[kind] and kind~="damage" and kind~="heal" and kind~="lash"
-            and (kinds[kind] or 0)<2 and drawn<10 and scene.effects.count-start<36
+            and (kinds[kind] or 0)<per_kind and drawn<maximum and scene.effects.count-start<budget
             and (fx.max or 0)-(fx.life or 0)<=.48 then
             local before=scene.effects.count
             scene.secondary_effect=true
@@ -340,7 +343,7 @@ function Effects.draw_field(scene, field, time, compact)
         if field.hostile then
             wave(scene,"ring",p,r,color,clamp(field.life/.5)*.72,0,nil,scene.fields)
         else
-            wave(scene,"skin",p,r,color,clamp(field.life/.5)*.10,field.pos.x*.2,nil,scene.fields)
+            wave(scene,"skin",p,r,color,clamp(field.life/.5)*.075,field.pos.x*.2,nil,scene.fields)
         end
         return
     end

@@ -2197,6 +2197,13 @@ local function prepare_visual_capture(app,scene_name)
         app.store.profile.legacy.branch_preference="colony"
         app.store.profile.legacy=Legacy.normalize(app.store.profile)
     end
+    local mg29=sys.get_config_string("microgen.mg29_capture","0")=="1"
+    if mg29 and scene_name=="run" then
+        local cyst=sim.cysts[2]
+        cyst.pos={x=center+180,y=y+110}
+        cyst.rare=assert(require("main.run.rare_encounters").select(147,4,3,"map:5"))
+    end
+    app.capture_mg29=mg29
     app.capture_mg28=mg28
     app.capture_mg27=mg27
     app.capture_mg26=mg26
@@ -3538,6 +3545,15 @@ function update(self,dt)
                 print(string.format("MICROGEN MENU PROFILE scene=%s open_ms=%.2f ready_ms=%.2f builds=%d max_build_ms=%.2f",
                     app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
+            end
+            if app.capture_mg29 then
+                if app.capture_scene=="dense_combat" then
+                    assert(counts.dense and counts.secondary<=24 and counts.status<=20
+                        and counts.hostile_fields==1 and counts.friendly_fields==8 and counts.feedback>0)
+                else
+                    assert(app.capture_scene=="run" and app.sim.cysts[2].rare and counts.organisms==6)
+                end
+                print(string.format("MICROGEN MG29 CAPTURE READY scene=%s secondary=%d status=%d",app.capture_scene,counts.secondary or 0,counts.status or 0))
             end
             if app.capture_mg27 then
                 assert(app.sim.cysts[2].rare and counts.organisms==6)

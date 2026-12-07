@@ -398,7 +398,7 @@ function Scene:place_feedback(p,message,scale)
     end
 end
 
-function Scene:place_world_label(p,message,scale)
+function Scene:place_world_label(p,message,scale,local_limit)
     if self.hide_labels then return p end
     scale=scale or 1
     local anchor_x,anchor_y=self:project(p)
@@ -418,7 +418,7 @@ function Scene:place_world_label(p,message,scale)
         {0,-step*3},{0,step*3},{step*3,0},{-step*3,0}}
     -- Подпись у верхней левой панели должна получить полноценную полосу
     -- справа от HUD или место под ним: коротких шагов от якоря недостаточно.
-    if self.hud_visible and anchor_x-width*.5<900 and anchor_y+height*.5>HEIGHT-450 then
+    if not local_limit and self.hud_visible and anchor_x-width*.5<900 and anchor_y+height*.5>HEIGHT-450 then
         local right_x=900+width*.5+16
         local below_y=HEIGHT-450-height*.5-16
         for _,dy in ipairs({0,-step,step,-step*2,step*2,-step*3,step*3}) do
@@ -431,7 +431,8 @@ function Scene:place_world_label(p,message,scale)
     local best_x,best_y,best_cost=nil,nil,math.huge
     for index,offset in ipairs(candidates) do
         local x,y=anchor_x+offset[1],anchor_y+offset[2]
-        if x-width*.5>=24 and x+width*.5<=WIDTH-24
+        if (not local_limit or offset[1]^2+offset[2]^2<=local_limit^2)
+            and x-width*.5>=24 and x+width*.5<=WIDTH-24
             and y-height*.5>=30 and y+height*.5<=HEIGHT-30 then
             local collision=hud_overlap(self,x,y,width,height)
             if not collision then
@@ -454,7 +455,7 @@ function Scene:place_world_label(p,message,scale)
     -- Если локальное кольцо занято, ищем ближайшую свободную ячейку
     -- по всей видимой области. Не возвращаем исходную позицию поверх объекта:
     -- в крайнем случае подпись пропускается, а не превращается в визуальный шум.
-    if not best_x then
+    if not best_x and not local_limit then
         local grid=math.max(32,height+12)
         local columns=math.floor((WIDTH-width-48)/grid)
         local rows=math.floor((HEIGHT-height-60)/grid)
@@ -487,8 +488,8 @@ function Scene:place_world_label(p,message,scale)
     return {x=self.x+(best_x-CX)/factor,y=self.y-(best_y-CY)/factor}
 end
 
-function Scene:draw_world_label(p,message,color,scale)
-    local adjusted=self:place_world_label(p,message,scale)
+function Scene:draw_world_label(p,message,color,scale,local_limit)
+    local adjusted=self:place_world_label(p,message,scale,local_limit)
     if not adjusted then return nil end
     self:draw_number(adjusted,message,color,scale)
     return adjusted
@@ -581,7 +582,10 @@ function Scene:draw_body(sim, actor, is_player, serial)
         slot.pose = Tissue.attach(self.atlas,slot.node,frame)
     end
     local phase = self.visual_time
-    local breath_x,breath_y=breathing_shape(phase,actor.id or serial or 1,is_player and .014 or .009)
+    -- Сохраняем органическое течение мембраны Visual-Core; в плотной
+    -- группе уменьшаем только вторичное масштабирование чужих силуэтов.
+    local amplitude=is_player and .014 or (self.dense_combat and .005 or .009)
+    local breath_x,breath_y=breathing_shape(phase,actor.id or serial or 1,amplitude)
     local impact_x,impact_y=damage_shape(is_player and self.reaction or 0)
     local stretch = self.scale*radius/source_radius*shrink
     local motion=Tissue.motion(self.motions[actor],self.dt,actor.pos.x,actor.pos.y,genome,is_player and sim.facing or nil)
@@ -822,6 +826,11 @@ function Scene:render(sim, breakup_time, camera)
             end
         end
     end
+    for _,cyst in ipairs(sim.cysts) do
+        if Rare.get(cyst.rare) and not cyst.captured and not cyst.used then
+            self:reserve_world_label_obstacle(cyst.pos,cyst.r*1.10)
+        end
+    end
     self:reserve_world_label_obstacle(sim.player,sim:body_radius()*1.08)
     self:render_ground(sim)
     local time=self.visual_time
@@ -901,7 +910,12 @@ function Scene:render(sim, breakup_time, camera)
                 self:draw_atlas(cyst.captured and self.effects or self.objects,"cells","body_"..encounter.family,p,
                     radius*3.1*shrink,radius*3.1*shrink,tint,math.sin(time*.48+cyst.id)*.20)
                 if not cyst.captured and not self.dense_combat and (p.x-self.x)^2+(p.y-self.y)^2<380^2 then
-                    self:draw_world_label({x=p.x,y=p.y+radius*2.1},encounter.name,tint,.68)
+                    -- Не переносим название редкой клетки к соседней колонии.
+                    -- Если рядом нет места, полное название остаётся в награде.
+                    local label=self:draw_world_label({x=p.x,y=p.y+radius*2.1},encounter.name,tint,.68,128)
+                    if not label then
+                        self:draw_world_label({x=p.x,y=p.y-radius*2.1},encounter.name,tint,.68,128)
+                    end
                 end
             else
                 self:draw_atlas(cyst.captured and self.effects or self.objects,"collectibles","cyst_"..tier,p,
@@ -957,14 +971,16 @@ function Scene:render(sim, breakup_time, camera)
     if breakup_time then Effects.draw_breakup(self,sim.boss_breakup,breakup_time,time) end
     -- Вторичный слой маркеров и статусов ограничен отдельно от атак.
     self.secondary_effect=true
-    self.secondary_limit=self.effects.count+32
+    local status_start=self.effects.count
+    self.secondary_limit=status_start+(self.dense_combat and 20 or 32)
     for _,entry in ipairs(self.signal_actors) do
         local actor=entry.actor
         if actor.kind~="boss" then Effects.draw_enemy_marker(self,sim,actor,time) end
         if entry.infected then Effects.draw_infection(self,actor,time) end
-        if (actor.enzyme_time or 0)>0 then Effects.draw_infection(self,actor,time,true) end
+        if (actor.enzyme_time or 0)>0 and (not self.dense_combat or not entry.infected) then Effects.draw_infection(self,actor,time,true) end
     end
     for _,shot in ipairs(sim.shots) do if not shot.hostile then Effects.draw_shot(self,shot) end end
+    local status_nodes=self.effects.count-status_start
     self.secondary_effect=false
     self.secondary_limit=nil
     Effects.draw_batch(self,sim)
@@ -972,6 +988,7 @@ function Scene:render(sim, breakup_time, camera)
         self.capture_counts.organisms=self.organisms.count
         self.capture_counts.effects=self.effects.count
         self.capture_counts.secondary=self.secondary_nodes
+        self.capture_counts.status=status_nodes
         self.capture_counts.feedback=self.feedback_labels
         self.capture_counts.dense=self.dense_combat
         self.capture_counts.hostile_fields=self.hostile_fields_drawn

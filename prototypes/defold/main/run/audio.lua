@@ -31,6 +31,7 @@ local INTERVAL = {
 }
 -- Компенсируем измеренную разницу RMS исходных PCM без изменения файлов.
 local CLIP_GAIN = {hurt_projectile=.21, hurt_toxin=.28}
+local ABSORB_SPEED={.96,1.02,1.06}
 local GAIN = {
     warning = .28, attack_warning = .38, hurt = .35, reward = .22, absorb = .16,
     level_up = .34, organ = .29, heal = .29, nest = .32, biome = .25,
@@ -41,6 +42,7 @@ function Audio.new(backend)
     local mixer = setmetatable({
         backend=backend, clock = -1, last_global = -100, last = {}, pending = {}, voices = {},
         paused = false, movement_gain = 0, sent_gain = 0, sent_rate = 0,
+        absorb_serial=0, duck_until=0,
     }, Audio)
     for i = 1, VOICE_CAP do mixer.voices[i] = {} end
     mixer.on_sound_finished = function(_, _, message)
@@ -70,12 +72,14 @@ local function stop_sounds(self)
     end
     stop_movement(self)
     self.paused, self.movement_gain = false, 0
+    self.duck_until=0
     for kind in pairs(self.pending) do self.pending[kind] = nil end
 end
 
 function Audio:stop()
     stop_sounds(self)
     self.clock, self.elapsed, self.run_id, self.last_global = -1, nil, nil, -100
+    self.absorb_serial=0
     for kind in pairs(self.last) do self.last[kind] = nil end
 end
 
@@ -95,6 +99,7 @@ local function update_movement(self, sim, dt)
     local velocity = sim.player_velocity
     local speed = math.sqrt(velocity.x * velocity.x + velocity.y * velocity.y)
     local target = speed > 3 and 0.24 * math.min(speed / 110, 1) or 0
+    if self.clock<self.duck_until then target=target*.50 end
     local gain = self.movement_gain + (target - self.movement_gain) * (1 - math.exp(-dt * 8))
     self.movement_gain = gain
     if gain < 0.002 and target == 0 then
@@ -130,7 +135,15 @@ local function play(self, kind, now, event)
     if chosen.id and chosen.weight>weight then return false end
     if chosen.id then self.backend.stop(chosen.url, {play_id = chosen.id}) end
     chosen.url, chosen.started, chosen.weight = CUE[clip], now, weight
-    chosen.id = self.backend.play(chosen.url, {gain = CLIP_GAIN[clip] or GAIN[group]}, self.on_sound_finished)
+    local speed=1
+    if kind=="absorb" then
+        self.absorb_serial=self.absorb_serial%#ABSORB_SPEED+1
+        speed=ABSORB_SPEED[self.absorb_serial]
+    elseif clip=="reward_rare" then speed=(event.tier or 1)>=3 and .94 or 1.04 end
+    chosen.id = self.backend.play(chosen.url, {gain = CLIP_GAIN[clip] or GAIN[group],speed=speed}, self.on_sound_finished)
+    if kind=="attack_warning" or kind=="miniboss" or kind=="danger" then
+        self.duck_until=math.max(self.duck_until,now+.65)
+    end
     self.last[group], self.last_global = now, now
     return true
 end
