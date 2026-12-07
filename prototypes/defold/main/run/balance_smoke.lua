@@ -2836,7 +2836,24 @@ local function validate_form_evolutions_and_synergies()
     protected:hurt_player(100,{kind="projectile"})
     unprotected:hurt_player(100,{kind="projectile"})
     assert(protected.hp>unprotected.hp,"Shared shell must reduce actual damage through the barrier, not only the preview value")
-    assert(#Catalog.EVOLUTION_IDS==9 and #Catalog.SYNERGY_IDS==13,"Preserve old recipes and add three each")
+    -- Сохраняем прежний каталог полностью, включая порядок старых рецептов;
+    -- MG-26 дополняет его, но не отменяет проверку старых механик.
+    local previous_evolutions={"tentacle","acid","spikes","pulse","infection","electric",
+        "chemoreceptor_ridge","osmotic_vacuole","synaptic_node"}
+    local previous_synergies={"enzyme_bite","conductive_bath","barbed_cilia","shield_pulse",
+        "metabolic_colony","ferment_cloud","acid_grasp","spike_pulse","toxic_colony",
+        "spore_feast","enzyme_target","acid_bite","shared_shell"}
+    for i,id in ipairs(previous_evolutions) do
+        assert(Catalog.EVOLUTION_IDS[i]==id and Catalog.EVOLUTIONS[id],"Previous evolution must remain: "..id)
+    end
+    for i,id in ipairs(previous_synergies) do
+        assert(Catalog.SYNERGY_IDS[i]==id and Catalog.SYNERGIES[id],"Previous synergy must remain: "..id)
+    end
+    assert(#Catalog.EVOLUTION_IDS==11 and #Catalog.SYNERGY_IDS==16,"MG-26 adds two evolutions and three synergies")
+    for _,id in ipairs({"cilia","barrier"}) do assert(Catalog.EVOLUTIONS[id],"Missing MG-26 evolution: "..id) end
+    for _,id in ipairs({"neural_lash","spore_fan","catalytic_shield"}) do
+        assert(Catalog.SYNERGIES[id],"Missing MG-26 synergy: "..id)
+    end
     local function barrier_damage(rank)
         local probe=fresh("colony")
         probe.build.organs.division=nil
