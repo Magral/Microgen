@@ -1615,22 +1615,25 @@ function App:colony(index)
         local detail=heal and ("Восстанавливает до %d HP сразу"):format(Simulation.COLONY_HEAL)
             or Catalog.effect_text(id,next_rank)
         local price_label=("Цена · %d биомассы"):format(entry.price)
-        local synergy_hints,synergy_ready={},false
-        local active_synergies={}
-        for _,active_id in ipairs(sim.build:active_synergies()) do active_synergies[active_id]=true end
+        -- Карточка показывает одну наиболее полезную связь, а не весь
+        -- каталог. Полные требования и эффекты остаются в «Организме».
+        local synergy_hint,synergy_ready,priority=nil,false,0
         for _,synergy_id in ipairs(Catalog.SYNERGY_IDS) do
             local synergy=Catalog.SYNERGIES[synergy_id]
             local first,second=synergy.needs[1],synergy.needs[2]
             if id==first or id==second then
                 local partner=id==first and second or first
-                local ready=sim.build:rank(partner)>0
-                synergy_hints[#synergy_hints+1]=active_synergies[synergy_id] and ("УЖЕ АКТИВНА · "..synergy.name)
-                    or ready and ("ВКЛЮЧИТСЯ · "..synergy.name)
-                    or ("НЕ АКТИВНА · нужен "..Catalog.item(partner).name)
-                synergy_ready=synergy_ready or ready
+                local missing=sim.build:rank(partner)==0 and ("нужен "..Catalog.item(partner).name)
+                    or Recommendations.missing_support(sim.build,synergy_id,id)
+                local ready=not missing
+                local score=ready and (current==0 and 3 or 2) or 1
+                if score>priority then
+                    priority,synergy_ready=score,ready
+                    synergy_hint=ready and ((current>0 and "УЖЕ АКТИВНА · " or "ВКЛЮЧИТСЯ · ")..synergy.name)
+                        or ("НЕ АКТИВНА · "..missing)
+                end
             end
         end
-        local synergy_hint=#synergy_hints>0 and table.concat(synergy_hints,"\n") or nil
         local synergy_color=synergy_ready and ui.colors.mint or ui.colors.dim
         items[#items+1]={title=id=="heal" and "Восстановление" or name(id),id=id,
             index=stock_index,grade=grade,action=entry.sold and "Куплено" or (heal and "Лечиться" or current>0 and "Усилить" or "Встроить"),
@@ -2693,6 +2696,7 @@ function init(self)
         local prior_stock=sim.world.colonies[1].stock
         sim.world.colonies[1].stock={{id="acid",price=24},{id="enzymes",price=22},{id="heal",price=12}}
         app:colony(1);check_window()
+        assert(has_modal_text("Ферментативная пасть"),"Colony card must prioritize a useful synergy")
         assert(gui.get_text(app.modal.buttons[4].text)=="Лечиться",
             "Colony healing must use a dedicated purchase action")
         sim.world.colonies[1].stock=prior_stock
