@@ -3192,6 +3192,10 @@ local function validate_rare_encounters()
 end
 
 local function validate_lineage()
+    local function near(actual,expected)
+        assert(type(actual)=="number" and math.abs(actual-expected)<.00001,
+            "Lineage modifier mismatch: expected "..tostring(expected)..", got "..tostring(actual))
+    end
     local Heredity=require("main.run.heredity")
     local migrated={legacy={history={
         {form="predator",elapsed=60,outcome="death"},
