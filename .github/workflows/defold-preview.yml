@@ -452,6 +452,7 @@ jobs:
                 grep -Fq "MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG23 DECALS READY variants=3 size=64" "$log" || ready=0
                 grep -Fq "MICROGEN MG24 MAP READY bounds=1 state=1 exploration=1" "$log" || ready=0
+                grep -Fq "MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
                   grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log" || ready=0
@@ -495,6 +496,7 @@ jobs:
               grep -Fq "MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1" "$log"
               grep -Fq "MICROGEN MG23 DECALS READY variants=3 size=64" "$log"
               grep -Fq "MICROGEN MG24 MAP READY bounds=1 state=1 exploration=1" "$log"
+              grep -Fq "MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1" "$log"
               if [[ "$profile" == standard ]]; then
                 grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"
                 grep -Fq "MICROGEN MG12 SIGNATURE READY pairs=6 forms=3" "$log"
@@ -751,6 +753,27 @@ jobs:
           path: |
             ${{ runner.temp }}/defold-smoke/mg24/*.png
             ${{ runner.temp }}/defold-smoke/mg24/*.log
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Capture MG25 ecological events
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg25-capture]') }}
+        timeout-minutes: 4
+        working-directory: prototypes/defold
+        run: |
+          mkdir -p "$RUNNER_TEMP/defold-smoke/mg25"
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash tools/capture_mg25.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/mg25"
+
+      - name: Upload MG25 visual evidence
+        if: ${{ !cancelled() && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg25-capture]') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-MG25-Visual
+          path: |
+            ${{ runner.temp }}/defold-smoke/mg25/*.png
+            ${{ runner.temp }}/defold-smoke/mg25/*.log
           if-no-files-found: warn
           retention-days: 90
 

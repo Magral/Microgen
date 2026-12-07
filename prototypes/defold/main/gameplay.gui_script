@@ -18,6 +18,7 @@ local Interface = require "main.run.interface"
 local ScreenLayout = require "main.run.screen_layout"
 local Legacy = require "main.run.genome_legacy"
 local Minimap = require "main.run.minimap"
+local EcoEvents = require "main.run.ecology_events"
 local MapView = require "main.run.map_view"
 local StageRewards = require "main.run.stage_rewards"
 local Rewards = require "main.run.rewards"
@@ -1127,7 +1128,8 @@ function App:draw_hud()
     end
     local biome=sim.world:biome(sim.player.x,sim.player.y)
     local condition=sim.world:condition_name(biome)
-    gui.set_text(self.biome_caption,sim.world:biome_name(biome).." · "..condition)
+    local event=sim.ecosystem and EcoEvents.at(sim.world,sim.ecosystem.tick,biome)
+    gui.set_text(self.biome_caption,sim.world:biome_name(biome).." · "..(event and event.label or condition))
     local confirmed_biome=sim.sound_biome or biome
     local confirmed_condition=sim.world:condition_name(confirmed_biome)
     local signature=confirmed_biome..":"..confirmed_condition
@@ -2158,6 +2160,19 @@ local function prepare_visual_capture(app,scene_name)
         table.remove(sim.enemies,#sim.enemies)
         for _,part in ipairs(sim.remains) do part.release_delay=.025 end
     end
+    local mg25=sys.get_config_string("microgen.mg25_capture","0")=="1"
+    if mg25 then
+        assert(scene_name=="run" or scene_name=="dense_combat","Invalid MG25 capture scene")
+        local condition=assert(tonumber(sys.get_config_string("microgen.mg25_condition","0")))
+        assert(condition>=0 and condition<=2 and condition%1==0)
+        sim.world.conditions={condition,condition}
+        local zone=sim.world:biome(camera.x,camera.y)
+        local Ecology=require "main.run.ecosystem"
+        local target=EcoEvents.first(sim.world,zone)
+        while sim.ecosystem.tick<target do Ecology.update(sim.ecosystem,sim.world,2) end
+        assert(EcoEvents.at(sim.world,sim.ecosystem.tick,zone),"Actual ecology cycle must activate event")
+    end
+    app.capture_mg25=mg25
     app.capture_mg23=mg23
     app.capture_mg22=mg22
     app.capture_mg22_profile=mg22 and sys.get_config_string("microgen.mg22_profile","0")=="1"
@@ -2472,6 +2487,8 @@ function init(self)
         CombatMath.test_pigment_cache()
         print("MICROGEN PIGMENT CACHE READY")
         require("main.run.biome_visual").test()
+        require("main.run.ecosystem").test_events()
+        print("MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1")
         print("MICROGEN BIOME VISUAL READY")
         require("main.run.ocean_flora").test(sim.world)
         require("main.run.ocean_light").test(sim.world)
@@ -3466,6 +3483,19 @@ function update(self,dt)
                 print(string.format("MICROGEN MENU PROFILE scene=%s open_ms=%.2f ready_ms=%.2f builds=%d max_build_ms=%.2f",
                     app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
+            end
+            if app.capture_mg25 then
+                local sim=app.sim
+                local zone=sim.world:biome(app.capture_camera.x,app.capture_camera.y)
+                local event=assert(EcoEvents.at(sim.world,sim.ecosystem.tick,zone))
+                local ocean=app.scene.ocean
+                if app.capture_scene=="dense_combat" then
+                    assert(app.scene.dense_combat and not ocean.event and not ocean.rays.enabled,"Dense events must be visually suppressed")
+                else
+                    assert(not app.scene.dense_combat and ocean.event==event and ocean.rays.enabled,"Active event must reach existing ocean effects")
+                    assert(gui.get_text(app.biome_caption):find(event.label,1,true),"Active event must be named in HUD")
+                end
+                print(string.format("MICROGEN MG25 CAPTURE READY scene=%s event=%s dense=%d",app.capture_scene,event.id,app.scene.dense_combat and 1 or 0))
             end
             if app.capture_mg23 then
                 if app.capture_scene=="run" then

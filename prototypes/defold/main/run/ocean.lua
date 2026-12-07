@@ -5,6 +5,7 @@ local Flora = require "main.run.ocean_flora"
 local BiomeVisual = require "main.run.biome_visual"
 local EcologyMotion = require "main.run.ecology_motion"
 local Rays = require "main.run.ocean_rays"
+local Events = require "main.run.ecology_events"
 local Ocean = {}
 Ocean.__index = Ocean
 
@@ -47,6 +48,7 @@ end
 function Ocean:reset(seed,x,y,scale,elapsed)
     self.seed,self.elapsed=seed,elapsed
     self.time,self.tick=0,0
+    self.event=nil
     self.tracking,self.wakes={},{}
     local random=Random.new(seed+710917)
     for i=1,MOTES do
@@ -149,7 +151,17 @@ function Ocean:begin(sim,x,y,scale,visual_step,dense)
         gui.set(self.background,fluid_conditions,vmath.vector4(a.scatter,b.scatter,a.viscosity,b.viscosity))
         self.condition_world=sim.world
     end
-    Rays.update(self.rays,sim.world,x,y,self.width,self.height,self.time,self.tick,dense)
+    local zone=sim.world:biome(x,y)
+    local event=not dense and sim.ecosystem and Events.at(sim.world,sim.ecosystem.tick,zone) or nil
+    -- Только десять уже существующих верхних частиц, без новых узлов.
+    -- Цвет меняется на границе события, в плотном бою сразу обычный.
+    if event~=self.event then
+        local tint=event and vmath.vector4(event.r,event.g,event.b,.12)
+            or vmath.vector4(.48,.87,.85,.055)
+        for i=MOTES-9,MOTES do gui.set_color(self.particles[i].top,tint) end
+        self.event=event
+    end
+    Rays.update(self.rays,sim.world,x,y,self.width,self.height,self.time,self.tick,dense,event)
     return dt
 end
 

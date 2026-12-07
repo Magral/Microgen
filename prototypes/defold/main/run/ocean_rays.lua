@@ -3,7 +3,7 @@
 local Effects=require "visual_core.effects"
 local BiomeVisual=require "main.run.biome_visual"
 local M={}
-function M.parameters(world,x,y,w,h,time,dense)
+function M.parameters(world,x,y,w,h,time,dense,event)
     if dense then return 0,0,0,0,0 end
     local zone=world:biome(x,y)
     local profile=BiomeVisual.profile(world.conditions[zone])
@@ -13,7 +13,7 @@ function M.parameters(world,x,y,w,h,time,dense)
     local side=seed%2==0 and .46 or .54
     local cx=w*(side+.018*math.sin(time*.12+seed))
     local cy=h*.77
-    return cx,cy,w*.30,h*.42,math.min(.30,.24*profile.scatter)
+    return cx,cy,w*.30,h*.42,math.max(0,math.min(.30,.24*profile.scatter+(event and event.light or 0)))
 end
 function M.new()
     local node=gui.new_box_node(vmath.vector3(),vmath.vector3())
@@ -30,17 +30,17 @@ function M.hide(state)
     state.enabled=false
     state.world=nil
 end
-function M.update(state,world,x,y,w,h,time,tick,dense)
+function M.update(state,world,x,y,w,h,time,tick,dense,event)
     -- Скрываем немедленно; не даём фоновому слою конкурировать с MG-21.
     if dense or state.profile_disabled then M.hide(state);return end
     local zone=world:biome(x,y)
-    if state.enabled and state.world==world and state.zone==zone and tick%6~=0 then return end
-    local cx,cy,width,height,strength=M.parameters(world,x,y,w,h,time,false)
+    if state.enabled and state.world==world and state.zone==zone and state.event==event and tick%6~=0 then return end
+    local cx,cy,width,height,strength=M.parameters(world,x,y,w,h,time,false,event)
     gui.set_position(state.node,vmath.vector3(cx,cy,0))
     gui.set_size(state.node,vmath.vector3(width,height,0))
     Effects.update(state.node,time,strength,5,world.seed_value)
     if not state.enabled then gui.set_enabled(state.node,true) end
-    state.enabled,state.world,state.zone=true,world,zone
+    state.enabled,state.world,state.zone,state.event=true,world,zone,event
 end
 function M.test()
     local world={seed_value=147,conditions={0,1},biome=function(_,x) return x<0 and 1 or 2 end}
@@ -52,5 +52,8 @@ function M.test()
         "Rays must stay within a local background rectangle")
     local _,_,_,_,off=M.parameters(world,0,0,2460,1080,3,true)
     assert(off==0,"Dense combat must disable decorative light")
+    local _,_,_,_,event_light=M.parameters(world,1,0,2460,1080,3,false,{light=-.04})
+    local _,_,_,_,event_off=M.parameters(world,1,0,2460,1080,3,true,{light=.03})
+    assert(event_light<b and event_light>=0 and event_off==0,"Event lighting stays bounded and dense-off")
 end
 return M

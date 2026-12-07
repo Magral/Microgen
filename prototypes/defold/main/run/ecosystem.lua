@@ -1,6 +1,7 @@
 -- MG-13: фоновая экосистема двух биомов. Не создаёт боевых объектов,
 -- не потребляет ДНК/ресурсы игрока и не использует RNG забега.
 local M={}
+local Events=require "main.run.ecology_events"
 local floor,min,max=math.floor,math.min,math.max
 local PERIOD=2
 local CAP=96
@@ -55,8 +56,10 @@ local function cycle(state,world)
     state.tick=state.tick+1
     for i,z in ipairs(state.zones) do
         local condition=world.conditions[i] or 0
-        local recharge=condition==0 and 11 or condition==1 and 6 or 9
+        local event=Events.at(world,state.tick,i)
+        local recharge=(condition==0 and 11 or condition==1 and 6 or 9)+(event and event.recharge or 0)
         z.food=min(RESOURCE_CAP,z.food+recharge)
+        if event and event.detritus>0 then z.detritus=min(RESOURCE_CAP,z.detritus+event.detritus) end
         local demand_g=floor(z.grazers/7)
         local demand_s=floor(z.scavengers/9)
         -- Сапрофаги перерабатывают остатки охоты, при нехватке
@@ -84,7 +87,8 @@ local function cycle(state,world)
         -- Хищники охотятся на более многочисленный вид; поедание
         -- ограничено количеством добычи и численностью хищников.
         local target=z.grazers>=z.scavengers and "grazers" or "scavengers"
-        local caught=min(z[target],floor(z.predators/4))
+        local extra=event and z.predators>=4 and event.catch or 0
+        local caught=min(z[target],floor(z.predators/4)+extra)
         z.target,z.caught=target,caught
         z[target]=z[target]-caught
         state.hunted=state.hunted+caught
@@ -127,6 +131,27 @@ function M.update(state,world,dt)
         return true
     end
     return false
+end
+function M.test_events()
+    Events.test()
+    for condition=0,2 do
+        local world={seed_value=147,conditions={condition,condition}}
+        local state=M.new(world)
+        state.tick=Events.first(world,1)-1
+        for _,z in ipairs(state.zones) do
+            z.food,z.detritus,z.grazers,z.scavengers,z.predators=0,0,0,0,0
+            if condition==2 then z.grazers,z.predators=20,8 end
+        end
+        local restored=M.restore(world,state)
+        M.update(state,world,2);M.update(restored,world,2)
+        local a,b=state.zones[1],state.zones[2]
+        if condition==0 then assert(a.food==15 and b.food==11,"Bloom replenishes suspended food")
+        elseif condition==1 then assert(a.detritus==6 and b.detritus==0,"Decay feeds scavengers")
+        else assert(a.caught==3 and b.caught==2,"Hunting intensifies the background food chain") end
+        assert(state.tick==restored.tick and state.hunted==restored.hunted
+            and a.food==restored.zones[1].food and a.detritus==restored.zones[1].detritus
+            and a.caught==restored.zones[1].caught,"Event restore must reproduce the next cycle")
+    end
 end
 function M.test(world)
     local a,b=M.new(world),M.new(world)
