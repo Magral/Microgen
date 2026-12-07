@@ -1158,7 +1158,7 @@ function Simulation:prepare_reward()
     end
     local temporary = {}
     for _, id in ipairs(Catalog.TEMP_MUTATION_IDS) do
-        if build:can_apply_temporary_mutation(id, tier) then temporary[#temporary + 1] = id end
+        if build:temporary_offer_available(id, tier) then temporary[#temporary + 1] = id end
     end
     if #temporary > 0 then
         options[#options + 1] = {

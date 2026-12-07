@@ -114,10 +114,31 @@ function M.run()
         assert(build:evolve(id) and not build:evolve(id))
         build=reload(build)
         assert(build:evolved(id),"Evolution lost on reload")
-        near(build:power(id),recipe.form and 1 or 1.30,id.." evolution power")
+        near(build:power(id),recipe.form and 1 or (recipe.power or 1.30),id.." evolution power")
+        if recipe.value_key then near(build:specialization_value(id,recipe.value_key),recipe.value_multiplier,id.." evolution value") end
         evolutions=evolutions+1
     end
-    assert(specializations==30 and temporary==6 and synergies==13 and evolutions==9,"Unexpected catalog coverage")
-    print("MICROGEN MG12 CATALOG READY specializations=30 temporary=6 synergies=13 evolutions=9")
+    assert(specializations==30 and temporary==9 and synergies==16 and evolutions==11,"Unexpected catalog coverage")
+    print("MICROGEN MG12 CATALOG READY specializations=30 temporary=9 synergies=16 evolutions=11")
+    local specs={
+        {"tentacle","electric","reach_mult",1.06,"neural_filaments"},
+        {"infection","cilia","duration_mult",1.08,"spore_comb"},
+        {"enzymes","barrier","duration_mult",1.08,"catalytic_film"},
+    }
+    for _,s in ipairs(specs) do
+        local b=Build.new()
+        equip(b,s[1],6)
+        near(b:specialization_value(s[1],s[3]),1,"Single organ has no hybrid bonus")
+        assert(not b:temporary_offer_available(s[5],0),"Hybrid offer requires both organs")
+        equip(b,s[2],6)
+        near(b:specialization_value(s[1],s[3]),s[4],"Hybrid parameter")
+        assert(b:temporary_offer_available(s[5],0) and b:apply_temporary_mutation(s[5],0))
+        b=reload(b)
+        local extra=Catalog.TEMP_MUTATIONS[s[5]].value_targets[s[1]]
+        near(b:specialization_value(s[1],s[3]),s[4]*(extra and extra[s[3]] or 1),"Restored hybrid parameter")
+        b.organs[s[2]]=nil
+        near(b:specialization_value(s[1],s[3]),extra and extra[s[3]] or 1,"Removing partner removes only synergy")
+    end
+    print("MICROGEN MG26 HYBRIDS READY pairs=3 temporary=3 evolutions=2 restore=1")
 end
 return M

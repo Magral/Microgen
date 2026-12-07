@@ -293,7 +293,8 @@ void main()
         float u = clamp(membrane*4.0,0.0,1.0);
         float wave = sin(time*12.5-index*.74+u*3.5);
         float center = (0.34*(phase-index)-wave*u*.11)*r;
-        float reach = 0.19+0.07*wave+min(anatomy_appendages.y,6.0)*0.012;
+        float evolved_fan = mod(anatomy_process.w,2.0);
+        float reach = 0.19+0.07*wave+min(anatomy_appendages.y,6.0)*0.012+0.07*evolved_fan;
         float mask = smoothstep(-0.09,-0.024,membrane) * (1.0-smoothstep(reach-0.060,reach,membrane));
         result = layer(result,anatomy_edge.rgb,line_mask(center,mix(.024,.008,u),feather)*mask*.76);
     }
@@ -423,9 +424,10 @@ void main()
         float charge = min(1.0,anatomy_glands.w*0.3);
         float curl = 0.055 * sin(angle * 4.0 + time * 2.0);
         float rim = membrane - 0.13 - curl - block * 0.14;
-        float shield = line_mask(rim, 0.025 + 0.027 * block, feather * 1.7);
+        float evolved_shell = step(1.5,anatomy_process.w);
+        float shield = line_mask(rim, 0.025 + 0.027 * block + .014*evolved_shell, feather * 1.7);
         float segments = 0.44 + 0.56 * smoothstep(-0.75, 0.62, cos(angle * 5.0 + 0.7));
-        result = layer(result, vec3(0.55, 0.89, 0.96), shield * segments * (0.045 + 0.10 * charge + 0.62 * block));
+        result = layer(result, vec3(0.55, 0.89, 0.96), shield * segments * (0.045 + 0.10 * charge + 0.62 * block + .045*evolved_shell));
     }
 
     if (anatomy_body.w > 0.0) {

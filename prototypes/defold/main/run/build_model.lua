@@ -321,7 +321,7 @@ end
 function Build:power(id)
     local quality = Catalog.quality_multiplier(self:quality(id))
     local recipe = Catalog.EVOLUTIONS[id]
-    local evolved = self:evolved(id) and not (recipe and recipe.form) and 1.30 or 1
+    local evolved = self:evolved(id) and not (recipe and recipe.form) and (recipe.power or 1.30) or 1
     local saved_rank = self:stored_rank(id)
     local specialization = self.specializations[id]
     if (not specialization or specialization == "") and #self.temporary_mutations == 0 and
@@ -358,6 +358,13 @@ end
 
 function Build:specialization_value(id, key, fallback)
     local value = Catalog.specialization_value(id, self.specializations[id], key, fallback)
+    local hybrid = Catalog.HYBRID_VALUES[id]
+    local linked = hybrid and hybrid[key]
+    if linked and self:stored_rank(id)>0 and self:stored_rank(linked.partner)>0 then
+        value = value * linked.multiplier
+    end
+    local recipe = Catalog.EVOLUTIONS[id]
+    if recipe and recipe.value_key==key and self:evolved(id) then value=value*recipe.value_multiplier end
     for _, active in ipairs(self.temporary_mutations) do
         local groups = Catalog.temporary_mutation(active.id).value_targets
         local targets = groups and groups[id]
@@ -389,6 +396,15 @@ function Build:can_apply_temporary_mutation(id, grade)
         return #self.temporary_mutations < 3
     end
     return rank < 3 or self:temporary_mutation_quality(id) < (grade or 0)
+end
+
+-- Новые гибридные мутации появляются только при установленной паре.
+-- Уже полученные и сохранённые награды остаются доступными.
+function Build:temporary_offer_available(id,grade)
+    if not self:can_apply_temporary_mutation(id,grade) then return false end
+    local needs=Catalog.TEMP_MUTATIONS[id].offer_needs
+    return not needs or (self:stored_rank(needs[1])>0 and self:stored_rank(needs[2])>0)
+        or self:temporary_mutation_rank(id)>0
 end
 
 function Build:apply_temporary_mutation(id, grade)

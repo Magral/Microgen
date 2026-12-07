@@ -118,6 +118,7 @@ function M.effect_text(build, id, scale, tempo)
         local count=build:rank("division")>0 and min(6,Catalog.clone_count(build:rank("division"))+build:specialization_bonus("division","clone_bonus")) or 0
         local bonus=contains(build:active_synergies(),"shared_shell") and min(.30,.10*count) or 0
         return format("Щит %.1f HP; восстановление 8 с", one(Catalog.scaled_damage(8 + rank * 6, rank) * build:power(id)*(1+bonus)))
+            .. (build:evolved(id) and ("; "..Catalog.EVOLUTIONS[id].behavior) or "")
     end
     if passive_formats[id] then
         local passive = build:passive(id)
@@ -236,9 +237,10 @@ function M.synergy_lines(build, id)
             elseif contains(build:evolution_candidates(), organ) then
                 state = "Готова эволюция"
             end
-            lines[#lines + 1] = format("%s: %s. %s %d/6 + %s %d/3; урон органа ×1,30 (+30%%).",
-                state, recipe.name, Catalog.item(organ).name, build:rank(organ),
-                Catalog.item(recipe.passive).name, build:rank(recipe.passive))
+            lines[#lines + 1] = format("%s: %s. %s %d/%d + %s %d/%d; %s",
+                state, recipe.name, Catalog.item(organ).name, build:rank(organ),recipe.organ_rank or 6,
+                Catalog.item(recipe.passive).name, build:rank(recipe.passive),recipe.passive_rank or 3,
+                recipe.behavior or "Урон органа ×1,30 (+30%).")
         end
     end
     return table.concat(lines, "\n")

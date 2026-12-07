@@ -49,7 +49,7 @@ function M.texture(owner,id)
 end
 
 function M.test(owner)
-    assert(M.count==21 and M.evolution_count==9 and M.total_count==30,
+    assert(M.count==21 and M.evolution_count==11 and M.total_count==32,
         "All organs, adaptations and evolution results require an illustration")
     for _,id in ipairs(evolution_ids) do assert(M.result_id(id),"Missing evolution result: "..id) end
     assert(not M.result_id("heal"),"Collectible cannot have an evolution result")

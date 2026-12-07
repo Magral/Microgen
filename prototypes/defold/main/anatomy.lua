@@ -323,7 +323,9 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     state.recovery=math.min(1,(state.recovery or 0)*math.exp(-step*3.1)+gain*3/math.max(1,sim.max_hp))
     local digest=sim.digesting_id and sim.digesting_id~=-1 and 1 or bite
     state.digestion=(state.digestion or 0)+(digest-(state.digestion or 0))*(1-math.exp(-step*6))
-    set(node,"process",state.digestion,state.recovery,build:rank("regen"),0)
+    -- Два признака эволюции в свободном компоненте существующей константы.
+    state.hybrid_evolution=(build:evolved("cilia") and 1 or 0)+(build:evolved("barrier") and 2 or 0)
+    set(node,"process",state.digestion,state.recovery,build:rank("regen"),state.hybrid_evolution)
     local cd=sim.cooldowns or {}
     local frenzy=cd.predator_frenzy_active or 0
     local escape=cd.predator_escape_active or 0

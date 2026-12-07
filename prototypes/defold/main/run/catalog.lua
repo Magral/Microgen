@@ -146,7 +146,7 @@ function M.signature_organ_for_research(research_id)
     return ""
 end
 
-M.SYNERGY_IDS = { "enzyme_bite", "conductive_bath", "barbed_cilia", "shield_pulse", "metabolic_colony", "ferment_cloud", "acid_grasp", "spike_pulse", "toxic_colony", "spore_feast", "enzyme_target", "acid_bite", "shared_shell" }
+M.SYNERGY_IDS = { "enzyme_bite", "conductive_bath", "barbed_cilia", "shield_pulse", "metabolic_colony", "ferment_cloud", "acid_grasp", "spike_pulse", "toxic_colony", "spore_feast", "enzyme_target", "acid_bite", "shared_shell", "neural_lash", "spore_fan", "catalytic_shield" }
 
 M.SYNERGIES = {
     enzyme_bite = { name = "Ферментативная пасть", needs = { "enzymes", "devour" }, desc = "Урон укуса +25%; укус оставляет на цели ферментную метку на 3 с." },
@@ -162,6 +162,16 @@ M.SYNERGIES = {
     enzyme_target = { name = "Ферментативный прицел", needs = { "chemoreceptor_ridge", "enzymes" }, desc = "Ферменты на отмеченной цели действуют на 25% дольше.", duration_multiplier = 1.25 },
     acid_bite = { name = "Кислотный прикус", needs = { "osmotic_vacuole", "devour" }, desc = "Урон пастью по отравленной цели возвращает 1 с перезарядки способности; раз в 4 с.", cooldown_refund = 1, interval = 4 },
     shared_shell = { name = "Общий панцирь", needs = { "synaptic_node", "barrier" }, desc = "Ёмкость щита +10% за активную копию, до +30%.", per_clone = .10, cap = .30 },
+    neural_lash = { name = "Нервный захват", needs = { "tentacle", "electric" }, desc = "Дальность щупалец +6%; разряд не создаёт дополнительных целей." },
+    spore_fan = { name = "Споровый веер", needs = { "cilia", "infection" }, desc = "Заражение держится на 8% дольше. Не создаёт новых облаков." },
+    catalytic_shield = { name = "Ферментная мембрана", needs = { "barrier", "enzymes" }, desc = "Ферментная метка держится на 8% дольше. Не добавляет лечения и щитов." },
+}
+
+-- Один ограниченный параметр на пару, без новых атак и проходов.
+M.HYBRID_VALUES = {
+    tentacle = { reach_mult = { partner = "electric", multiplier = 1.06 } },
+    infection = { duration_mult = { partner = "cilia", multiplier = 1.08 } },
+    enzymes = { duration_mult = { partner = "barrier", multiplier = 1.08 } },
 }
 
 M.SPECIALIZATIONS = {
@@ -227,7 +237,7 @@ M.SPECIALIZATIONS = {
     },
 }
 
-M.TEMP_MUTATION_IDS = { "acid_vesicles", "spore_pouch", "forked_tendrils", "charged_nucleus", "elastic_cortex", "voracious_ridge" }
+M.TEMP_MUTATION_IDS = { "acid_vesicles", "spore_pouch", "forked_tendrils", "charged_nucleus", "elastic_cortex", "voracious_ridge", "neural_filaments", "spore_comb", "catalytic_film" }
 
 M.TEMP_MUTATIONS = {
     acid_vesicles = { name = "Кислотные везикулы", organ = "acid", summary = "Кислота +12% · радиус +8%", desc = "Кислотные железы разрастаются: кислота наносит больше урона и покрывает больший радиус. Сбрасывается после гибели.", color = "d8f36d", motif = "vesicles", power_targets = { acid = 1.12 }, value_targets = { acid = { radius_mult = 1.08 } } },
@@ -236,9 +246,12 @@ M.TEMP_MUTATIONS = {
     charged_nucleus = { name = "Заряженное ядро", organ = "electric", summary = "Разряд +12% · цепь +1 цель", desc = "Электрический заряд устойчивее перескакивает между целями. Сбрасывается после гибели.", color = "8edfff", motif = "nodes", power_targets = { electric = 1.12 }, bonus_targets = { electric = { target_bonus = 1 } } },
     elastic_cortex = { name = "Упругая кора", organ = "barrier", summary = "Щит +14% · броня +4%", desc = "Пружинящая ткань укрепляет щит и немного снижает входящий урон. Сбрасывается после гибели.", color = "a9c5ee", motif = "plates", power_targets = { barrier = 1.14 }, passive_bonuses = { armor = 0.04 } },
     voracious_ridge = { name = "Ненасытный валик", organ = "devour", summary = "Укус +12% · интервал −10%", desc = "Мышечный валик ускоряет укусы и усиливает переднее поглощение. Сбрасывается после гибели.", color = "ff9a7e", motif = "jaws", power_targets = { devour = 1.12 }, value_targets = { devour = { bite_cooldown_mult = 0.9 } } },
+    neural_filaments = { name = "Нервные волокна", organ = "tentacle", offer_needs = {"tentacle","electric"}, summary = "Щупальца: дальность +4% · разряд: урон +3% за базовый ранг", desc = "Временные нервные волокна связывают щупальца с биоразрядом. Базовые бонусы растут с рангом и качеством. Сбрасывается после гибели.", color = "97dfe9", motif = "threads", power_targets = { electric = 1.03 }, value_targets = { tentacle = { reach_mult = 1.04 } } },
+    spore_comb = { name = "Споровый гребень", organ = "cilia", offer_needs = {"cilia","infection"}, summary = "Веер: дальность +4% · заражение: длительность +4% за базовый ранг", desc = "Временный гребень связывает реснички с заражением; усиливает существующие органы, не создавая новых спор. Бонусы растут с рангом и качеством. Сбрасывается после гибели.", color = "d3a9e3", motif = "frills", value_targets = { cilia = { reach_mult = 1.04 }, infection = { duration_mult = 1.04 } } },
+    catalytic_film = { name = "Каталитическая плёнка", organ = "barrier", offer_needs = {"barrier","enzymes"}, summary = "Щит: сила +3% · ферменты: длительность +4% за базовый ранг", desc = "Временная плёнка поддерживает защитный орган и ферментные железы. Бонусы растут с рангом и качеством. Сбрасывается после гибели.", color = "b9dbe3", motif = "plates", power_targets = { barrier = 1.03 }, value_targets = { enzymes = { duration_mult = 1.04 } } },
 }
 
-M.EVOLUTION_IDS = { "tentacle", "acid", "spikes", "pulse", "infection", "electric", "chemoreceptor_ridge", "osmotic_vacuole", "synaptic_node" }
+M.EVOLUTION_IDS = { "tentacle", "acid", "spikes", "pulse", "infection", "electric", "chemoreceptor_ridge", "osmotic_vacuole", "synaptic_node", "cilia", "barrier" }
 
 M.EVOLUTIONS = {
     tentacle = { name = "Ловчая корона", passive = "magnet", behavior = "До двух меньших или сильно повреждённых целей окружаются щупальцами и плавно направляются к пасти. Здоровые крупные враги не удерживаются." },
@@ -247,6 +260,8 @@ M.EVOLUTIONS = {
     pulse = { name = "Живое сокращение", passive = "regen" },
     infection = { name = "Споровая утроба", passive = "metabolism", behavior = "Три полностью переваренные заражённые порции наполняют камеры и выпускают облако спор. Заряд сохраняется при выходе." },
     electric = { name = "Каталитический разряд", passive = "catalysis" },
+    cilia = { name = "Ресничная корона", passive = "speed", power = 1.12, value_key = "reach_mult", value_multiplier = 1.08, behavior = "Урон веера +12%, дальность +8%. Реснички удлиняются, не создавая новых атак." },
+    barrier = { name = "Эластичный экзоскелет", passive = "armor", power = 1.18, behavior = "Ёмкость щита +18%, восстановление остаётся 8 с. Защитная кромка мембраны становится плотнее." },
 }
 
 -- Высшие эволюции используют прежние ключи органов и прежнюю систему наград.

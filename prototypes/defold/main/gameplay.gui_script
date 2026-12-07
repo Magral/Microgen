@@ -2172,6 +2172,14 @@ local function prepare_visual_capture(app,scene_name)
         while sim.ecosystem.tick<target do Ecology.update(sim.ecosystem,sim.world,2) end
         assert(EcoEvents.at(sim.world,sim.ecosystem.tick,zone),"Actual ecology cycle must activate event")
     end
+    local mg26=sys.get_config_string("microgen.mg26_capture","0")=="1"
+    if mg26 then
+        assert(scene_name=="organism" or scene_name=="evolution","Invalid MG26 capture scene")
+        sim.build.organs.cilia,sim.build.organs.barrier=6,6
+        sim.build.adaptations.speed,sim.build.adaptations.armor=3,3
+        assert(sim.build:evolve("cilia") and sim.build:evolve("barrier"),"New evolution requirements must be met")
+    end
+    app.capture_mg26=mg26
     app.capture_mg25=mg25
     app.capture_mg23=mg23
     app.capture_mg22=mg22
@@ -2222,7 +2230,7 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="body_menu" then app:body(true)
     elseif scene_name=="inventory" then app:inventory(1,true,"equipped")
     elseif scene_name=="colony_menu" then app:colony(1)
-    elseif scene_name=="evolution" then Panels.catalog(app,"evolutions",1,function() end,"tentacle")
+    elseif scene_name=="evolution" then Panels.catalog(app,"evolutions",1,function() end,mg26 and "cilia" or "tentacle")
     elseif scene_name=="research" then Panels.legacy(app,"research",1,function() end)
     elseif scene_name=="imprints" then Panels.legacy(app,"imprint",1,function() end)
     elseif scene_name=="family_goals" then Panels.legacy(app,"goals",1,function() end)
@@ -3385,7 +3393,7 @@ function update(self,dt)
                     body_menu={"build","acid","devour","tentacle"},
                     inventory={"inventory","acid","devour","tentacle"},
                     colony_menu={"colony","spikes","osmotic_vacuole"},
-                    evolution={"codex_entry","tentacle","magnet","evolution_tentacle"},
+                    evolution=app.capture_mg26 and {"codex_entry","cilia","speed","evolution_cilia"} or {"codex_entry","tentacle","magnet","evolution_tentacle"},
                 }
                 local spec=expected[app.capture_scene]
                 assert(app.screen==spec[1],"Неверный экран меню")
@@ -3483,6 +3491,13 @@ function update(self,dt)
                 print(string.format("MICROGEN MENU PROFILE scene=%s open_ms=%.2f ready_ms=%.2f builds=%d max_build_ms=%.2f",
                     app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
+            end
+            if app.capture_mg26 then
+                assert(app.sim.build:evolved("cilia") and app.sim.build:evolved("barrier"))
+                if app.capture_scene=="organism" then
+                    assert(app.scene.anatomy.hybrid_evolution==3 and counts.organisms==1,"Evolution flags must reach anatomy")
+                end
+                print("MICROGEN MG26 CAPTURE READY scene="..app.capture_scene)
             end
             if app.capture_mg25 then
                 local sim=app.sim
