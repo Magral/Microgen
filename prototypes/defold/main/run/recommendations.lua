@@ -34,6 +34,15 @@ function M.score(build, form, item)
         if not build:can_apply_temporary_mutation(id,grade) then return 0 end
         local data = Catalog.temporary_mutation(id)
         local count = 0
+        -- Гибридные мутации могут усиливать дальность/длительность без DPS.
+        -- Для них учитываем оба связанных органа, старые оценки не меняем.
+        if data.offer_needs then
+            for _,target in ipairs(data.offer_needs) do
+                if build:stored_rank(target)>0 then count=count+1 end
+            end
+            if count>0 then return 48+count*8,"Усиливает гибридные органы" end
+            return 0
+        end
         for target in pairs(data.power_targets or {}) do
             if build:stored_rank(target)>0 then count=count+1 end
         end

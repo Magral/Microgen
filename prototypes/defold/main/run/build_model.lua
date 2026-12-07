@@ -321,7 +321,7 @@ end
 function Build:power(id)
     local quality = Catalog.quality_multiplier(self:quality(id))
     local recipe = Catalog.EVOLUTIONS[id]
-    local evolved = self:evolved(id) and not (recipe and recipe.form) and (recipe.power or 1.30) or 1
+    local evolved = self:evolved(id) and not (recipe and recipe.form) and (recipe and recipe.power or 1.30) or 1
     local saved_rank = self:stored_rank(id)
     local specialization = self.specializations[id]
     if (not specialization or specialization == "") and #self.temporary_mutations == 0 and

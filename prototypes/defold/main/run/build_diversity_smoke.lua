@@ -2,6 +2,7 @@
 -- Никаких изменений боевых параметров, RNG или сохранений игрока.
 local Catalog=require "main.run.catalog"
 local Build=require "main.run.build_model"
+local Recommendations=require "main.run.recommendations"
 local M={}
 local function near(a,b,label)
     assert(math.abs(a-b)<.000001,label..": "..tostring(a).." ~= "..tostring(b))
@@ -132,7 +133,10 @@ function M.run()
         assert(not b:temporary_offer_available(s[5],0),"Hybrid offer requires both organs")
         equip(b,s[2],6)
         near(b:specialization_value(s[1],s[3]),s[4],"Hybrid parameter")
-        assert(b:temporary_offer_available(s[5],0) and b:apply_temporary_mutation(s[5],0))
+        assert(b:temporary_offer_available(s[5],0))
+        local score,reason=Recommendations.score(b,"predator",{kind="temporary",id=s[5],quality=0})
+        assert(score==64 and reason=="Усиливает гибридные органы","Hybrid utility must be recommended")
+        assert(b:apply_temporary_mutation(s[5],0))
         b=reload(b)
         local extra=Catalog.TEMP_MUTATIONS[s[5]].value_targets[s[1]]
         near(b:specialization_value(s[1],s[3]),s[4]*(extra and extra[s[3]] or 1),"Restored hybrid parameter")
