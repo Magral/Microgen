@@ -1654,7 +1654,8 @@ function App:reward(skip_animation)
     local reward=sim:prepare_reward()
     if #reward==0 then return self:show_run() end
     local tier=sim.reward_queue[1].tier or 1
-    local caption=({"Редкая циста","Эпическая циста","Легендарная циста"})[math.min(3,tier)] or "Циста"
+    local encounter=require("main.run.rare_encounters").get(sim.reward_queue[1].rare)
+    local caption=encounter and encounter.name or ({"Редкая циста","Эпическая циста","Легендарная циста"})[math.min(3,tier)] or "Циста"
     if not skip_animation and self.last_reveal~=sim.reward_queue[1].token then
         self.last_reveal=sim.reward_queue[1].token
         self:overlay("reveal")
@@ -1683,7 +1684,7 @@ function App:reward(skip_animation)
     self.reveal=nil
     self:overlay("reward")
     self.close_current=function() self:defer_choices() end
-    ui:panel(caption,"Выбери одну награду",self.close_current,2070)
+    ui:panel(caption,encounter and "Симбиоз · выбери одну награду" or "Выбери одну награду",self.close_current,2070)
     local shaped={}
     for index,raw in ipairs(reward) do
         local item=Copy(raw)
@@ -1694,7 +1695,7 @@ function App:reward(skip_animation)
             item.meta,item.action,item.extra="ПОСТОЯННАЯ ЭВОЛЮЦИЯ","Эволюционировать","Сохраняется в этом забеге"
         elseif item.kind=="temporary" then
             local rank=sim.build:temporary_mutation_rank(item.id)
-            item.meta,item.action="ВРЕМЕННЫЙ ЭФФЕКТ",rank>0 and "Усилить" or "Активировать"
+            item.meta,item.action=item.symbiont and "ДАР СИМБИОНТА" or "ВРЕМЕННЫЙ ЭФФЕКТ",rank>0 and "Усилить" or "Активировать"
             item.extra=rank==0 and "До гибели организма"
                 or rank>=3 and "Повышение качества" or ("Ранг %d → %d"):format(rank,rank+1)
         elseif item.kind=="biomass" then
@@ -2182,6 +2183,14 @@ local function prepare_visual_capture(app,scene_name)
         sim.build.adaptations.speed,sim.build.adaptations.armor=3,3
         assert(sim.build:evolve("cilia") and sim.build:evolve("barrier"),"New evolution requirements must be met")
     end
+    local mg27=sys.get_config_string("microgen.mg27_capture","0")=="1"
+    if mg27 then
+        assert(scene_name=="run")
+        local cyst=sim.cysts[2]
+        cyst.pos={x=center+180,y=y+110}
+        cyst.rare=assert(require("main.run.rare_encounters").select(147,4,3,"map:5"))
+    end
+    app.capture_mg27=mg27
     app.capture_mg26=mg26
     app.capture_mg25=mg25
     app.capture_mg23=mg23
@@ -2641,6 +2650,14 @@ function init(self)
         sim.current_offers,sim.offer_quality,sim.pending_levels=old_offers,old_quality,old_pending
         app.sim.reward_queue,app.sim.reward_options=saved_queue,saved_options
         print("MICROGEN CYST CARDS READY")
+        app.sim.reward_queue={{token="smoke-symbiont",tier=3,rare="luminous"}}
+        app.sim.reward_options={{kind="temporary",id="charged_nucleus",quality=3,symbiont="luminous"},
+            {kind="mutation",id="armor",quality=3}}
+        app:reward(true);check_window()
+        assert(has_modal_text("Светящийся симбионт") and has_modal_text("ДАР СИМБИОНТА"),
+            "Rare encounter must explain its special reward")
+        app.sim.reward_queue,app.sim.reward_options=saved_queue,saved_options
+        print("MICROGEN MG27 UI READY")
         app:show_families();check_window()
         app:show_home();check_window()
         app.sim=sim
@@ -3495,6 +3512,10 @@ function update(self,dt)
                 print(string.format("MICROGEN MENU PROFILE scene=%s open_ms=%.2f ready_ms=%.2f builds=%d max_build_ms=%.2f",
                     app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
+            end
+            if app.capture_mg27 then
+                assert(app.sim.cysts[2].rare and counts.organisms==6)
+                print("MICROGEN MG27 CAPTURE READY scene=run")
             end
             if app.capture_mg26 then
                 assert(app.sim.build:evolved("cilia") and app.sim.build:evolved("barrier"))

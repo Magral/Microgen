@@ -3137,8 +3137,63 @@ local function validate_mg15_family_goals()
     print("MICROGEN MG15 FAMILY GOALS READY categories=4 migration=1 readonly=1")
 end
 
+local function validate_rare_encounters()
+    local Rare=require("main.run.rare_encounters")
+    local seen={}
+    for seed=147,152 do
+        assert(not Rare.select(seed,1,3,"map:5") and not Rare.select(seed,2,2,"map:5")
+            and not Rare.select(seed,2,3,"elite:5"))
+        local sim=Simulation.new(seed,nil,nil,"predator",{form="predator",branch="predator",seed=seed})
+        local original=sim.cysts
+        sim.stage_index=2
+        sim:_create_cysts()
+        assert(#sim.cysts==#original and #sim.cysts<=6,"Rare encounters replace existing cysts")
+        local count=0
+        for i,cyst in ipairs(sim.cysts) do
+            assert(cyst.pos.x==original[i].pos.x and cyst.pos.y==original[i].pos.y and cyst.tier==original[i].tier)
+            if cyst.rare then
+                count=count+1;seen[cyst.rare]=true
+                assert(cyst.tier==3 and Rare.get(cyst.rare))
+                local restored=assert(Simulation.restore(sim:snapshot()))
+                assert(restored.cysts[i].rare==cyst.rare)
+                -- Сбор реального объекта и сохранение очереди до выбора.
+                restored.cysts={restored.cysts[i]}
+                restored.player=restored.cysts[1].pos
+                restored:_update_cysts(1)
+                assert(#restored.cysts==0 and #restored.reward_queue==1 and restored.reward_queue[1].rare==cyst.rare)
+                local ordinary=assert(Simulation.restore(restored:snapshot()))
+                ordinary.reward_queue[1].rare=nil
+                local options=restored:prepare_reward()
+                local control=ordinary:prepare_reward()
+                assert(#options==#control and #options<=3)
+                for j,limb in ipairs(restored.rng.state) do assert(limb==ordinary.rng.state[j],"Rare reward must not consume RNG") end
+                local selected
+                for j,option in ipairs(options) do
+                    assert(option.kind==control[j].kind and option.quality==control[j].quality)
+                    if option.kind~="temporary" then assert(option.id==control[j].id) end
+                    if option.symbiont then selected=j end
+                end
+                assert(selected,"Special temporary option must be visible")
+                local resumed=assert(Simulation.restore(restored:snapshot()))
+                assert(resumed:prepare_reward()[selected].symbiont==cyst.rare)
+                local id=options[selected].id
+                assert(resumed:claim_reward(selected) and resumed.build:temporary_mutation_rank(id)==1)
+                assert(not resumed:claim_reward(selected) and #resumed.reward_queue==0)
+            end
+        end
+        assert(count<2)
+    end
+    assert(seen.luminous and seen.spore and seen.crystal,"All three species must occur")
+    local blocked=Build.new()
+    blocked.temporary_mutations={{id="charged_nucleus",rank=3,quality=3},{id="elastic_cortex",rank=3,quality=3},{id="spore_pouch",rank=3,quality=3}}
+    local options={{kind="mutation",id="armor",quality=3}}
+    assert(not Rare.specialize(options,blocked,"luminous") and #options==1 and options[1].id=="armor")
+    print("MICROGEN MG27 ENCOUNTERS READY species=3 seeds=6 restore=1 rng=1 bounded=1")
+end
+
 function M.run()
     require("main.run.audio_smoke").run()
+    validate_rare_encounters()
     validate_mg15_family_goals()
     validate_mg15_research_progress()
     validate_mg15_elite_economy()

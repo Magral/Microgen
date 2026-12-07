@@ -11,6 +11,7 @@ local Effects = require "main.run.effects_view"
 local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
 local Lifecycle = require "main.run.tissue_lifecycle"
+local Rare = require "main.run.rare_encounters"
 local Decals = require "main.run.biome_decals"
 
 local Scene = {}
@@ -892,8 +893,20 @@ function Scene:render(sim, breakup_time, camera)
                 self:draw_atlas(self.cyst_glow,"water_details","water_haze",p,
                     radius*3.8,radius*3.8,vmath.vector4(.55,.95,.76,glow),0)
             end
-            self:draw_atlas(cyst.captured and self.effects or self.objects,"collectibles","cyst_"..tier,p,
-                radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48+cyst.id)*.20)
+            local encounter=Rare.get(cyst.rare)
+            if encounter then
+                -- Используем тот же узел объекта, те же радиус и пульсацию;
+                -- вид отличается силуэтом и пигментом, без новых текстур.
+                local tint=vmath.vector4(encounter.r,encounter.g,encounter.b,opacity)
+                self:draw_atlas(cyst.captured and self.effects or self.objects,"cells","body_"..encounter.family,p,
+                    radius*3.1*shrink,radius*3.1*shrink,tint,math.sin(time*.48+cyst.id)*.20)
+                if not cyst.captured and not self.dense_combat and (p.x-self.x)^2+(p.y-self.y)^2<380^2 then
+                    self:draw_world_label({x=p.x,y=p.y+radius*2.1},encounter.name,tint,.68)
+                end
+            else
+                self:draw_atlas(cyst.captured and self.effects or self.objects,"collectibles","cyst_"..tier,p,
+                    radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48+cyst.id)*.20)
+            end
         end
     end
     for index,actor in ipairs(sim.enemies) do self:draw_body(sim,actor,false,index) end

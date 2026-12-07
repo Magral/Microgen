@@ -5,6 +5,7 @@ local Catalog = require("main.run.catalog")
 local Genome = require("main.run.genome")
 local Heredity = require("main.run.heredity")
 local Rewards = require("main.run.rewards")
+local Rare = require("main.run.rare_encounters")
 local Size = require("main.run.size_rules")
 local V = require("main.run.combat_math")
 local Combat = require("main.run.combat")
@@ -281,6 +282,7 @@ function Simulation:_spawn_cyst(pos, tier, identity)
     self.cysts[#self.cysts + 1] = {
         id = -300 - id, pos = pos, tier = clamp(tier, 1, 3), r = 21 + tier * 4,
         token = token, captured = false, progress = 0, duration = 0.65,
+        rare = Rare.select(self.world.seed_value,self.stage_index,tier,identity),
     }
 end
 
@@ -903,7 +905,11 @@ function Simulation:_update_cysts(dt)
             if cyst.progress >= 1 then
                 local duplicate = contains(self.claimed_rewards, cyst.token)
                 for _, queued in ipairs(self.reward_queue) do if queued.token == cyst.token then duplicate = true; break end end
-                if not duplicate then self.reward_queue[#self.reward_queue + 1] = { token = cyst.token, tier = cyst.tier } end
+                if not duplicate then
+                    self.reward_queue[#self.reward_queue + 1] = { token = cyst.token, tier = cyst.tier, rare = cyst.rare }
+                    local encounter=Rare.get(cyst.rare)
+                    if encounter then self:_message(encounter.name.." · особый выбор награды") end
+                end
                 self:_feedback("reward", self.player, cyst.tier)
                 self:_effect("assimilate", self.player, self:body_radius(), 1.1, { ["end"] = cyst.pos, color = Rewards.quality_color(cyst.tier) })
                 table.remove(self.cysts, i)
@@ -1199,6 +1205,7 @@ function Simulation:prepare_reward()
         end
     end
     if #options == 0 then options[1] = { kind = "biomass", id = "biomass", quality = tier, amount = 20 + tier * 20 } end
+    Rare.specialize(options,build,self.reward_queue[1].rare)
     return options
 end
 
