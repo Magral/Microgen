@@ -40,7 +40,7 @@ vec4 colony_cell(vec4 base,vec2 q,vec3 tint,vec3 core,vec2 light,float identity,
     float shine=pow(max(0.0,dot(n,normalize(l+vec3(0,0,1)))),30.0);
     float edge=pow(1.0-dome,2.1);
     // Вода просвечивает через цитоплазму, ядро не связано с общим центром.
-    base=over(base,tint*(.62+.53*diff),body*(.105+.065*dome));
+    base=over(base,tint*(.62+.53*diff),body*(.14+.09*dome));
     vec2 shift=vec2(sin(identity*3.1),cos(identity*2.7))*.20;
     vec2 nq=(q-shift)/vec2(.34,.30);
     float nr=length(nq);
@@ -67,7 +67,7 @@ vec4 colony_cell(vec4 base,vec2 q,vec3 tint,vec3 core,vec2 light,float identity,
     float speck=(1.0-smoothstep(.085,.18,dist))*step(.39,seed)*(1.0-nucleus);
     base=over(base,mix(core,vec3(.98,.79,.38),.62),speck*body*.46);
     vec3 film=mix(core,vec3(.71,.91,.98),.50);
-    base=over(base,film,edge*body*.37);
+    base=over(base,film,edge*body*.48);
     base=over(base,vec3(.96,.99,1.0),shine*body*.65);
     return base;
 }
@@ -84,15 +84,15 @@ vec4 draw_colony(vec2 p,int variant,float time,float phase,vec3 tint,vec3 core) 
         float fi=float(i);
         float id=fi+phase*1.73+float(variant)*7.0;
         float angle=fi*2.399963+phase;
-        float distance=.18+.49*sqrt((fi+.5)/12.0);
+        float distance=.035+.49*sqrt((fi+.5)/12.0)+.025*sin(id*3.1);
         vec2 idle=vec2(cos(angle),sin(angle))*distance;
-        idle*=vec2(1.0,.86+.10*sin(phase));
-        float surround=fi*TAU/12.0+phase+.13*sin(id*1.7);
-        vec2 edge=vec2(cos(surround),sin(surround))*(ring+.028*sin(id*2.3));
+        idle*=vec2(1.0,.90+.08*sin(phase));
+        float surround=fi*TAU/12.0+phase+.19*sin(id*1.7)+.035*sin(time*.8+id);
+        vec2 edge=vec2(cos(surround),sin(surround))*(ring+.055*sin(id*2.3));
         vec2 center=mix(idle,edge,gather);
-        center+=vec2(sin(time*1.45+id),cos(time*1.12+id*1.7))*.036;
-        float size=.132+.022*sin(id*2.3)+.011*cos(time*2.0+id);
-        vec2 axes=vec2(size*(1.0+.06*sin(time*1.8+id)),size*(1.0-.06*sin(time*1.8+id)));
+        center+=vec2(sin(time*1.45+id),cos(time*1.12+id*1.7))*.043;
+        float size=.149+.025*sin(id*2.3)+.012*cos(time*2.0+id);
+        vec2 axes=vec2(size*(1.0+.085*sin(time*1.8+id)),size*(1.0-.085*sin(time*1.8+id)));
         vec2 local=p-center;
         if (dot(local,local)>size*size*1.30) continue;
         vec2 q=local/axes;

@@ -1598,6 +1598,21 @@ function App:level_up()
     end
 end
 
+function App:advance_colony(dt)
+    local sim=self.sim
+    local allowed=self.screen=="run" and not (sim.outcome and sim.outcome~="") and not sim.stage_transition
+        and (self.deferred_choices or (#sim.reward_queue==0 and #sim.pending_inventory==0 and sim.pending_levels==0))
+    local entered
+    self.colony_entry,entered=ColonyEntry.step(self.colony_entry,sim,dt,allowed)
+    self.scene.colony_entry=self.colony_entry
+    return entered
+end
+
+function App:complete_colony_entry(index)
+    if index and self.screen=="run" then self:colony(index);return true end
+    return false
+end
+
 function App:colony(index)
     local ui,sim=self.modal,self.sim
     local site=sim.world.colonies[index]
@@ -2202,11 +2217,20 @@ local function prepare_visual_capture(app,scene_name)
         cyst.rare=assert(require("main.run.rare_encounters").select(147,4,3,"map:5"))
     end
     local mg30=sys.get_config_string("microgen.mg30_capture","0")=="1"
-    if mg30 and sys.get_config_string("microgen.mg30_approach","0")=="1" then
+    if mg30 then
         assert(scene_name=="run")
-        sim.world.colonies[1].pos={x=sim.player.x-90,y=sim.player.y+35}
-        app.scene.colony_entry={sim=sim,world=sim.world,index=1,progress=.94}
-        app.capture_mg30_approach=true
+        park_landmarks()
+        clear_details()
+        app.capture_mg30_approach=sys.get_config_string("microgen.mg30_approach","0")=="1"
+        sim.world.colonies[1].pos={x=sim.player.x+(app.capture_mg30_approach and -90 or 245),y=sim.player.y+35}
+        camera.scale=2.0
+        -- В кадре обволакивания используем настоящее состояние подхода,
+        -- рассчитанное тем же модулем, а не произвольное значение uniform.
+        if app.capture_mg30_approach then
+            local state,entered
+            for _=1,6 do state,entered=ColonyEntry.step(state,sim,.1,true);assert(not entered) end
+            app.scene.colony_entry=state
+        end
     end
     app.capture_mg30=mg30
     app.capture_mg29=mg29
@@ -2240,7 +2264,7 @@ local function prepare_visual_capture(app,scene_name)
     end
     -- Фиксированный визуальный прогрев для крупных планов. Симуляция и
     -- таймеры способностей остаются неизменными. Можно снять другую фазу.
-    local animate=scene_name=="organism" or scene_name=="ecology" or ultimate_form~=nil
+    local animate=scene_name=="organism" or scene_name=="ecology" or ultimate_form~=nil or mg30
     local phase=tonumber(sys.get_config_string("microgen.visual_capture_phase",animate and "0.60" or "0")) or 0
     app.capture_phase=math.max(0,math.min(2,phase))
     camera.visual_step=app.capture_phase>0 and .05 or 0
@@ -2746,7 +2770,30 @@ function init(self)
         app:pause();check_window()
         local prior_stock=sim.world.colonies[1].stock
         sim.world.colonies[1].stock={{id="acid",price=24},{id="enzymes",price=22},{id="heal",price=12}}
-        app:colony(1);check_window()
+        local old_player,old_entry,old_deferred,old_levels=sim.player,app.colony_entry,app.deferred_choices,sim.pending_levels
+        local site=sim.world.colonies[1]
+        sim.player={x=site.pos.x,y=site.pos.y}
+        app.colony_entry=nil
+        app:show_run()
+        app.deferred_choices=false
+        sim.pending_levels=1
+        for _=1,8 do assert(not app:advance_colony(.1)) end
+        app.deferred_choices=true
+        for _=1,6 do assert(not app:complete_colony_entry(app:advance_colony(.1))) end
+        assert(app:complete_colony_entry(app:advance_colony(.1)) and app.screen=="colony",
+            "Automatic contact must open the real colony menu without a button")
+        check_window()
+        app:show_run()
+        for _=1,8 do assert(not app:complete_colony_entry(app:advance_colony(.1))) end
+        assert(app.screen=="run","Leaving the menu must not reopen it")
+        sim.player={x=site.pos.x+250,y=site.pos.y}
+        assert(not app:advance_colony(.1) and app.colony_entry.blocked==0)
+        sim.player={x=site.pos.x,y=site.pos.y}
+        for _=1,7 do app:complete_colony_entry(app:advance_colony(.1)) end
+        assert(app.screen=="colony","Returning to the site must open it again")
+        sim.player,app.colony_entry,app.deferred_choices,sim.pending_levels=old_player,old_entry,old_deferred,old_levels
+        app.scene.colony_entry=old_entry
+        print("MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1")
         assert(has_modal_text("Ферментативная пасть"),"Colony card must prioritize a useful synergy")
         assert(gui.get_text(app.modal.buttons[4].text)=="Лечиться",
             "Colony healing must use a dedicated purchase action")
@@ -3447,9 +3494,11 @@ function update(self,dt)
                 assert(app.screen=="map" and #app.modal.buttons>=4,"Map capture needs navigation controls")
                 print("MICROGEN MG24 CAPTURE READY scene=map")
             elseif app.capture_scene=="run" then
-                assert(counts.organisms==6 and counts.nests==4 and counts.colonies==4 and counts.landmark_nodes==8,
-                    "Общая сцена должна отрисовать игрока, пять противников, четыре гнезда и четыре колонии")
-                print("MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4")
+                if not app.capture_mg30 then
+                    assert(counts.organisms==6 and counts.nests==4 and counts.colonies==4 and counts.landmark_nodes==8,
+                        "Общая сцена должна отрисовать игрока, пять противников, четыре гнезда и четыре колонии")
+                    print("MICROGEN VISUAL CAPTURE READY scene=run seed=147 stage=4 level=41 organisms=6 nests=4 colonies=4")
+                end
             elseif app.capture_scene=="body_menu" or app.capture_scene=="inventory" or app.capture_scene=="colony_menu" or app.capture_scene=="evolution" then
                 local expected={
                     body_menu={"build","acid","devour","tentacle"},
@@ -3560,8 +3609,9 @@ function update(self,dt)
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
             end
             if app.capture_mg30 then
-                assert(app.capture_scene=="run" and counts.colonies==4 and counts.landmark_nodes==8)
+                assert(app.capture_scene=="run" and counts.organisms==1 and counts.colonies==1 and counts.landmark_nodes==1)
                 assert((counts.colony_approach>0.90)==not not app.capture_mg30_approach)
+                assert(counts.colony_labels==(app.capture_mg30_approach and 0 or 1),"Fixed colony label must be visible in clear scene")
                 print("MICROGEN MG30 CAPTURE READY scene=run approach="..(app.capture_mg30_approach and "1" or "0"))
             end
             if app.capture_mg29 then
@@ -3734,11 +3784,7 @@ function update(self,dt)
         if #sim.reward_queue>rewards_before then app.deferred_choices=false end
         app:process_events()
         if sim.stage_transition then app.breakup_time=(app.breakup_time or 0)+dt end
-        local can_enter=not (sim.outcome and sim.outcome~="") and not sim.stage_transition
-            and (app.deferred_choices or (#sim.reward_queue==0 and #sim.pending_inventory==0 and sim.pending_levels==0))
-        local entered
-        app.colony_entry,entered=ColonyEntry.step(app.colony_entry,sim,dt,can_enter)
-        app.scene.colony_entry=app.colony_entry
+        local entered=app:advance_colony(dt)
         app.scene:render(sim,app.breakup_time)
         app.hud_timer=(app.hud_timer or 0)+dt
         if app.hud_timer>.10 then app.hud_timer=0;app:draw_hud() end
@@ -3750,7 +3796,7 @@ function update(self,dt)
         elseif not app.deferred_choices and (#sim.reward_queue>0 or #sim.pending_inventory>0 or sim.pending_levels>0) then
             app:open_pending()
         elseif entered then
-            app:colony(entered)
+            app:complete_colony_entry(entered)
         end
         local pending=#sim.reward_queue+#sim.pending_inventory+sim.pending_levels
         if pending>0 and app.screen=="run" then

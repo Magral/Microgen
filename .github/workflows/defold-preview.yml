@@ -485,6 +485,7 @@ jobs:
               grep -Fq "MICROGEN SPITTER TELEGRAPH READY" "$log"
               grep -Fq "MICROGEN UPDATE PATH READY" "$log"
               grep -Fq "MICROGEN MG30 RELEASE NOTES READY latest=1 fallback=1 prerelease=0" "$log"
+              grep -Fq "MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1" "$log"
               grep -Fq "MICROGEN ORGANISM PANEL READY" "$log"
               grep -Fq "MICROGEN MENU CARDS READY" "$log"
               grep -Fq "MICROGEN REPLACEMENT CARDS READY" "$log"

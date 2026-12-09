@@ -17,21 +17,29 @@ function M.step(state,sim,dt,allowed)
         local dx,dy=site and site.pos.x-sim.player.x or RELEASE,site and site.pos.y-sim.player.y or RELEASE
         if dx*dx+dy*dy>=RELEASE^2 then state.blocked=0 end
     end
-    if nearest~=state.index then state.index,state.inside=nearest,0 end
-    if not allowed or nearest==0 or nearest==state.blocked then
+    if nearest~=state.index then state.index,state.inside,state.progress=nearest,0,0 end
+    if not allowed or nearest==0 then
         state.inside,state.progress=0,0
+        return state
+    end
+    if nearest==state.blocked then
+        state.inside=0
+        -- После выхода клетки не телепортируются на старое место.
+        state.progress=math.max(0,state.progress-math.min(.1,math.max(0,dt))*2.5)
         return state
     end
     if sim:nearby_colony()==nearest then
         state.inside=math.min(DURATION,state.inside+math.min(.1,math.max(0,dt)))
-        state.progress=.35+.65*state.inside/DURATION
+        state.progress=math.min(.35+.65*state.inside/DURATION,state.progress+math.min(.1,math.max(0,dt))*3.5)
         if state.inside>=DURATION then
-            state.blocked=nearest
+            state.progress,state.blocked=1,nearest
             return state,nearest
         end
     else
         state.inside=0
-        state.progress=.35*math.max(0,math.min(1,(RELEASE-math.sqrt(dist))/(RELEASE-ENTER)))
+        local target=.35*math.max(0,math.min(1,(RELEASE-math.sqrt(dist))/(RELEASE-ENTER)))
+        local delta=math.min(.1,math.max(0,dt))*2.5
+        state.progress=state.progress+math.max(-delta,math.min(delta,target-state.progress))
     end
     return state
 end
@@ -50,7 +58,10 @@ function M.test()
     for _=1,6 do s,entered=M.step(s,sim,.1,true);assert(not entered) end
     s,entered=M.step(s,sim,.1,true)
     assert(entered==1 and s.progress==1 and s.blocked==1)
+    s,entered=M.step(s,sim,.1,true)
+    assert(not entered and s.progress>0 and s.progress<1,"Exit should animate back")
     for _=1,10 do s,entered=M.step(s,sim,.1,true);assert(not entered) end
+    assert(s.progress==0)
     sim.player.x=250;s=M.step(s,sim,.1,true);assert(s.blocked==0)
     sim.player.x=100
     for _=1,3 do s,entered=M.step(s,sim,.1,true);assert(not entered) end

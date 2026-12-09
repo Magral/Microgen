@@ -289,7 +289,7 @@ function Scene:render_ground(sim)
             p={x=p.x+(sim.player.x-p.x)*blend,y=p.y+(sim.player.y-p.y)*blend}
         end
         if self:draw_landmark(p,diameter,3+variant,false,world.seed_value,
-            vmath.vector4(blend,(radius+20)/(diameter*.5),0,0),colony.pos) then
+            vmath.vector4(blend,(radius+13)/(diameter*.5),0,0),colony.pos) then
             if self.capture_counts then
                 self.capture_counts.colonies=self.capture_counts.colonies+1
                 self.capture_counts.colony_approach=math.max(self.capture_counts.colony_approach or 0,blend)
@@ -297,8 +297,9 @@ function Scene:render_ground(sim)
             -- Единственный постоянный якорь. У HUD/других объектов скрываем,
             -- а не переносим название в произвольное место экрана.
             if blend==0 then
-                self:draw_world_label({x=colony.pos.x,y=colony.pos.y+220},"КОЛОНИЯ "..tostring(index),
+                local label=self:draw_world_label({x=colony.pos.x,y=colony.pos.y+183},"КОЛОНИЯ "..tostring(index),
                     vmath.vector4(.83,.96,.91,1),.68,0)
+                if label and self.capture_counts then self.capture_counts.colony_labels=self.capture_counts.colony_labels+1 end
             end
         end
     end
@@ -800,7 +801,7 @@ function Scene:render(sim, breakup_time, camera)
         self.scale=target
         self.capture_counts=self.capture_counts or {}
         self.capture_counts.nests,self.capture_counts.colonies=0,0
-        self.capture_counts.colony_approach=0
+        self.capture_counts.colony_approach,self.capture_counts.colony_labels=0,0
         self.capture_counts.organisms,self.capture_counts.effects=0,0
         self.capture_counts.player,self.capture_counts.bosses=0,0
         self.capture_counts.minibosses,self.capture_counts.spitters=0,0
@@ -829,7 +830,7 @@ function Scene:render(sim, breakup_time, camera)
         self:reserve_world_label_obstacle(nest.pos,116,116)
     end
     for _,colony in ipairs(sim.world.colonies or {}) do
-        self:reserve_world_label_obstacle(colony.pos,180,180)
+        self:reserve_world_label_obstacle(colony.pos,145,145)
     end
     for _,actor in ipairs(sim.enemies or {}) do
         -- Визуальный силуэт противника шире физического радиуса: учитываем
