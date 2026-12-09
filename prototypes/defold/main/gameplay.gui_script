@@ -2302,7 +2302,9 @@ local function prepare_visual_capture(app,scene_name)
     assert(app.screen==(menu_screens[scene_name] or "run"),"Неверный экран визуальной фикстуры")
     assert(sim:body_radius()==96,"Визуальная фикстура должна проверять радиус игрока уровня 41")
     assert(#sim.world.nests==4 and #sim.world.colonies==4,"Нужно четыре гнезда и четыре колонии")
-    if scene_name=="run" then
+    if mg30 then
+        assert(scene_name=="run" and #sim.enemies==0 and #sim.cysts==0,"Крупный план колонии без боевых объектов")
+    elseif scene_name=="run" then
         assert(#sim.enemies==5 and sim.boss_spawned,"Общий забег должен содержать пять противников")
         assert(#sim.cysts==2 and sim.cysts[1].r>0 and sim.cysts[2].r>0,"Нужны две штатные цисты")
     elseif scene_name=="organism" then
@@ -2317,6 +2319,35 @@ local function prepare_visual_capture(app,scene_name)
         assert(#sim.enemies==3 and sim.enemies[1].kind=="boss"
             and sim.enemies[2].kind=="miniboss" and sim.enemies[3].kind=="spitter","Нужны три боевых архетипа")
     end
+end
+
+-- Отдельная функция: нативный init уже близок к лимиту локальных переменных LuaJIT.
+local function validate_colony_ui(app,check_window)
+    local sim=app.sim
+    local old_player,old_entry,old_deferred,old_levels=sim.player,app.colony_entry,app.deferred_choices,sim.pending_levels
+    local site=sim.world.colonies[1]
+    sim.player={x=site.pos.x,y=site.pos.y}
+    app.colony_entry=nil
+    app:show_run()
+    app.deferred_choices=false
+    sim.pending_levels=1
+    for _=1,8 do assert(not app:advance_colony(.1)) end
+    app.deferred_choices=true
+    for _=1,6 do assert(not app:complete_colony_entry(app:advance_colony(.1))) end
+    assert(app:complete_colony_entry(app:advance_colony(.1)) and app.screen=="colony",
+        "Automatic contact must open the real colony menu without a button")
+    check_window()
+    app:show_run()
+    for _=1,8 do assert(not app:complete_colony_entry(app:advance_colony(.1))) end
+    assert(app.screen=="run","Leaving the menu must not reopen it")
+    sim.player={x=site.pos.x+250,y=site.pos.y}
+    assert(not app:advance_colony(.1) and app.colony_entry.blocked==0)
+    sim.player={x=site.pos.x,y=site.pos.y}
+    for _=1,7 do app:complete_colony_entry(app:advance_colony(.1)) end
+    assert(app.screen=="colony","Returning to the site must open it again")
+    sim.player,app.colony_entry,app.deferred_choices,sim.pending_levels=old_player,old_entry,old_deferred,old_levels
+    app.scene.colony_entry=old_entry
+    print("MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1")
 end
 
 function init(self)
@@ -2770,30 +2801,7 @@ function init(self)
         app:pause();check_window()
         local prior_stock=sim.world.colonies[1].stock
         sim.world.colonies[1].stock={{id="acid",price=24},{id="enzymes",price=22},{id="heal",price=12}}
-        local old_player,old_entry,old_deferred,old_levels=sim.player,app.colony_entry,app.deferred_choices,sim.pending_levels
-        local site=sim.world.colonies[1]
-        sim.player={x=site.pos.x,y=site.pos.y}
-        app.colony_entry=nil
-        app:show_run()
-        app.deferred_choices=false
-        sim.pending_levels=1
-        for _=1,8 do assert(not app:advance_colony(.1)) end
-        app.deferred_choices=true
-        for _=1,6 do assert(not app:complete_colony_entry(app:advance_colony(.1))) end
-        assert(app:complete_colony_entry(app:advance_colony(.1)) and app.screen=="colony",
-            "Automatic contact must open the real colony menu without a button")
-        check_window()
-        app:show_run()
-        for _=1,8 do assert(not app:complete_colony_entry(app:advance_colony(.1))) end
-        assert(app.screen=="run","Leaving the menu must not reopen it")
-        sim.player={x=site.pos.x+250,y=site.pos.y}
-        assert(not app:advance_colony(.1) and app.colony_entry.blocked==0)
-        sim.player={x=site.pos.x,y=site.pos.y}
-        for _=1,7 do app:complete_colony_entry(app:advance_colony(.1)) end
-        assert(app.screen=="colony","Returning to the site must open it again")
-        sim.player,app.colony_entry,app.deferred_choices,sim.pending_levels=old_player,old_entry,old_deferred,old_levels
-        app.scene.colony_entry=old_entry
-        print("MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1")
+        validate_colony_ui(app,check_window)
         assert(has_modal_text("Ферментативная пасть"),"Colony card must prioritize a useful synergy")
         assert(gui.get_text(app.modal.buttons[4].text)=="Лечиться",
             "Colony healing must use a dedicated purchase action")
