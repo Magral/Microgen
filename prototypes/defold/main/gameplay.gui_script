@@ -1,6 +1,7 @@
 local Anatomy = require "main.anatomy"
 local Build = require "main.run.build_model"
 local Updater = require "main.run.updater"
+local ColonyEntry = require "main.run.colony_entry"
 local Audio = require "main.run.audio"
 local BodyArt = require "main.body_art"
 local Genome = require "main.run.genome"
@@ -32,12 +33,12 @@ local Tissue = require "main.tissue_motion"
 
 local WIDTH, HEIGHT = Interface.width, Interface.height
 local UPDATE_NOTES = {
-    {version="1.5.15",y=615,title="Сила высших эволюций",
-        body="Заверши развитие своей формы, чтобы открыть два уникальных мощных приёма: защиту слева и атаку справа."},
-    {version="1.5.14",y=500,title="Больше ясности при развитии",
-        body="Проще понять, какие органы и улучшения подходят твоей форме. Карточки цист яснее показывают награду и замену органа."},
-    {version="1.5.13",y=385,title="Новые боевые стили трёх форм",
-        body="Хищник, железистая и колониальная формы получили свои приёмы. Сигнатурные органы, высшие эволюции и гибридные сочетания открывают новые тактики."}
+    {version="1.5.23",title="Живая среда и наследие",
+        body="Карта, экологические события, гибридные мутации, редкие симбионты и линии наследия. Улучшены графика и звук."},
+    {version="1.5.22",title="Органическая жизнь и распад",
+        body="Локальные лучи, плавные щупальца, растворение ткани, заживление мембраны и процедурные биомные отложения."},
+    {version="1.5.21",title="Читаемость боя",
+        body="Меньше наложений вторичных эффектов и чисел урона; опасные зоны и предупреждения сохранены."}
 }
 
 -- Ограничитель движка, не связанный с частотой обновления дисплея.
@@ -522,9 +523,11 @@ function App:updates()
     ui:fit_text(left+33,754,captions[updater.state],.91,ui.colors.dim,width,78)
     ui:fit_text(left+33,665,"Последние обновления",.94,ui.colors.mint,width,42)
     self.update_note_nodes={}
-    for _,note in ipairs(UPDATE_NOTES) do
-        local version_node=ui:fit_text(left+33,note.y,note.version.." · "..note.title,.82,ui.colors.mint,width,34)
-        ui:fit_text(left+42,note.y-37,note.body,.70,ui.colors.pale,width-18,54)
+    local notes=Updater.merge_notes(updater.notes,UPDATE_NOTES)
+    for index,note in ipairs(notes) do
+        local y=615-(index-1)*115
+        local version_node=ui:fit_text(left+33,y,note.version.." · "..note.title,.82,ui.colors.mint,width,34)
+        ui:fit_text(left+42,y-37,note.body,.70,ui.colors.pale,width-18,54)
         self.update_note_nodes[#self.update_note_nodes+1]=version_node
     end
     if updater.state == "ready" then
@@ -1053,10 +1056,6 @@ function App:show_run()
     end
     self.reward_x,self.reward_y=control_x,top-250
     self.reward_button=false
-    self.colony_label=ui:button(1230,bottom+83,420,81,"Войти в колонию",function()
-        local index=self.sim:nearby_colony()
-        if index>0 then self:colony(index) end
-    end,true)
     self:draw_hud()
 end
 
@@ -1151,7 +1150,6 @@ function App:draw_hud()
         self.biome_notice_until=nil
     end
     self.minimap:update(sim)
-    Interface.button_enabled(self.colony_label,sim:nearby_colony()>0)
     local damage=sim.last_damage or {}
     gui.set_text(self.last_damage,damage.name and string.format("Урон: −%.1f HP · %s",damage.amount or 0,damage.name) or "")
 end
@@ -2203,6 +2201,14 @@ local function prepare_visual_capture(app,scene_name)
         cyst.pos={x=center+180,y=y+110}
         cyst.rare=assert(require("main.run.rare_encounters").select(147,4,3,"map:5"))
     end
+    local mg30=sys.get_config_string("microgen.mg30_capture","0")=="1"
+    if mg30 and sys.get_config_string("microgen.mg30_approach","0")=="1" then
+        assert(scene_name=="run")
+        sim.world.colonies[1].pos={x=sim.player.x-90,y=sim.player.y+35}
+        app.scene.colony_entry={sim=sim,world=sim.world,index=1,progress=.94}
+        app.capture_mg30_approach=true
+    end
+    app.capture_mg30=mg30
     app.capture_mg29=mg29
     app.capture_mg28=mg28
     app.capture_mg27=mg27
@@ -2923,6 +2929,11 @@ function init(self)
             "An update asset without its GitHub API id must not be accepted")
         local current=update_fixture("1.5.15",false)
         local next_release=update_fixture("1.5.16",false)
+        next_release.body="# Микроген 1.5.16 — Новые клетки\n\n- Свежая заметка.\n\n---\n\n# Старые записи\n- Не показывать."
+        local parsed=Updater.release_notes({next_release,update_fixture("9.0.0",true)})
+        assert(#parsed==1 and parsed[1].version=="1.5.16" and parsed[1].body=="Свежая заметка.")
+        local merged=Updater.merge_notes(parsed,{{version="1.5.15",title="Старое",body="Описание"}})
+        assert(#merged==2 and merged[1].version=="1.5.16")
         local checked=Updater.new("1.5.15",nil,false,function() end)
         local requests=0
         checked.request=function(url, method, callback)
@@ -2938,6 +2949,8 @@ function init(self)
         checked:check()
         assert(requests==2 and checked.state=="desktop" and checked.asset.label=="1.5.16",
             "A stale latest response must fall back to the release list")
+        assert(checked.notes[1].version=="1.5.16" and checked.notes[1].body=="Свежая заметка.")
+        print("MICROGEN MG30 RELEASE NOTES READY latest=1 fallback=1 prerelease=0")
         next_release.assets[1].digest=nil
         requests=0
         checked:check()
@@ -2990,7 +3003,7 @@ function init(self)
         for _, fixture in ipairs({
             {state="ready",needs_permission=true,asset=update},
             {state="download_error",failure_code=-5,asset=update},
-            {state="current"},
+            {state="current",notes={{version="1.5.24",title="Колонии",body="Актуальная заметка с GitHub."}}},
         }) do
             fixture.installed="1.5.15"
             app.updater=fixture
@@ -3010,7 +3023,7 @@ function init(self)
             end
             assert(#UPDATE_NOTES==3 and #app.update_note_nodes==3,
                 "Update screen must render exactly three recent release notes")
-            for index,note in ipairs(UPDATE_NOTES) do
+            for index,note in ipairs(Updater.merge_notes(fixture.notes,UPDATE_NOTES)) do
                 assert(gui.get_text(app.update_note_nodes[index]):find(note.version,1,true),
                     "Missing player-facing notes for version "..note.version)
             end
@@ -3546,6 +3559,11 @@ function update(self,dt)
                     app.capture_scene,app.capture_menu_open_ms,(socket.gettime()-app.capture_menu_open_at)*1000,
                     app.modal.art_build_count or 0,app.modal.art_build_ms or 0))
             end
+            if app.capture_mg30 then
+                assert(app.capture_scene=="run" and counts.colonies==4 and counts.landmark_nodes==8)
+                assert((counts.colony_approach>0.90)==not not app.capture_mg30_approach)
+                print("MICROGEN MG30 CAPTURE READY scene=run approach="..(app.capture_mg30_approach and "1" or "0"))
+            end
             if app.capture_mg29 then
                 if app.capture_scene=="dense_combat" then
                     assert(counts.dense and counts.secondary<=24 and counts.status<=20
@@ -3716,6 +3734,11 @@ function update(self,dt)
         if #sim.reward_queue>rewards_before then app.deferred_choices=false end
         app:process_events()
         if sim.stage_transition then app.breakup_time=(app.breakup_time or 0)+dt end
+        local can_enter=not (sim.outcome and sim.outcome~="") and not sim.stage_transition
+            and (app.deferred_choices or (#sim.reward_queue==0 and #sim.pending_inventory==0 and sim.pending_levels==0))
+        local entered
+        app.colony_entry,entered=ColonyEntry.step(app.colony_entry,sim,dt,can_enter)
+        app.scene.colony_entry=app.colony_entry
         app.scene:render(sim,app.breakup_time)
         app.hud_timer=(app.hud_timer or 0)+dt
         if app.hud_timer>.10 then app.hud_timer=0;app:draw_hud() end
@@ -3726,6 +3749,8 @@ function update(self,dt)
             if app.breakup_time>=1.35 then app.breakup_time=nil;app:stage_transition() end
         elseif not app.deferred_choices and (#sim.reward_queue>0 or #sim.pending_inventory>0 or sim.pending_levels>0) then
             app:open_pending()
+        elseif entered then
+            app:colony(entered)
         end
         local pending=#sim.reward_queue+#sim.pending_inventory+sim.pending_levels
         if pending>0 and app.screen=="run" then
@@ -3781,11 +3806,6 @@ function on_input(self,id,action)
         if id==hash("form_ability") then app:use_form_ability();return true end
         if id==hash("map") then app:map();return true end
         if id==hash("build") then app.development_origin=nil;app:body(true);return true end
-        if id==hash("colony") then
-            local index=app.sim:nearby_colony()
-            if index>0 then app:colony(index) end
-            return true
-        end
     end
     local direction=DIRECTIONS[id]
     if direction then

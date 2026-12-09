@@ -484,6 +484,7 @@ jobs:
               grep -Fq "MICROGEN SYNERGY EFFECT CARDS READY" "$log"
               grep -Fq "MICROGEN SPITTER TELEGRAPH READY" "$log"
               grep -Fq "MICROGEN UPDATE PATH READY" "$log"
+              grep -Fq "MICROGEN MG30 RELEASE NOTES READY latest=1 fallback=1 prerelease=0" "$log"
               grep -Fq "MICROGEN ORGANISM PANEL READY" "$log"
               grep -Fq "MICROGEN MENU CARDS READY" "$log"
               grep -Fq "MICROGEN REPLACEMENT CARDS READY" "$log"
@@ -579,6 +580,7 @@ jobs:
                 grep -Fq "MICROGEN MG16 AUDIO GAIN READY variants=3 reward_menu=1 completion=1" "$log"
                 grep -Fq "MICROGEN MG29 AUDIO POLISH READY variants=3 legendary=1 duck=1 recovery=1" "$log"
                 grep -Fq "MICROGEN MG29 LOCAL LABEL READY limit=128 blocked=1" "$log"
+                grep -Fq "MICROGEN MG30 COLONY ENTRY READY approach=1 auto=1 rearm=1 priority=1" "$log"
                 grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log"
                 test "$(grep -c 'MICROGEN MG16 NATIVE CUE READY clip=' "$log")" -eq 14
                 grep -Fq "MICROGEN MG17 TOXIN LIMIT READY forms=3 early=1 single=1 overlap=1 expiry=1 safe=1" "$log"
@@ -865,6 +867,27 @@ jobs:
           path: |
             ${{ runner.temp }}/defold-smoke/mg29/*.png
             ${{ runner.temp }}/defold-smoke/mg29/*.log
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Capture MG30 colony
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg30-capture]') }}
+        timeout-minutes: 3
+        working-directory: prototypes/defold
+        run: |
+          mkdir -p "$RUNNER_TEMP/defold-smoke/mg30"
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash tools/capture_mg30.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/mg30"
+
+      - name: Upload MG30 visual evidence
+        if: ${{ !cancelled() && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg30-capture]') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-MG30-Visual
+          path: |
+            ${{ runner.temp }}/defold-smoke/mg30/*.png
+            ${{ runner.temp }}/defold-smoke/mg30/*.log
           if-no-files-found: warn
           retention-days: 90
 

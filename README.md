@@ -72,3 +72,5 @@
 - [RELEASE_AUTOMATION.md](RELEASE_AUTOMATION.md) — порядок релизной автоматизации.
 - [Заметки к релизам](prototypes/defold/RELEASE_NOTES.md).
 - [Адаптация интерфейса](docs/development/ui-adaptation.md).
+
+MG-30 в разработке по отзыву о стабильной 1.5.23: живые колонии, автоматический вход и актуальные патчноуты GitHub. Без промежуточной публикации.

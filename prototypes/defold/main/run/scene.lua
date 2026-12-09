@@ -26,6 +26,7 @@ local NEST_LABEL_COLORS = {
     vmath.vector4(.87,.75,1,1), vmath.vector4(.70,1,.70,1), vmath.vector4(1,.63,.61,1)
 }
 local LANDMARK_STYLE=hash("landmark_style")
+local COLONY_TARGET=hash("colony_target")
 local SUBSTRATE_STYLE=hash("substrate_style")
 local WALL_CENTER=hash("wall_center")
 local WALL_PLANES={}
@@ -278,15 +279,32 @@ function Scene:render_ground(sim)
     end
     for index,colony in ipairs(world.colonies) do
         local variant=(index-1)%4
-        if self:draw_landmark(colony.pos,339,3+variant,false,world.seed_value) then
-            if self.capture_counts then self.capture_counts.colonies=self.capture_counts.colonies+1 end
-            self:draw_world_label({x=colony.pos.x,y=colony.pos.y+194},"КОЛОНИЯ "..tostring(index),
-                vmath.vector4(.83,.96,.91,1),.68)
+        local entry=self.colony_entry
+        local progress=entry and entry.sim==sim and entry.world==world and entry.index==index and entry.progress or 0
+        local blend=progress*progress*(3-2*progress)
+        local p=colony.pos
+        local radius=sim:body_radius()
+        local diameter=360+(math.max(360,2*(radius+58))-360)*blend
+        if blend>0 then
+            p={x=p.x+(sim.player.x-p.x)*blend,y=p.y+(sim.player.y-p.y)*blend}
+        end
+        if self:draw_landmark(p,diameter,3+variant,false,world.seed_value,
+            vmath.vector4(blend,(radius+20)/(diameter*.5),0,0),colony.pos) then
+            if self.capture_counts then
+                self.capture_counts.colonies=self.capture_counts.colonies+1
+                self.capture_counts.colony_approach=math.max(self.capture_counts.colony_approach or 0,blend)
+            end
+            -- Единственный постоянный якорь. У HUD/других объектов скрываем,
+            -- а не переносим название в произвольное место экрана.
+            if blend==0 then
+                self:draw_world_label({x=colony.pos.x,y=colony.pos.y+220},"КОЛОНИЯ "..tostring(index),
+                    vmath.vector4(.83,.96,.91,1),.68,0)
+            end
         end
     end
 end
 
-function Scene:draw_landmark(p,diameter,kind,used,seed)
+function Scene:draw_landmark(p,diameter,kind,used,seed,target,identity)
     local x,y=self:project(p)
     local extent=diameter*self.scale
     if not visibly_inside(x,y,extent*.5) then return end
@@ -299,8 +317,10 @@ function Scene:draw_landmark(p,diameter,kind,used,seed)
     end
     position(slot.node,x,y)
     size(slot.node,extent,extent)
-    local phase=(p.x*.013+p.y*.021+((seed or 0)%997)*.017)%TAU
+    identity=identity or p
+    local phase=(identity.x*.013+identity.y*.021+((seed or 0)%997)*.017)%TAU
     gui.set(slot.node,LANDMARK_STYLE,vmath.vector4(kind,used and 1 or 0,self.visual_time,phase))
+    gui.set(slot.node,COLONY_TARGET,target or vmath.vector4(0))
     return true
 end
 
@@ -780,6 +800,7 @@ function Scene:render(sim, breakup_time, camera)
         self.scale=target
         self.capture_counts=self.capture_counts or {}
         self.capture_counts.nests,self.capture_counts.colonies=0,0
+        self.capture_counts.colony_approach=0
         self.capture_counts.organisms,self.capture_counts.effects=0,0
         self.capture_counts.player,self.capture_counts.bosses=0,0
         self.capture_counts.minibosses,self.capture_counts.spitters=0,0
@@ -808,7 +829,7 @@ function Scene:render(sim, breakup_time, camera)
         self:reserve_world_label_obstacle(nest.pos,116,116)
     end
     for _,colony in ipairs(sim.world.colonies or {}) do
-        self:reserve_world_label_obstacle(colony.pos,170,170)
+        self:reserve_world_label_obstacle(colony.pos,180,180)
     end
     for _,actor in ipairs(sim.enemies or {}) do
         -- Визуальный силуэт противника шире физического радиуса: учитываем

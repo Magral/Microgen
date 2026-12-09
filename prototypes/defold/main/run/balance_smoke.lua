@@ -3268,6 +3268,7 @@ local function validate_lineage()
 end
 
 function M.run()
+    require("main.run.colony_entry").test()
     require("main.run.audio_smoke").run()
     validate_lineage()
     validate_rare_encounters()

@@ -52,6 +52,59 @@ function Updater.select(releases, installed)
     return best, newest ~= nil and (best == nil or newer(newest, best.version))
 end
 
+-- Из тела GitHub Release берём только собственный раздел версии, без
+-- исторических разделов и разметки. Не исполняем содержимое и ссылки.
+local function compact(value,limit)
+    value=value:gsub("%[([^%]]+)%]%([^%)]+%)","%1"):gsub("[*`#]",""):gsub("%s+"," "):match("^%s*(.-)%s*$")
+    local count,stop=0,0
+    for first,char in value:gmatch("()([%z\1-\127\194-\244][\128-\191]*)") do
+        count=count+1
+        if count>limit then return value:sub(1,stop).."…" end
+        stop=first+#char-1
+    end
+    return value
+end
+
+function Updater.release_notes(releases)
+    local notes={}
+    for _,release in ipairs(releases or {}) do
+        local tag=type(release)=="table" and release.tag_name
+        local label=type(tag)=="string" and tag:match("^defold%-(%d+%.%d+%.%d+)$")
+        if label and release.draft==false and release.prerelease==false and type(release.body)=="string" then
+            local title,body
+            for line in release.body:sub(1,8192):gmatch("[^\r\n]+") do
+                if line:match("^%s*%-%-%-") then break end
+                if line:match("^#+%s") then
+                    if title or body then break end
+                    title=line:gsub("^#+%s*",""):gsub("^Микроген%s+[%d.]+%s*—%s*","")
+                elseif line:match("^%s*[-*]%s+") then
+                    local part=line:gsub("^%s*[-*]%s+","")
+                    body=body and (body.." "..part) or part
+                    if #body>=150 then break end
+                elseif not body and not line:match("^%s*$") then body=line end
+            end
+            if body and #body>0 then
+                notes[#notes+1]={version=label,title=compact(title or "Обновление",44),body=compact(body,152)}
+            end
+        end
+    end
+    return notes
+end
+
+function Updater.merge_notes(remote,fallback)
+    local notes,seen={},{}
+    for _,list in ipairs({remote or {},fallback or {}}) do
+        for _,note in ipairs(list) do
+            if version(note.version) and not seen[note.version] then
+                notes[#notes+1]=note;seen[note.version]=true
+            end
+        end
+    end
+    table.sort(notes,function(a,b) return newer(version(a.version),version(b.version)) end)
+    while #notes>3 do table.remove(notes) end
+    return notes
+end
+
 function Updater.new(installed, native, automatic, changed)
     return setmetatable({installed=installed, native=native, automatic=automatic, changed=changed,
         state="idle", timer=12}, Updater)
@@ -95,6 +148,7 @@ function Updater:check()
     local request = self.request or http.request
     request(RELEASES .. "/latest?t=" .. nonce, "GET", function(_, _, result)
         local latest = decode(result)
+        if latest then self.notes=Updater.merge_notes(Updater.release_notes({latest}),self.notes) end
         local asset = Updater.select(latest and {latest}, self.installed)
         if asset then return accept(asset) end
 
@@ -103,6 +157,7 @@ function Updater:check()
             if not releases then self:set("error"); return end
             if type(releases[1]) ~= "table" then self:set("error"); return end
             if latest then releases[#releases+1] = latest end
+            self.notes=Updater.merge_notes(Updater.release_notes(releases),self.notes)
             local fallback, newer_incomplete = Updater.select(releases, self.installed)
             if fallback and not newer_incomplete then
                 accept(fallback)

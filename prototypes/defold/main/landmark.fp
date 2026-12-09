@@ -8,6 +8,7 @@ uniform fs_uniforms {
     // x: тип (геном, питание, паразит, колония); y: использовано;
     // z: время; w: постоянная фаза объекта.
     mediump vec4 landmark_style;
+    mediump vec4 colony_target;
 };
 
 #include "/visual_core/materials/noise.glsl"
@@ -24,46 +25,6 @@ float line_mask(float signed_distance, float width, float feather) {
     return 1.0-smoothstep(width,width+feather,abs(signed_distance));
 }
 
-// Колонии: разные пространственные структуры, без симметричного венца
-// и искусственного внешнего кольца. Все координаты визуальные.
-vec2 colony_center(int i,int variant) {
-    if (variant==0) {
-        // Изогнутая цепочка дочерних клеток.
-        if (i==0) return vec2(-.52,-.13);
-        if (i==1) return vec2(-.32,.08);
-        if (i==2) return vec2(-.07,.15);
-        if (i==3) return vec2(.15,-.02);
-        if (i==4) return vec2(.40,-.12);
-        return vec2(.56,.13);
-    }
-    if (variant==1) {
-        // Ветвящаяся колония, две неравномерные дочерние ветви.
-        if (i==0) return vec2(-.44,-.25);
-        if (i==1) return vec2(-.19,-.13);
-        if (i==2) return vec2(.06,.03);
-        if (i==3) return vec2(.28,.28);
-        if (i==4) return vec2(.43,.48);
-        if (i==5) return vec2(.33,-.12);
-        return vec2(.54,-.27);
-    }
-    if (variant==2) {
-        // Плотное асимметричное скопление, без общего центрального ядра.
-        if (i==0) return vec2(-.41,.03);
-        if (i==1) return vec2(-.17,.29);
-        if (i==2) return vec2(.12,.27);
-        if (i==3) return vec2(-.12,-.06);
-        if (i==4) return vec2(.21,-.05);
-        if (i==5) return vec2(-.03,-.33);
-        return vec2(.43,.12);
-    }
-    // Незамкнутый серп с открытым участком водной среды.
-    if (i==0) return vec2(-.42,.37);
-    if (i==1) return vec2(-.43,.08);
-    if (i==2) return vec2(-.30,-.20);
-    if (i==3) return vec2(-.04,-.36);
-    if (i==4) return vec2(.27,-.28);
-    return vec2(.48,-.10);
-}
 vec2 colony_rotate(vec2 p,float a) {
     float c=cos(a),s=sin(a);
     return vec2(c*p.x-s*p.y,s*p.x+c*p.y);
@@ -110,55 +71,34 @@ vec4 colony_cell(vec4 base,vec2 q,vec3 tint,vec3 core,vec2 light,float identity,
     base=over(base,vec3(.96,.99,1.0),shine*body*.65);
     return base;
 }
+// Двенадцать самостоятельных округлых амёб: ядро, цитоплазма,
+ // мембрана и независимое мягкое движение. Общей оболочки нет.
 vec4 draw_colony(vec2 p,int variant,float time,float phase,vec3 tint,vec3 core) {
-    float angle=phase*.57+.11*sin(phase*2.1);
-    vec2 pos=colony_rotate(p,-angle);
-    vec2 light=colony_rotate(normalize(vec2(-.56,.83)),-angle);
+    vec2 light=normalize(vec2(-.56,.83));
     float aa=clamp(fwidth(p.x)+fwidth(p.y),.004,.055);
-    // Быстрое отсечение за пределами общей оболочки.
-    if (length(pos)>1.03) return vec4(0.0);
-    int count=(variant==1||variant==2)?7:6;
-    float matrix=10.0;
-    vec2 gradient=vec2(0,1);
+    if (length(p)>1.05) return vec4(0.0);
+    float gather=clamp(colony_target.x,0.0,1.0);
+    float ring=clamp(colony_target.y,.18,.84);
     vec4 cells=vec4(0.0);
-    for (int i=0;i<7;i++) {
-        if (i>=count) break;
-        float id=float(i)+phase*1.73+float(variant)*7.0;
-        vec2 center=colony_center(i,variant);
-        center+=vec2(sin(id*2.7),cos(id*3.4))*.025;
-        center+=vec2(sin(time*.82+id),cos(time*.65+id*1.7))*.012;
-        float size=.195+.034*sin(id*2.3)+.020*cos(id*3.1);
-        vec2 axes=vec2(size*(1.10+.15*sin(id)),size*(.92+.10*cos(id*1.7)));
-        float turn=.65*sin(id*1.6)+.25*sin(time*.50+id);
-        vec2 local=colony_rotate(pos-center,-turn);
+    for (int i=0;i<12;i++) {
+        float fi=float(i);
+        float id=fi+phase*1.73+float(variant)*7.0;
+        float angle=fi*2.399963+phase;
+        float distance=.18+.49*sqrt((fi+.5)/12.0);
+        vec2 idle=vec2(cos(angle),sin(angle))*distance;
+        idle*=vec2(1.0,.86+.10*sin(phase));
+        float surround=fi*TAU/12.0+phase+.13*sin(id*1.7);
+        vec2 edge=vec2(cos(surround),sin(surround))*(ring+.028*sin(id*2.3));
+        vec2 center=mix(idle,edge,gather);
+        center+=vec2(sin(time*1.45+id),cos(time*1.12+id*1.7))*.036;
+        float size=.132+.022*sin(id*2.3)+.011*cos(time*2.0+id);
+        vec2 axes=vec2(size*(1.0+.06*sin(time*1.8+id)),size*(1.0-.06*sin(time*1.8+id)));
+        vec2 local=p-center;
+        if (dot(local,local)>size*size*1.30) continue;
         vec2 q=local/axes;
-        float r=length(q);
-        // Плавное объединение отдельных оболочек, без глобального круга.
-        float d=(r-1.0)*min(axes.x,axes.y)-.078;
-        vec2 n=colony_rotate(normalize(q/axes+vec2(.0001)),turn);
-        float blend=clamp(.5+.5*(matrix-d)/.145,0.0,1.0);
-        matrix=mix(matrix,d,blend)-.145*blend*(1.0-blend);
-        gradient=mix(gradient,n,blend);
-        if (r<1.10) cells=colony_cell(cells,q,tint,core,colony_rotate(light,-turn),id,clamp(aa/size,.015,.15));
+        cells=colony_cell(cells,q,tint,core,light,id,clamp(aa/size,.015,.15));
     }
-    float coverage=1.0-smoothstep(-aa,aa,matrix);
-    if (coverage<=0.0) return vec4(0.0);
-    float depth=max(0.0,-matrix);
-    float detail=value_noise(pos*12.0+phase);
-    vec2 normal=normalize(gradient+vec2(.0001));
-    float facing=dot(normal,light);
-    float rim=1.0-smoothstep(.006,.085,depth);
-    float glint=pow(max(0.0,facing),4.0);
-    float film=detail*2.0+depth*18.0+facing*.7;
-    vec3 spectral=.65+.26*cos(vec3(0.0,2.1,4.2)+film);
-    vec4 result=over(vec4(0.0),mix(tint,vec3(.37,.65,.71),.35),.075+.05*detail);
-    result=cells+result*(1.0-cells.a);
-    result=over(result,mix(core,spectral,.65),rim*(.12+.32*glint));
-    float wet=1.0-smoothstep(.006,.027,abs(depth-.016));
-    result=over(result,vec3(.94,.99,.96),wet*glint*(.55+.35*detail));
-    float reflected=band(depth,.054,.010,.030)*pow(max(0.0,-facing),3.0);
-    result=over(result,mix(spectral,core,.3),reflected*.28);
-    return result*coverage;
+    return cells;
 }
 
 // Живое гнездо: прозрачная слизистая капсула, а не пиктограмма.
