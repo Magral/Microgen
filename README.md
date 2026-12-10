@@ -43,10 +43,10 @@
 
 ## Стабильный релиз
 
-Последний стабильный релиз — **1.5.22**, Android version code **172**.
+Последний стабильный релиз — **1.5.23**, Android version code **173**.
 
-- [Страница релиза 1.5.22](https://github.com/Magral/Microgen/releases/tag/defold-1.5.22)
-- [Скачать APK 1.5.22](https://github.com/Magral/Microgen/releases/download/defold-1.5.22/Microgen-Defold-1.5.22.apk)
+- [Страница релиза 1.5.22](https://github.com/Magral/Microgen/releases/tag/defold-1.5.23)
+- [Скачать APK 1.5.22](https://github.com/Magral/Microgen/releases/download/defold-1.5.23/Microgen-Defold-1.5.23.apk)
 - SHA-256: b93c668238c8bd4d9125614451d8e177c221aa739d6753e49b7090337c24e00e
 
 Идентификатор приложения и подпись сохраняются при обновлении. Для встроенной загрузки нужно подключение к интернету; Android может запросить системное разрешение на установку обновлений.
@@ -73,4 +73,4 @@
 - [Заметки к релизам](prototypes/defold/RELEASE_NOTES.md).
 - [Адаптация интерфейса](docs/development/ui-adaptation.md).
 
-MG-30 в разработке по отзыву о стабильной 1.5.23: живые колонии, автоматический вход и актуальные патчноуты GitHub. Без промежуточной публикации.
+MG-30 завершён: живые колонии, автоматический вход и актуальные патчноуты GitHub. Три CI, два кадра, контрольные исходы и четыре GUI-профиля приняты. Готовится следующий кандидат; без промежуточной публикации.
