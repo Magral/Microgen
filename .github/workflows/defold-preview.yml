@@ -453,6 +453,7 @@ jobs:
                 grep -Fq "MICROGEN MG23 DECALS READY variants=3 size=64" "$log" || ready=0
                 grep -Fq "MICROGEN MG24 MAP READY bounds=1 state=1 exploration=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1" "$log" || ready=0
+                grep -Fq "MICROGEN MG35 READY" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
                   grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log" || ready=0
