@@ -376,6 +376,7 @@ end
 
 function Combat:activate_form_defense()
     if not self:form_defense_ready() then return false end
+    local critical=self.hp<=self.max_hp*.25
     local defense=self:form_defense()
     local form=self.run_loadout.form
     if form=="predator" then
@@ -400,13 +401,14 @@ function Combat:activate_form_defense()
     else
         return false
     end
+    if critical then self.cooldowns.rescue=1.5 end
     self.cooldowns.special_defense=defense.cooldown
     self:_feedback("synergy",self.player)
     return true
 end
 
 function Combat:hurt_player(amount, source)
-    if self.hp <= 0 then return end
+    if self.hp <= 0 or (self.cooldowns.rescue or 0)>0 then return end
     source = source or {}
     local kind, origin = source.kind or "unknown", source.pos or self.player
     local label = source.name or "Неизвестный источник"
@@ -462,7 +464,8 @@ end
 function Combat:mouth_contact(enemy)
     if self.build:rank("devour") <= 0 then return false end
     local x, y, distance = V.normal(enemy.pos.x - self.player.x, enemy.pos.y - self.player.y)
-    if distance > self:body_radius() * 1.18 + enemy.r then return false end
+    local reach=self.world.layout and self.run_loadout.form=="predator" and 1.42 or 1.18
+    if distance > self:body_radius() * reach + enemy.r then return false end
     return distance < 0.1 or x * math.cos(self.facing) + y * math.sin(self.facing) >= math.cos(0.7)
 end
 
@@ -769,7 +772,13 @@ function Combat:_update_enemy(i, dt, radius, safe)
     if distance < enemy.r + radius * 0.75 and rules.impact > 0 and self.invuln <= 0 and not safe
         and not self:_can_be_absorbed(enemy, radius) then
         self:hurt_player(self:contact_impact(rules, elite), { kind = "collision", name = self:_enemy_label(enemy), pos = enemy.pos, id = enemy.id, enemy = enemy })
-        self.invuln, enemy.impulse = 0.65, point(-x * 24, -y * 24)
+        -- Масса хищника раздвигает мелких преследователей. Элиту оттолкнуть нельзя.
+        local impulse=24
+        if self.world.layout and not elite then
+            local momentum=self.run_loadout.form=="predator" and 210 or 125
+            impulse=impulse+momentum*min(1,radius/enemy.r)
+        end
+        self.invuln, enemy.impulse = 0.65, point(-x * impulse, -y * impulse)
         self:_effect("hurt", self.player, 45, 0.3)
     end
 end
@@ -833,6 +842,29 @@ function Combat:form_ability_ready()
     return false
 end
 
+local bursts={
+    predator={radius=210,source="devour"},
+    toxic={radius=270,source="acid"},
+    colony={radius=240,source="division"},
+}
+
+function Combat:_ultimate_burst()
+    local burst=bursts[self.run_loadout.form]
+    local radius=burst.radius+self:body_radius()
+    self:_effect("pulse",self.player,radius,.55)
+    for i=#self.enemies,1,-1 do
+        local enemy=self.enemies[i]
+        -- Удар по мелочи не затрагивает элиту и не изменяет общий тканевой бюджет.
+        if (enemy.kind=="prey" or enemy.kind=="hunter" or enemy.kind=="spitter")
+            and not enemy.captured and enemy.hp>0 and enemy.r<=30 and enemy.hp<=max(55,self:body_radius()*1.6)
+            and distance_squared(enemy.pos,self.player)<=radius^2 then
+            Stats.record_damage(self.combat_stats,burst.source,enemy.hp)
+            enemy.hp,enemy.burst,enemy.last_damage_source=0,true,burst.source
+            self:_die(i,false)
+        end
+    end
+end
+
 function Combat:activate_form_ability(x,y)
     if not self:form_ability_ready() then return false end
     local ability=self:form_ability()
@@ -861,6 +893,7 @@ function Combat:activate_form_ability(x,y)
     else
         return false
     end
+    self:_ultimate_burst()
     self.cooldowns.special_attack=ability.cooldown
     return true
 end

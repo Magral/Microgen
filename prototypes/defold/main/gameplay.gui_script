@@ -113,7 +113,24 @@ function App:clear_pointer()
     gui.set_enabled(self.stick_tip,false)
 end
 
+function App:stop_cruise()
+    if self.cruise and self.sim then
+        self.sim.player_velocity.x,self.sim.player_velocity.y=0,0
+    end
+    self.cruise,self.course=nil,nil
+    if self.cruise_button then gui.set_text(self.cruise_button.text,"Авто: выкл") end
+end
+
+function App:toggle_cruise()
+    if self.cruise then self:stop_cruise();return end
+    self.cruise=true
+    self.course={x=math.cos(self.sim.facing),y=math.sin(self.sim.facing)}
+    gui.set_text(self.cruise_button.text,"Авто: вкл")
+end
+
 function App:overlay(kind)
+    if self.cruise then self:stop_cruise() end
+    self.cruise_button=nil
     self:clear_pointer()
     self.modal:clear()
     self.modal:fit_safe_area()
@@ -452,12 +469,12 @@ end
 function App:help()
     self:overlay("help")
     local ui=self.modal
-    local left=ui:panel("Как выжить в капле","Движение — единственное действие во время боя.",function() self:show_home() end,1275)
+    local left=ui:panel("Как выжить в капле","«Авто» держит курс. Бирюзовые потоки ускоряют на 45%.",function() self:show_home() end,1275)
     local tips={
         "Коснись свободного места и веди палец: появится джойстик. На ПК используй WASD или стрелки; M — карта, E — колония, B — развитие, Esc — пауза.",
         "Зелёные фрагменты ДНК повышают уровень. Биомасса нужна для покупок и переброса мутаций. Органиум дают за боссов, мини-боссов и завершение забега.",
         "Касание захватывает пищу: можно плыть дальше, пока она переваривается. Рецепторы открывают притягивание. Бирюзовые кусочки лечат.",
-        "Рост меняет соотношение сил: бывшие хищники становятся пищей. После залпа у босса открывается ядро.",
+        "После эволюции атака разрывает мелких врагов рядом. При здоровье до 25% защита даёт 1,5 с неуязвимости.",
         "Игра сохраняет забег при паузе и уходе в фон. Из меню можно продолжить сохранённую жизнь.",
     }
     for i,tip in ipairs(tips) do ui:text(left+33,790-(i-1)*101,"• "..tip,.83,Interface.color("b8d0cd"),1209) end
@@ -982,6 +999,7 @@ function App:ability_pointer(id,x,y,pressed,released)
     end
     if self.screen~="run" or not pressed or id==self.touch_id then return false end
     local targets={
+        {button=self.cruise_button, action=function() self:toggle_cruise() end},
         {button=self.defense_button, action=function() self:use_form_defense() end},
         {button=self.ability_button, action=function() self:use_form_ability() end},
     }
@@ -1071,6 +1089,7 @@ function App:show_run()
         self.ability_name=ui:fit_text(ax-35,ay+22,ability.name,.72,accent,167,42)
         self.ability_status=ui:fit_text(ax-35,ay-22,"Готово",.68,ui.colors.pale,167,44)
     end
+    self.cruise_button=ui:button(right-442,top-250,230,81,"Авто: выкл",function() self:toggle_cruise() end,false,.78)
     self.reward_x,self.reward_y=control_x,top-250
     self.reward_button=false
     self:draw_hud()
@@ -1083,7 +1102,8 @@ function App:draw_hud()
     gui.set_size(self.health,vmath.vector3(math.max(.01,VITALS_METER*health),12,0))
     gui.set_size(self.xp,vmath.vector3(math.max(.01,VITALS_METER*xp),10,0))
     gui.set_text(self.stage,("Ступень %d · %s"):format(sim.stage_index,sim:stage_name()))
-    gui.set_text(self.level,"Здоровье  "..Progression.health_text(sim))
+    gui.set_text(self.level,"Здоровье  "..Progression.health_text(sim)..
+        (sim.world:current_at(sim.player) and " · Поток +45%" or ""))
     gui.set_text(self.area,("Уровень %d · ДНК %.0f%%"):format(sim.level,xp*100))
     local elapsed=sim.elapsed
     gui.set_text(self.biomass,("Биомасса %d · ×%.1f · %d:%02d"):format(
@@ -1960,8 +1980,14 @@ function App:drive()
     local dx=(keys.right and 1 or 0)-(keys.left and 1 or 0)
     local dy=(keys.down and 1 or 0)-(keys.up and 1 or 0)
     local stick = self.stick
-    if stick then return bounded_direction(stick.x-stick.ox,stick.oy-stick.y,94) end
-    return bounded_direction(dx,dy,1)
+    if stick then dx,dy=bounded_direction(stick.x-stick.ox,stick.oy-stick.y,94)
+    else dx,dy=bounded_direction(dx,dy,1) end
+    if self.cruise then
+        local length=math.sqrt(dx*dx+dy*dy)
+        if length>.12 then self.course.x,self.course.y=dx/length,dy/length end
+        return self.course.x,self.course.y
+    end
+    return dx,dy
 end
 
 -- Детерминированные художественные сцены для CI.
@@ -1974,14 +2000,15 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3})[scene_name]
-    assert(scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
+    local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
+    assert(burst or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
         or scene_name=="ecology" or scene_name=="stats" or scene_name=="upgrades" or scene_name=="research" or scene_name=="imprints" or scene_name=="family_goals" or boss_phase_capture,
         "Неизвестная сцена визуального захвата")
     local ultimate_form=({ultimate_predator="predator",ultimate_toxic="toxic",ultimate_colony="colony"})[scene_name]
-    local form=ultimate_form or "predator"
+    local form=burst or ultimate_form or "predator"
     local sim=Simulation.new(147,nil,nil,form,{form=form,branch=form,seed=147})
     sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
     local y=sim.world.start.y
@@ -2123,6 +2150,23 @@ local function prepare_visual_capture(app,scene_name)
         sim.current_offers={"tentacle","electric","regen"}
         sim.offer_quality={tentacle=1,electric=2,regen=0}
         camera={x=center,y=y,scale=1.5}
+    elseif burst then
+        park_landmarks()
+        sim.world.currents={{x=center+60,y=y+60},{x=center-395,y=y-80}}
+        local evo=Catalog.form_specialization(burst).evolution
+        sim.build.organs[evo.organ]=6
+        sim.build.organs[Legacy.FORMS[burst].organ]=4
+        sim.build.adaptations[evo.passive]=3
+        assert(sim.build:evolve(evo.organ))
+        for i=1,5 do
+            local a=i*math.pi*.4
+            enemy("prey",math.cos(a)*163,math.sin(a)*163,22)
+        end
+        assert(sim:activate_form_ability(1,0))
+        sim:_update_remains(.12)
+        sim:_update_remains(.15)
+        for _,fx in ipairs(sim.effects) do fx.life=fx.max*.55 end
+        camera={x=center,y=y,scale=1.5,hud_visible=true}
     elseif ultimate_form then
         park_landmarks()
         -- Фикстура визуального состояния, а не проверка разблокировки способности.
@@ -2330,6 +2374,7 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="research" then Panels.legacy(app,"research",1,function() end)
     elseif scene_name=="imprints" then Panels.legacy(app,"imprint",1,function() end)
     elseif scene_name=="family_goals" then Panels.legacy(app,mg28 and "lineage" or "goals",1,function() end)
+    elseif burst then app:toggle_cruise()
     elseif scene_name~="run" and scene_name~="dense_combat" then hide_visual_capture_hud(app) end
     app.focused=true
     app.toast_time=0
@@ -2539,7 +2584,7 @@ function init(self)
         app:show_run()
         app:clear_pointer()
         app:draw_hud()
-        assert(gui.get_text(app.level)=="Здоровье  "..Progression.health_text(original_sim))
+        assert(gui.get_text(app.level):find(Progression.health_text(original_sim),1,true))
         print("MICROGEN FORM ABILITY HUD READY")
         local tap_count=0
         local tap_button=app.hud:button(1230,535,360,76,"Проверка касания",function()
@@ -2559,7 +2604,10 @@ function init(self)
         assert(tap_count==1,"Releasing outside the pressed button must cancel its action")
         print("MICROGEN POINTER TAP READY")
     end
-    if smoke then require("main.run.progression_smoke")() end
+    if smoke then
+        require("main.run.progression_smoke")()
+        require("main.run.mobility_smoke")(app)
+    end
     if smoke and sys.get_config_string("microgen.smoke_balance","0")=="1" then
         require("main.run.balance_smoke").run()
     end
@@ -3610,6 +3658,9 @@ function update(self,dt)
                     assert(art[id] and texture.is_ready(art[id]),"Нет объёмного изображения: "..id)
                 end
                 print("MICROGEN VISUAL CAPTURE READY scene=mutations seed=147 stage=4 level=41 cards=3 volume=3")
+            elseif app.capture_scene:match("^burst_") then
+                assert(app.cruise and app.sim.kills==5 and #app.sim.remains>=10 and app.sim.world:current_at(app.sim.player))
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." burst=5 cruise=1")
             elseif app.capture_scene=="ultimate_predator" or app.capture_scene=="ultimate_toxic" or app.capture_scene=="ultimate_colony" then
                 assert(counts.organisms==1 and counts.nests==0 and counts.colonies==0,"Нужен изолированный организм высшей формы")
                 local u=app.scene.anatomy.ultimate
@@ -3841,6 +3892,9 @@ function update(self,dt)
         local rewards_before=#sim.reward_queue
         sim:step(math.min(.1,dt),dx,dy)
         if #sim.reward_queue>rewards_before then app.deferred_choices=false end
+        if app.cruise and (sim.stage_transition or #sim.reward_queue>rewards_before or sim.outcome~="") then
+            app:stop_cruise()
+        end
         app:process_events()
         if sim.stage_transition then app.breakup_time=(app.breakup_time or 0)+dt end
         local entered=app:advance_colony(dt)
@@ -3895,6 +3949,7 @@ local function pointer(app,id,x,y,pressed,released)
     elseif app.stick then
         local stick=app.stick
         stick.x,stick.y=x,y
+        if app.cruise then app:drive() end
         local dx,dy=bounded_direction(x-stick.ox,y-stick.oy,94)
         gui.set_position(app.stick_base,vmath.vector3(stick.visual_x,stick.visual_y,0))
         gui.set_position(app.stick_tip,vmath.vector3(stick.visual_x+dx*57,stick.visual_y+dy*57,0))

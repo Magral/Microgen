@@ -24,12 +24,12 @@ local BOSS_NAMES = {"Архицит", "Мембранный левиафан", "
 local MINIBOSS_NAMES = {"Матриарх", "Фагоцит", "Споровый страж", "Кристаллический хищник"}
 local next_run = 0
 
-function Simulation.new(seed, unlocked, upgrades, branch, loadout)
+function Simulation.new(seed, unlocked, upgrades, branch, loadout, legacy_world)
     seed = floor(tonumber(seed) or 1)
     next_run = next_run + 1
     local self = setmetatable({
         family_id = "", stock_capacity = 3, run_loadout = Heredity.normalize(loadout),
-        world = World.generate(seed), rng = Rng.new(seed), build = Build.new(), upgrades = copy(upgrades or {}),
+        world = World.generate(seed,legacy_world), rng = Rng.new(seed), build = Build.new(), upgrades = copy(upgrades or {}),
         hp = 100, max_hp = 100, elapsed = 0, xp = 0, level = 1, pending_levels = 0,
         enemies = {}, pickups = {}, remains = {}, fields = {}, shots = {}, effects = {}, residents = {},
         cysts = {}, events = {}, feedback = {}, explored = {}, cooldowns = {}, form_action = {}, vacuole_charges = {}, damage_markers = {}, last_damage = {},
@@ -741,6 +741,10 @@ function Simulation:_leave_remains(enemy)
         local part = tissue_piece(enemy, cut_start, cut_end, enemy.r * self.rng:randf_range(0.28, 0.46))
         part.id, part.r = self:_id(), radius * piece_scale
         part.vel = offset(point(), radial_angle, enemy.r * 0.95 + self.rng:randf_range(12, 25))
+        if enemy.burst then
+            local dx,dy=V.normal(enemy.pos.x-self.player.x,enemy.pos.y-self.player.y)
+            part.vel.x,part.vel.y=part.vel.x*2+dx*65,part.vel.y*2+dy*65
+        end
         part.part, part.quality = sector % #materials, piece_grade
         part.piece_count, part.piece_index = count, sector
         part.spin, part.release_delay = self.rng:randf_range(-0.65, 0.65), 0.10
@@ -923,6 +927,8 @@ function Simulation:_update_cysts(dt)
     end
 end
 
+local mobility={predator=1.16,toxic=1.30,colony=1.08}
+
 function Simulation:movement(condition)
     local build=self.build
     condition=condition or self.world.conditions[self.world:biome(self.player.x,self.player.y)]
@@ -933,6 +939,11 @@ function Simulation:movement(condition)
     local inertia = self:has_trait("elastic") and 0.13 or 0.2
     if self:has_trait("sensory") then speed = speed * 0.95 end
     speed,inertia=speed*self.lineage_speed,inertia*self.lineage_inertia
+    local form=self.run_loadout.form
+    if not self.world.layout then return speed,inertia end
+    speed=speed*(mobility[form] or 1)
+    if form=="predator" then inertia=inertia*1.12 end
+    if self.world:current_at(self.player) then speed=speed*1.45 end
     return speed,inertia
 end
 
@@ -1281,7 +1292,7 @@ local SAVED_KEYS = {
 }
 
 function Simulation:snapshot()
-    local saved = { version = 1, seed = self.world.seed_value, rng_state = copy(self.rng.state), build = self.build:to_dict() }
+    local saved = { version = 1, layout = self.world.layout, seed = self.world.seed_value, rng_state = copy(self.rng.state), build = self.build:to_dict() }
     saved.colonies, saved.nests = copy(self.world.colonies), copy(self.world.nests)
     saved.explored = {}
     for key in pairs(self.explored) do saved.explored[#saved.explored + 1] = key end
@@ -1301,7 +1312,7 @@ function Simulation.restore(saved)
     for _, limb in ipairs(saved.rng_state) do
         if not finite(limb) or limb < 0 or limb > 65535 or limb % 1 ~= 0 then return nil end
     end
-    local self = Simulation.new(saved.seed, nil, saved.upgrades, saved.build.branch, saved.run_loadout)
+    local self = Simulation.new(saved.seed, nil, saved.upgrades, saved.build.branch, saved.run_loadout, saved.layout~=2)
     self.build:from_dict(saved.build)
     for _, key in ipairs(SAVED_KEYS) do if saved[key] ~= nil then self[key] = copy(saved[key]) end end
     self.ecosystem = require("main.run.ecosystem").restore(self.world,saved.ecosystem)
@@ -1334,6 +1345,7 @@ function Simulation.restore(saved)
     self.cooldowns.form_ability=nil
     self.cooldowns.defense_active=nil
     self.cooldowns.defense_cooldown=nil
+    if self.cooldowns.rescue then self.cooldowns.rescue=min(1.5,self.cooldowns.rescue) end
     self.cooldowns.emergency_regen_cooldown=nil
     local ability=self:form_ability()
     local defense=self:form_defense()

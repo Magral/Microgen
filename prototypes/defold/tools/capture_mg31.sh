@@ -11,7 +11,9 @@ cleanup() {
 }
 trap cleanup EXIT
 scenes=(research-standard research-wide body_menu-standard body_menu-wide)
-if [[ "${3:-}" == mg32 ]]; then
+if [[ "${3:-}" == mg33 ]]; then
+    scenes=(burst_predator-standard burst_toxic-wide burst_colony-standard)
+elif [[ "${3:-}" == mg32 ]]; then
     scenes=(research-standard research-wide stats-standard stats-wide upgrades-standard upgrades-wide)
 fi
 for name in "${scenes[@]}"; do

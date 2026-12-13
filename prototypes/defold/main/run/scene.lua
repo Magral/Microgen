@@ -889,6 +889,14 @@ function Scene:render(sim, breakup_time, camera)
             end
         end
     end
+    for _,p in ipairs(sim.world.currents or {}) do
+        self:draw_effect(self.fields,"surge",p,125,vmath.vector4(.23,.94,.87,.32),time*30)
+        for i=0,2 do
+            local a=time*1.8+i*2.0944
+            local dot={x=p.x+math.cos(a)*76,y=p.y+math.sin(a)*76}
+            self:draw_effect(self.fields,"surge",dot,24,vmath.vector4(.46,1,.92,.72))
+        end
+    end
     for _,pickup in ipairs(sim.pickups) do
         local p,shrink,opacity=pickup.pos,1,1
         if pickup.captured then p,shrink,opacity=feeding_pose(sim,pickup,pickup.progress)

@@ -61,7 +61,7 @@ M.FORM_SPECIALIZATIONS = {
         ability = {
             id = "predator_primordial_rage", name = "Первобытная ярость", cooldown = 55, icon = "devour", color = "ffbd88",
             desc = "Рывок с тройным усиленным укусом; затем урон пасти повышается на 60% на 5 секунд.",
-            distance = 64, duration = 0.24, refund_window = 0, damage_multiplier = 3,
+            distance = 96, duration = 0.24, refund_window = 0, damage_multiplier = 3,
             frenzy_multiplier = 1.60, frenzy_duration = 5,
         },
         defense = {

@@ -554,9 +554,12 @@ jobs:
                 grep -Eq "MICROGEN SPECIALIZATION SUMMARY form=colony .*mean_clone_hits=([1-9][0-9]*(\\.[0-9]+)?|0\\.[1-9][0-9]*)" "$log"
                 grep -Fq "MICROGEN OBJECTIVE COMBAT RANGE READY" "$log"
                 grep -Fq "MICROGEN OBJECTIVE MATRIX READY" "$log"
-                # 47 прежних пар + 6 пар специализаций MG-12; 16 + 3 сводки.
-                test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 53
-                test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 19
+                # 53 прежние пары и 18 сравнений со старыми картами.
+                test "$(grep -c 'MICROGEN MG33 LEGACY RUN' "$log")" -eq 18
+                test "$(grep -c 'MICROGEN MG33 READY' "$log")" -eq 3
+                test "$(grep -c 'MICROGEN PAIRED RESULT comparison=MG33_' "$log")" -eq 18
+                test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 71
+                test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 22
                 test "$(grep -c "MICROGEN MG12 SIGNATURE RUN" "$log")" -eq 12
                 grep -Fq "MICROGEN MG12 CATALOG READY specializations=30 temporary=9 synergies=16 evolutions=11" "$log"
                 grep -Fq "MICROGEN MG26 HYBRIDS READY pairs=3 temporary=3 evolutions=2 restore=1" "$log"
@@ -931,6 +934,27 @@ jobs:
           path: |
             ${{ runner.temp }}/defold-smoke/mg32/*.png
             ${{ runner.temp }}/defold-smoke/mg32/*.log
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Capture MG33 mobility
+        if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg33-capture]') }}
+        timeout-minutes: 3
+        working-directory: prototypes/defold
+        run: |
+          mkdir -p "$RUNNER_TEMP/defold-smoke/mg33"
+          mapfile -t executables < <(find "$RUNNER_TEMP/defold-linux" -type f -executable ! -name '*.so*')
+          test "${#executables[@]}" -eq 1
+          xvfb-run -a -s '-screen 0 2800x1200x24' bash tools/capture_mg31.sh "${executables[0]}" "$RUNNER_TEMP/defold-smoke/mg33" mg33
+
+      - name: Upload MG33 visual evidence
+        if: ${{ !cancelled() && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg33-capture]') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Microgen-MG33-Visual
+          path: |
+            ${{ runner.temp }}/defold-smoke/mg33/*.png
+            ${{ runner.temp }}/defold-smoke/mg33/*.log
           if-no-files-found: warn
           retention-days: 90
 

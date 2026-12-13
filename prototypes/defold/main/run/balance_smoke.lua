@@ -666,7 +666,7 @@ local function progression_direction(sim,tick,cache,diagnostics)
     if enemy then
         combat_range=objective_attack_range(sim,enemy)
         if cache and cache.late_recovery and sim.stage_index>=4 and sim.run_loadout.form=="colony"
-            and enemy.kind=="boss" and (enemy.boss_exposed or 0)>0 and sim.hp>=sim.max_hp*.65 then
+            and enemy.kind=="boss" and (enemy.boss_exposed or 0)>0 and sim.hp>=sim.max_hp*.42 then
             -- Копии проводят большую часть орбиты за пределом ткани босса
             -- при старом радиусе r+111. В окно уязвимости сокращаем дистанцию,
             -- оставляя запас 24 над повреждающим контактом.
@@ -743,10 +743,7 @@ local function progression_direction(sim,tick,cache,diagnostics)
     if len>.001 then dx,dy=dx/len,dy/len end
     local speed,inertia
     if predictive then
-        local condition=sim.world.conditions[sim.world:biome(p.x,p.y)]
-        speed=(72+r*.6)*(1+sim.build:passive("speed"))*(condition==1 and .85 or 1)
-        if sim:has_trait("sensory") then speed=speed*.95 end
-        inertia=sim:has_trait("elastic") and .13 or .2
+        speed,inertia=sim:movement()
     end
     local best_x,best_y,best_score=0,0,-math.huge
     for _,candidate in ipairs(DIRECTIONS) do
@@ -818,6 +815,13 @@ local function progression_direction(sim,tick,cache,diagnostics)
             end
             if score>best_score then best_x,best_y,best_score=candidate[1],candidate[2],score end
         end
+    end
+    if engage and not forced_orbit and (enemy.boss_exposed or 0)>0 and d<combat_range+45 then
+        local speed,inertia=sim:movement()
+        local ux,uy=(goal.x-p.x)/math.max(d,.001),(goal.y-p.y)/math.max(d,.001)
+        local approach=sim.player_velocity.x*ux+sim.player_velocity.y*uy
+        local thrust=math.max(-1,math.min(1,(d-combat_range-approach*inertia)/(.25*speed)))
+        return ux*thrust,uy*thrust
     end
     return best_x,best_y
 end
@@ -1102,7 +1106,7 @@ local function run(seed, scenario, horizon_seconds)
     for id in pairs(scenario.seed_organs or {}) do
         if not Util.index(unlocked,id) then unlocked[#unlocked+1]=id end
     end
-    local sim = Simulation.new(seed, unlocked, nil, branch, {form = branch, branch = branch, seed = seed, imprint = signature})
+    local sim = Simulation.new(seed, unlocked, nil, branch, {form = branch, branch = branch, seed = seed, imprint = signature},scenario.legacy_world)
     local initial_world_seed=sim.world.seed_value
     -- Считаем те же уникальные события, которые GUI зачисляет в профиль.
     -- Не добавляем наград и не меняем порядок событий симуляции.
@@ -3317,10 +3321,17 @@ function M.run()
     local economy_cores,economy_seconds,economy_zero=0,0,0
     for _,scenario in ipairs(BRANCHES) do
         local seconds,levels,kills,absorbed,dealt,damage,stages,survivors=0,0,0,0,0,0,0,0
-        local paired={}
+        local paired,legacy_results={},{}
+        local legacy=Util.copy(scenario)
+        legacy.legacy_world=true
+        legacy.name="карта до MG-33"
+        legacy.run_marker="MICROGEN MG33 LEGACY RUN"
         for _,seed in ipairs(SEEDS) do
+            local previous=run(seed,legacy)
+            survival_baseline.check(scenario.form,seed,previous)
+            legacy_results[seed]=previous
             local result=run(seed,scenario)
-            survival_baseline.check(scenario.form,seed,result)
+            assert(result.world_seed==previous.world_seed and result.start_cells==previous.start_cells)
             survival_controls=survival_controls+1
             assert(result.earned_cores>=0 and result.earned_cores==result.core_events+result.finish_cores)
             economy_cores=economy_cores+result.earned_cores
@@ -3335,6 +3346,7 @@ function M.run()
             if result.alive then survivors=survivors+1 end
             collectgarbage("collect")
         end
+        print_pair_comparison("MG33_"..scenario.form,paired,legacy_results,SEEDS)
         active_form_results[scenario.form]=paired
         print(string.format("MICROGEN BALANCE SUMMARY branch=%s maps=%d mean_seconds=%.1f mean_stage=%.2f mean_level=%.2f mean_kills=%.2f mean_absorbed=%.2f mean_damage_dealt=%.1f mean_damage_taken=%.1f survivors=%d",
             scenario.form,#SEEDS,seconds/#SEEDS,stages/#SEEDS,levels/#SEEDS,kills/#SEEDS,
@@ -3464,7 +3476,14 @@ function M.run()
     local reproducible_colony_death=assert(natural_colony.results[347],"Missing colony death seed 347")
     assert(reproducible_colony_death.losses==1 and reproducible_colony_death.death_source~="none",
         "Natural colony seed 347 must reproduce its death and identify the final damage source")
-    local reproducible_colony_timeout=assert(natural_colony.results[147],"Missing colony timeout seed 147")
+    -- Фиксируем прежний тупик на старой карте и реальное прохождение на новой.
+    local previous_colony=Util.copy(natural_colony.scenario)
+    previous_colony.legacy_world=true
+    previous_colony.repeat_run=true
+    previous_colony.run_marker="MICROGEN MG33 LEGACY OBJECTIVE"
+    local reproducible_colony_timeout=run(147,previous_colony)
+    assert(natural_colony.results[147].stage>=2 and natural_colony.results[147].stop_reason=="stage2_reached",
+        "MG33 colony must clear the first stage on seed 147")
     assert(reproducible_colony_timeout.stop_reason=="timeout_at_boss"
         and reproducible_colony_timeout.boss_hp_remaining>0,
         "Natural colony seed 147 must reproduce its stalled boss encounter")
@@ -3578,12 +3597,11 @@ function M.run()
                 late.start_stage,late.start_level,late.start_elapsed=4,41,600
                 late.enter_late_stage,late.evolve,late.progression=true,true,true
                 -- Одинаковые правила для обоих seed каждой формы.
-                -- У колонии возвращаем проверенную орбитальную стратегию;
-                -- у реактора сохраняем прогноз траекторий.
-                late.late_predictive=late.form=="toxic"
+                -- На расширенной арене прогноз учитывает скорость формы и поток.
+                -- Копии удерживают орбиту вне убежища и тормозят при сближении.
+                late.late_predictive=true
                 late.late_recovery=true
-                -- Принятая в стабильном 1.5.17 стратегия тестового пилота.
-                late.late_engage=false
+                late.late_engage=late.form=="colony"
                 late.name="предрелизная поздняя диагностика с восстановлением"
                 late.run_marker="MICROGEN MG17 LATE RUN"
                 local result=run(seed,late,600)

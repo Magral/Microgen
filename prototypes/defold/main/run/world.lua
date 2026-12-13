@@ -71,7 +71,7 @@ local function flood(cells, position)
     return seen
 end
 
-function M.generate(seed)
+function M.generate(seed,legacy)
     local random = rng.new(seed)
     local world = setmetatable({
         w = WIDTH,
@@ -155,7 +155,33 @@ function M.generate(seed)
             }
         end
     end
+    -- Расширяем только после расстановки ресурсов, не сдвигая поток RNG.
+    world.currents={}
+    if not legacy then
+        world.layout=2
+        carve(cells,start_x,start_y,5)
+        carve(cells,boss_x,boss_y,6)
+        for _,nest in ipairs(world.nests) do
+            local x,y=tile(nest.pos.x,nest.pos.y)
+            carve(cells,x,y,4)
+        end
+        -- Участки течения соединяют старт с ареной через центр карты.
+        for x=start_x,boss_x do
+            local y=math.floor(start_y+(boss_y-start_y)*(x-start_x)/(boss_x-start_x)+.5)
+            carve(cells,x,y,2)
+            if (x-start_x)%6==4 and boss_x-x>3 then
+                world.currents[#world.currents+1]=tile_center(x,y)
+            end
+        end
+    end
     return world
+end
+
+function World:current_at(pos)
+    for _,center in ipairs(self.currents) do
+        if (pos.x-center.x)^2+(pos.y-center.y)^2<=125^2 then return true end
+    end
+    return false
 end
 
 function World:reachable(x, y)
