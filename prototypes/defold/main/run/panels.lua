@@ -186,7 +186,7 @@ local function research_tree(app,back)
         if #focus.requires>0 then subtitle=subtitle.." · сначала "..Legacy.RESEARCH[focus.requires[1]].name
         else subtitle=subtitle..(focus.ready and " · доступно" or (" · нужно ещё "..focus.remaining.." ядер")) end
     end
-    ui:panel("Наследие генома · исследования",subtitle,back,2340)
+    ui:panel("Исследования",subtitle,back,2340)
     local columns={
         {x=470,name="СТРОЕНИЕ",desc="Формы и базовая анатомия",color=Interface.color("65d8bc")},
         {x=1230,name="ПРИСПОСОБЛЕНИЕ",desc="Наследуемые признаки",color=Interface.color("83c9ee")},
@@ -244,13 +244,20 @@ local function research_tree(app,back)
         end or nil
         local label=known and "Изучено" or ("Изучить · "..progress.cost)
         if not known and not progress.ready then
-            label=focused and "Снять цель" or ("Цель · "..progress.cost)
+            label=focused and ("Снять цель · "..progress.cost) or ("Цель · "..progress.cost)
             action=function()
                 if app.store:focus_research(focused and "" or id) then research_tree(app,back)
                 else app:notice(app.store.last_error) end
             end
         end
         ui:button(x+177,y-49,300,48,label,action,not known,.70)
+    end
+    local links={{"Форма","form"},{"Признаки","trait"},{"Отпечатки","imprint"},
+        {"Линии наследия","lineage"},{"Улучшения за ядра","upgrades"},{"Цели семьи","goals"}}
+    for i,link in ipairs(links) do
+        ui:button(1230+(i-3.5)*374,103,360,64,link[1],function()
+            Panels.legacy(app,link[2],1,back)
+        end,false,.75)
     end
 end
 
@@ -318,43 +325,16 @@ function Panels.legacy(app,section,page,leave)
     local back=leave or function() app:show_home() end
     app.close_current=back
     local function root() Panels.legacy(app,nil,nil,back) end
+    if section and section~="presets" then app.close_current=root end
     local function open_page(p) Panels.legacy(app,section,p,back) end
     if section=="research" then research_tree(app,back);return end
-    if section=="upgrades" then permanent_upgrades(app,back);return end
+    if section=="upgrades" then permanent_upgrades(app,root);return end
     local rows = {}
     local function edit(name,value)
         if store[name](store,value) then open_page(page) else app:notice(store.last_error) end
     end
     if not section then
-        ui:panel("Наследие генома",
-            string.format("Поколение %d · Ядра %d · Органиум %d",legacy.generation,profile.cores or 0,profile.organium or 0),back,2240)
-        local categories={
-            {"Форма","form","cells","body_"..(({predator=1,toxic=0,colony=4})[legacy.selected_form] or 1),
-                Legacy.FORMS[legacy.selected_form].name.." · стартовый боевой орган",Interface.color("6ce5c1")},
-            {"Признаки","trait","icons","icon_speed",#legacy.equipped_traits.." / 2 признака",Interface.color("83cce7")},
-            {"Отпечаток","imprint","collectibles","dna",legacy.selected_imprint~="" and Legacy.imprint_name(legacy.selected_imprint) or "Не выбран",Interface.color("c49aef")},
-            {"Исследования","research","cells","surge","Дерево постоянных открытий",Interface.color("8fe2d0")},
-            {"Органы","equipment","icons","icon_enzymes","Органы тела и семейный запас",Interface.color("e3ca83")},
-            {"Наборы","presets","collectibles","core",#legacy.presets.." сохранённых сборок",Interface.color("8fb8ed")},
-            {"Постоянные улучшения","upgrades","icons","icon_regen","Усиления для следующих поколений",Interface.color("86e29b")},
-            {"Цели семейства","goals","collectibles","core","Открытия и освоение новых стадий",Interface.color("e3ca83")},
-            {"Линии наследия","lineage","icons","icon_metabolism","Опыт форм и выбор ветви",Interface.color("a3d8c8")},
-        }
-        for i,item in ipairs(categories) do
-            local column=(i-1)%3
-            local row=math.floor((i-1)/3)
-            local x=520+column*710
-            local y=690-row*230
-            local callback=item[2]=="equipment" and function() app:inventory(1,false) end
-                or function() Panels.legacy(app,item[2],1,back) end
-            ui:button(x,y,626,170,"",callback,false)
-            ui:surface(x,y,626,170,"card")
-            ui:box(x-303,y,5,128,item[6])
-            ui:surface(x-222,y,98,98,"button")
-            ui:image(item[3],item[4],x-222,y,76,76)
-            ui:fit_text(x-147,y+29,item[1],.93,ui.colors.pale,405,54)
-            ui:fit_text(x-147,y-25,item[5],.70,item[6],405,48)
-        end
+        research_tree(app,back)
         return
     elseif section=="goals" then
         local descriptions={
@@ -451,7 +431,7 @@ function Panels.legacy(app,section,page,leave)
         end
     end
     local names = {form="Форма",trait="Признаки",imprint="Отпечатки",research="Исследования",equipment="Организм",presets="Наборы",upgrades="Постоянные улучшения",lineage="Линии наследия"}
-    Panels.list(ui,names[section],nil,rows,page,open_page,root)
+    Panels.list(ui,names[section],nil,rows,page,open_page,section=="presets" and back or root)
 end
 
 function Panels.offer_cards(ui,choices,y,choose,preview)

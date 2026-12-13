@@ -197,6 +197,21 @@ end
 
 local HOME_SLOTS = 3
 
+function App:development(family,research)
+    if family and family.id~=self.store:family_id() then
+        if not self.store:select_family(family.id) then return self:notice(self.store.last_error) end
+        self.equipment_state=nil
+    end
+    if research then return Panels.legacy(self) end
+    if self.store:family_id()=="" then return self:new_family() end
+    if has_checkpoint(self.store.profile) then
+        self:start()
+        if self.sim then self:body(true) end
+    else
+        self:body(false)
+    end
+end
+
 function App:show_home()
     self:overlay("home")
     self.audio:stop()
@@ -290,8 +305,8 @@ function App:show_home()
     end
     local buttons={
         {"Семьи",function() self:show_families() end},
-        {"Геном",function() Panels.legacy(self) end},
-        {"Кодекс",function() Panels.catalog(self) end},
+        {"Организм",function() self:development(family,false) end},
+        {"Исследования",function() self:development(family,true) end},
         {"Помощь",function() self:help() end},
         {self.updater.state=="ready" and "Обновить игру" or "Обновления",function() self:updates() end},
         {"Выход",function() sys.exit(0) end},
@@ -369,8 +384,8 @@ function App:show_families()
     family_group("ancestral",1656,"Семьи · подготовка","Здесь появятся семьи\nдля следующего поколения.")
     ui:button(1230,lower+76,1680,75,"Главное меню",function() self:show_home() end,true,.83)
     local buttons={
-        {"Геном",function() Panels.legacy(self) end},
-        {"Кодекс",function() Panels.catalog(self) end},
+        {"Организм",function() self:development(nil,false) end},
+        {"Исследования",function() self:development(nil,true) end},
         {"Помощь",function() self:help() end},
         {self.updater.state=="ready" and "Обновить игру" or "Обновления",function() self:updates() end},
         {"Выход",function() sys.exit(0) end},
@@ -701,11 +716,12 @@ function App:body(live)
     end
     local actions={
         {"Назад",close},
-        {"Геном",function() Panels.legacy(self,nil,nil,function() self:body(live) end) end},
-        {"Сводка",function() self:build(1,"journal",live) end},
+        {"Исследования",function() Panels.legacy(self,nil,nil,function() self:body(live) end) end},
+        {"Показатели",function() self:build(1,"stats",live) end},
     }
     if live then actions[#actions+1]={"Мутации",function() self:build(1,"temporary",true) end} end
     if not live then
+        actions[#actions+1]={"Наборы",function() Panels.legacy(self,"presets",1,function() self:body(false) end) end}
         actions[#actions+1]={"Архив",function() self:inventory(1,false,"reserve") end}
         actions[#actions+1]={"Облик",function()
             if self.store:reroll_morphology() then self:body(false) else self:notice(self.store.last_error) end
@@ -1250,7 +1266,16 @@ function App:build(page,tab,live)
     self:overlay("build")
     local rows = {}
     local heading
-    if tab=="synergies" then
+    if tab=="stats" then
+        heading=live and "Текущая жизнь" or "На старте следующей жизни"
+        rows={
+            {title="Здоровье",meta=("%.0f / %.0f"):format(sim.hp,sim.max_hp)},
+            {title="Сила способностей",meta=("%.0f%%"):format(sim:ability_scale()*100)},
+            {title="Время перезарядки",meta=("%.0f%% от базового"):format(sim:cooldown_factor()*100)},
+            {title="Радиус притяжения",meta=("%.0f"):format(sim:attraction_radius())},
+        }
+    elseif tab=="synergies" then
+        heading="Сочетания действуют автоматически"
         for _,data in ipairs(Inspector.synergy_rows(sim.build)) do
             rows[#rows+1] = {title=data.title,meta=data.active and "СИНЕРГИЯ АКТИВНА" or "НУЖНА ПАРА ОРГАНОВ",
                 extra=data.requirements,extra_color=data.active and ui.colors.mint or ui.colors.dim,
@@ -1286,7 +1311,7 @@ function App:build(page,tab,live)
     self.close_current=back
     Panels.list(ui,"Сводка организма",heading or sim:stage_name(),rows,page,function(p) self:build(p,tab,live) end,back)
     ui:button(748,96,220,54,"Ячейки",back)
-    ui:button(989,96,220,54,"Органы",function() self:build(1,"organs",live) end)
+    ui:button(989,96,220,54,"Способности",function() self:build(1,"organs",live) end)
     ui:button(1230,96,220,54,"Адаптации",function() self:build(1,"passives",live) end)
     ui:button(1471,96,220,54,"Синергии",function() self:build(1,"synergies",live) end)
     ui:button(1712,96,220,54,"Журнал",function() self:build(1,"journal",live) end)
@@ -1820,7 +1845,11 @@ function App:finish()
     local function finish_to_menu()
         if self.store:finish_run(sim) then
             self.sim=nil
-            self:show_home()
+            if #Legacy.normalize(self.store.profile).pending>0 then
+                Panels.legacy(self,"imprint",1)
+            else
+                self:show_home()
+            end
         elseif not Legacy.can_start(self.store.profile) and self.store.last_error=="Выберите ожидающий отпечаток" then
             -- Старый/перенесённый checkpoint может завершиться при полной очереди.
             -- Не теряем жизнь: освобождаем одно место и возвращаемся к завершению.
@@ -2773,6 +2802,11 @@ function init(self)
             assert(app.screen=="codex_entry")
         end
         Panels.legacy(app);check_window()
+        assert(app.screen=="legacy_research" and press_modal_button("Форма"))
+        check_window()
+        app.close_current()
+        assert(app.screen=="legacy_research" and press_modal_button("Улучшения за ядра"))
+        check_window()
         for _,section in ipairs({"form","trait","imprint","presets","research","upgrades"}) do
             Panels.legacy(app,section,1);check_window()
         end
@@ -3094,6 +3128,8 @@ function init(self)
         sim.build.organs.synaptic_node=previous_organs.synaptic_node
         sim.build.organs.barrier=previous_organs.barrier
         sim.build.organs.division=previous_organs.division
+        app:body(false)
+        app:build(1,"stats",false);check_window()
         app:body(false)
         assert(app.screen=="preparation")
         app:show_run()
