@@ -286,7 +286,7 @@ function Simulation:_spawn_cyst(pos, tier, identity)
     local id = -300
     for n = 1, #identity do id = (id * 33 - identity:byte(n)) % 1000000000 end
     self.cysts[#self.cysts + 1] = {
-        id = -300 - id, pos = pos, tier = clamp(tier, 1, 3), r = 21 + tier * 4,
+        id = -300 - id, pos = pos, tier = clamp(tier, 1, 3), r = 29,
         token = token, captured = false, progress = 0, duration = 0.65,
         rare = Rare.select(self.world.seed_value,self.stage_index,tier,identity),
     }
@@ -917,11 +917,9 @@ function Simulation:_update_cysts(dt)
                 for _, queued in ipairs(self.reward_queue) do if queued.token == cyst.token then duplicate = true; break end end
                 if not duplicate then
                     self.reward_queue[#self.reward_queue + 1] = { token = cyst.token, tier = cyst.tier, rare = cyst.rare }
-                    local encounter=Rare.get(cyst.rare)
-                    if encounter then self:_message(encounter.name.." · особый выбор награды") end
                 end
-                self:_feedback("reward", self.player, cyst.tier)
-                self:_effect("assimilate", self.player, self:body_radius(), 1.1, { ["end"] = cyst.pos, color = Rewards.quality_color(cyst.tier) })
+                self:_feedback("absorb", self.player)
+                self:_effect("assimilate", self.player, self:body_radius(), 1.1, { ["end"] = cyst.pos, color = "86dfcc" })
                 table.remove(self.cysts, i)
             end
         end
@@ -1395,6 +1393,7 @@ function Simulation.restore(saved)
     else
         self.colony_bastion_hp=min(bastion_hp,self.max_hp*Catalog.FORM_SPECIALIZATIONS.colony.defense.capacity_fraction)
     end
+    for _,cyst in ipairs(self.cysts) do cyst.r=29 end
     self.world.colonies, self.world.nests = copy(saved.colonies or self.world.colonies), copy(saved.nests or self.world.nests)
     self.previous_player = self.player
     self.explored = {}

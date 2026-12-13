@@ -234,7 +234,7 @@ function MapView.grid(ui, world, sim, left, bottom, tile, reveal, labels, framel
             local gy = math.floor(cyst.pos.y / world.tile_size)
             if State.cyst_available(cyst) and (reveal or State.discovered(sim,world,cyst.pos)) then
                 mark(cyst.pos, vmath.vector4(.82, .56, 1, 1), tile * .43,
-                    "collectibles", "cyst_" .. tostring(cyst.tier or 1))
+                    "collectibles", "cyst_1")
             end
         end
     end

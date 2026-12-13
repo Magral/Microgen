@@ -12,7 +12,6 @@ local Effects = require "main.run.effects_view"
 local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
 local Lifecycle = require "main.run.tissue_lifecycle"
-local Rare = require "main.run.rare_encounters"
 local Decals = require "main.run.biome_decals"
 
 local Scene = {}
@@ -170,7 +169,7 @@ function Scene.new(tissue_atlas)
         walls=pool("substrate",nil,1024), bed=pool("bed",nil,512), landmarks=pool("substrate",nil,48),
         fields=pool("fields",nil,96), organisms=pool("organisms",nil,64), fragments=pool("organisms",nil,96),
         objects=pool("objects",nil,96), effects=pool("effects",nil,192), labels=pool("world_labels",true,96),
-        health_bars=pool("world_labels",nil,128), cyst_glow=pool("cyst_glow",nil,2), decals=Decals.new(),
+        health_bars=pool("world_labels",nil,128), cyst_glow=pool("cyst_glow",nil,12), decals=Decals.new(),
         motions=setmetatable({},{__mode="k"}), scale=1,width=WIDTH,height=HEIGHT,
         hud_visible=true,world_label_positions={},
         impact_x=0,impact_y=0,impact_strength=0,
@@ -862,7 +861,7 @@ function Scene:render(sim, breakup_time, camera)
         end
     end
     for _,cyst in ipairs(sim.cysts) do
-        if Rare.get(cyst.rare) and not cyst.captured and not cyst.used then
+        if not cyst.captured and not cyst.used then
             self:reserve_world_label_obstacle(cyst.pos,cyst.r*1.10)
         end
     end
@@ -936,34 +935,16 @@ function Scene:render(sim, breakup_time, camera)
     end
     for _,cyst in ipairs(sim.cysts) do
         if not cyst.used then
-            local tier=math.max(1,math.min(3,cyst.tier or 1))
             local p,shrink,opacity=cyst.pos,1,1
             if cyst.captured then p,shrink,opacity=feeding_pose(sim,cyst,cyst.progress or 0) end
-            local radius=(12+tier*3)*(1+math.sin(time*2.3+cyst.id)*.045)
-            local glow=not cyst.captured and Lifecycle.glow(tier,time,cyst.id,self.dense_combat) or 0
-            if glow>0 and self.cyst_glow.count<2 then
+            local radius=18*(1+math.sin(time*2.3)*.045)
+            local glow=not cyst.captured and Lifecycle.glow(3,time,0,self.dense_combat) or 0
+            if glow>0 and self.cyst_glow.count<self.cyst_glow.maximum then
                 self:draw_atlas(self.cyst_glow,"water_details","water_haze",p,
                     radius*3.8,radius*3.8,vmath.vector4(.55,.95,.76,glow),0)
             end
-            local encounter=Rare.get(cyst.rare)
-            if encounter then
-                -- Используем тот же узел объекта, те же радиус и пульсацию;
-                -- вид отличается силуэтом и пигментом, без новых текстур.
-                local tint=vmath.vector4(encounter.r,encounter.g,encounter.b,opacity)
-                self:draw_atlas(cyst.captured and self.effects or self.objects,"cells","body_"..encounter.family,p,
-                    radius*3.1*shrink,radius*3.1*shrink,tint,math.sin(time*.48+cyst.id)*.20)
-                if not cyst.captured and not self.dense_combat and (p.x-self.x)^2+(p.y-self.y)^2<380^2 then
-                    -- Не переносим название редкой клетки к соседней колонии.
-                    -- Если рядом нет места, полное название остаётся в награде.
-                    local label=self:draw_world_label({x=p.x,y=p.y+radius*2.1},encounter.name,tint,.68,128)
-                    if not label then
-                        self:draw_world_label({x=p.x,y=p.y-radius*2.1},encounter.name,tint,.68,128)
-                    end
-                end
-            else
-                self:draw_atlas(cyst.captured and self.effects or self.objects,"collectibles","cyst_"..tier,p,
-                    radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48+cyst.id)*.20)
-            end
+            self:draw_atlas(cyst.captured and self.effects or self.objects,"collectibles","cyst_1",p,
+                radius*3.1*shrink,radius*3.1*shrink,color_at(opacity,WHITE),math.sin(time*.48)*.20)
         end
     end
     for index,actor in ipairs(sim.enemies) do self:draw_body(sim,actor,false,index) end

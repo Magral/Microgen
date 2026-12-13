@@ -115,7 +115,7 @@ end
 
 local function play(self, kind, now, event)
     local group = (kind == "miniboss" or kind == "danger") and "warning" or kind
-    if now - (self.last[group] or -100) < INTERVAL[group] then return false end
+    if not event.note and now - (self.last[group] or -100) < INTERVAL[group] then return false end
     local clip = kind
     if kind == "reward" and (event.tier or 1) >= 2 then
         clip = "reward_rare"
@@ -136,7 +136,8 @@ local function play(self, kind, now, event)
     if chosen.id then self.backend.stop(chosen.url, {play_id = chosen.id}) end
     chosen.url, chosen.started, chosen.weight = CUE[clip], now, weight
     local speed=1
-    if kind=="absorb" then
+    if event.note then speed=2^((event.note-12)/12)
+    elseif kind=="absorb" then
         self.absorb_serial=self.absorb_serial%#ABSORB_SPEED+1
         speed=ABSORB_SPEED[self.absorb_serial]
     elseif clip=="reward_rare" then speed=(event.tier or 1)>=3 and .94 or 1.04 end
@@ -146,6 +147,11 @@ local function play(self, kind, now, event)
     end
     self.last[group], self.last_global = now, now
     return true
+end
+
+-- Мелодия раскрытия использует штатный лимит голосов и меню-канал.
+function Audio:cyst_note(semitones)
+    return play(self,"reward",self.clock,{note=semitones})
 end
 
 -- Read each frame's feedback after simulation, before the caller discards it.

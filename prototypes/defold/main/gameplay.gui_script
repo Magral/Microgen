@@ -1,3 +1,4 @@
+local Reveal=require "main.run.cyst_reveal"
 local Stagger = require "main.run.boss_stagger"
 local Progression = require "main.run.progression"
 local Anatomy = require "main.anatomy"
@@ -1724,25 +1725,9 @@ function App:reward(skip_animation)
         self.last_reveal=sim.reward_queue[1].token
         self:overlay("reveal")
         self.close_current=function() self:defer_choices() end
-        ui:panel(caption,"Раскрывается мембрана",self.close_current)
-        local palette=({vmath.vector4(.46,.78,1,1),vmath.vector4(.76,.53,.97,1),ui.colors.gold})[math.min(3,tier)]
-        local core=ui:image("cells","surge",1230,589,406,406)
-        gui.set_color(core,palette)
-        local shell_left=ui:image("collectibles","cyst_"..tier.."_left",1150,589,160,320)
-        local shell_right=ui:image("collectibles","cyst_"..tier.."_right",1310,589,160,320)
-        local inner=ui:image("cells","speck",1230,589,120,120)
-        gui.set_color(inner,vmath.vector4(palette.x,palette.y,palette.z,0))
-        local icons={}
-        for i=1,5 do
-            local x=1230+(i-3)*205
-            ui:surface(x,337,149,127,"card")
-            icons[i]=ui:image("icons","icon_tentacle",x,337,124,124)
-            if i~=3 then gui.set_color(icons[i],vmath.vector4(1,1,1,.43)) end
-        end
-        local text=ui:text(1230,746,caption,.97,palette,nil,true)
+        ui:panel("Циста","Раскрытие мембраны",self.close_current)
+        self.reveal=Reveal.begin(ui,tier,encounter)
         ui:button(1230,208,440,70,"Раскрыть сразу",function() self:reward(true) end,true)
-        self.reveal={time=0,core=core,inner=inner,icons=icons,shell_left=shell_left,shell_right=shell_right,
-            palette=palette,caption=caption,text=text}
         return
     end
     self.reveal=nil
@@ -1833,8 +1818,6 @@ function App:stage_transition()
         local next_world=preview.world
         preview.stage_index=stage
         preview:_create_cysts()
-        local counts={0,0,0}
-        for _,item in ipairs(preview.cysts) do counts[item.tier]=counts[item.tier]+1 end
         local attack=sim:boss_attack(stage,seed)
         ui:panel("Переход на ступень "..stage,sim:stage_name(stage,seed),close_to_pause,2140)
         MapView.grid(ui,next_world,preview,264,305,14,true,false)
@@ -1843,7 +1826,7 @@ function App:stage_transition()
         ui:box(1548,827,742,4,Interface.color("70ddc1"))
         ui:text(1185,784,"ПРОФИЛЬ СРЕДЫ",.72,ui.colors.mint)
         ui:fit_text(1185,744,"Среда · "..next_world:condition_name(1).." / "..next_world:condition_name(2),.82,ui.colors.dim,720,42)
-        ui:fit_text(1185,672,("Цисты · редкие %d · эпические %d · легендарные %d"):format(counts[1],counts[2],counts[3]),.82,ui.colors.gold,720,48)
+        ui:fit_text(1185,672,("Цисты · %d · редкость скрыта"):format(#preview.cysts),.82,ui.colors.gold,720,48)
         ui:fit_text(1185,598,"Главная угроза · "..sim:boss_title(stage,seed),.94,ui.colors.gold,720,52)
         ui:fit_text(1185,522,("%s · %s · %.0f HP"):format(attack.name,attack.hint,1600*(1+.14*(stage-1))),.80,ui.colors.dim,720,64)
         local mini=sim:stage_miniboss_target(stage)
@@ -2000,9 +1983,10 @@ end
 
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
+    local cyst_capture=({cyst_wait=3,cyst_rare=1,cyst_epic=2,cyst_legend=3})[scene_name]
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3,boss_weak=2,boss_stun=2})[scene_name]
     local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
-    assert(burst or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
+    assert(cyst_capture or burst or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
@@ -2208,6 +2192,10 @@ local function prepare_visual_capture(app,scene_name)
         park_landmarks()
         set_colonies({{-540,0},{-180,0},{180,0},{540,0}})
         camera={x=center,y=y,scale=1.35,hide_player=true}
+    elseif cyst_capture then
+        park_landmarks()
+        camera={x=center,y=y,scale=1}
+        sim.reward_queue={{token="visual-cyst",tier=cyst_capture}}
     elseif boss_phase_capture then
         park_landmarks()
         local boss=enemy("boss",-310,0,145)
@@ -2383,6 +2371,10 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="research" then Panels.legacy(app,"research",1,function() end)
     elseif scene_name=="imprints" then Panels.legacy(app,"imprint",1,function() end)
     elseif scene_name=="family_goals" then Panels.legacy(app,mg28 and "lineage" or "goals",1,function() end)
+    elseif cyst_capture then
+        menu_screens[scene_name]="reveal"
+        app:reward()
+        Reveal.update(app,scene_name=="cyst_wait" and .45 or 2.06)
     elseif burst then app:toggle_cruise()
     elseif scene_name~="run" and scene_name~="dense_combat" then hide_visual_capture_hud(app) end
     app.focused=true
@@ -2828,6 +2820,16 @@ function init(self)
         app.sim.reward_queue={{token="smoke-symbiont",tier=3,rare="luminous"}}
         app.sim.reward_options={{kind="temporary",id="charged_nucleus",quality=3,symbiont="luminous"},
             {kind="mutation",id="armor",quality=3}}
+        -- Defold освобождает удалённые узлы в конце кадра. Проверяем
+        -- церемонии отдельно от больших циклов карты и паузы.
+        app.cyst_smoke=function()
+            local current=app.sim
+            app.sim=Simulation.new(147)
+            app.sim.reward_queue={{token="smoke-reveal",tier=3,rare="luminous"}}
+            require("main.run.cyst_smoke")(app,has_modal_text)
+            app.sim=current
+            app:show_run()
+        end
         app:reward(true);check_window()
         assert(has_modal_text("Светящийся симбионт") and has_modal_text("ДАР СИМБИОНТА"),
             "Rare encounter must explain its special reward")
@@ -3557,6 +3559,12 @@ function update(self,dt)
         return
     end
     local app=self.app
+    if app.cyst_smoke then
+        if not app.cyst_smoke_frame then app.cyst_smoke_frame=true;return end
+        app.cyst_smoke()
+        app.cyst_smoke=nil
+        return
+    end
     if app.native_audio_smoke then
         if require("main.run.audio_native_smoke").step(app.native_audio_smoke,dt) then
             app.native_audio_smoke=nil
@@ -3705,6 +3713,9 @@ function update(self,dt)
                 assert(counts.organisms==0 and counts.colonies==4 and counts.nests==0 and counts.landmark_nodes==4,
                     "Сцена колоний должна отрисовать четыре варианта без игрока и гнёзд")
                 print("MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4")
+            elseif app.capture_scene:match("^cyst_") then
+                assert(app.screen=="reveal" and (not not app.reveal.opened)==(app.capture_scene~="cyst_wait"))
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene=="boss_weak" or app.capture_scene=="boss_stun" then
                 local boss=app.sim.enemies[1]
                 assert(counts.bosses==1 and counts.player==1)
@@ -3859,37 +3870,7 @@ function update(self,dt)
         gui.set_rotation(state.dial,vmath.vector3(0,0,fraction*245))
         if fraction>=1 then app.briefing=nil;app:stage_transition() end
     end
-    if app.screen=="reveal" then
-        local state=app.reveal
-        state.time=state.time+dt
-        local fraction=math.min(1,state.time/2.6)
-        local step=math.floor(24*(1-(1-fraction)^2.4))
-        if step~=state.step then
-            state.step=step
-            for i,icon in ipairs(state.icons) do
-                local ids=Catalog.ORGAN_IDS
-                local organ_id=ids[(step*7+i*3)%#ids+1]
-                gui.play_flipbook(icon,"icon_"..(Catalog.item(organ_id).icon or organ_id))
-            end
-        end
-        local scale=.72+fraction*.52+.04*math.sin(state.time*18)
-        gui.set_scale(state.core,vmath.vector3(scale,scale,1))
-        gui.set_rotation(state.core,vmath.vector3(0,0,fraction*145))
-        local open=math.min(1,math.max(0,(state.time-.9)))
-        open=open*open*(3-2*open)
-        local sway=5*math.sin(state.time*19)*(1-open)
-        gui.set_position(state.shell_left,vmath.vector3(app.modal:layout_x(1150-open*100+sway),589+open*19,0))
-        gui.set_position(state.shell_right,vmath.vector3(app.modal:layout_x(1310+open*100+sway),589-open*11,0))
-        gui.set_rotation(state.shell_left,vmath.vector3(0,0,open*20))
-        gui.set_rotation(state.shell_right,vmath.vector3(0,0,-open*20))
-        gui.set_color(state.inner,vmath.vector4(state.palette.x,state.palette.y,state.palette.z,open))
-        gui.set_scale(state.inner,vmath.vector3(scale,scale,1))
-        if state.time>=1.7 and not state.opened then
-            state.opened=true
-            gui.set_text(state.text,state.caption.." · мутации сформированы")
-        end
-        if fraction>=1 then app:reward(true) end
-    end
+    if app.screen=="reveal" and app.focused then Reveal.update(app,dt) end
     if app.toast_time>0 then
         app.toast_time=app.toast_time-dt
         if app.toast_time<=0 then gui.set_text(app.toast,"") end
