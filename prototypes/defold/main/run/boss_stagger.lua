@@ -1,5 +1,5 @@
 local V=require "main.run.combat_math"
-local M={duration=6}
+local M={duration=6,camp_radius=25}
 local function active(boss)
     return (boss.boss_stun or 0)>0
 end
@@ -25,7 +25,7 @@ function M.contact(sim,boss,form,origin,amount)
     boss.stagger=math.min(1,(boss.stagger or 0)+amount)
     if boss.stagger<.999999 then return end
     boss.stagger,boss.boss_stun=0,M.duration
-    boss.boss_windup,boss.boss_exposed,boss.shot_cd=0,0,1.1
+    boss.boss_windup,boss.boss_exposed,boss.shot_cd=0,M.duration,1.1
     boss.weak_angle,boss.charge_origin,boss.camp_origin=nil,nil,nil
     boss.vel=V.point()
     sim:_effect("pulse",boss.pos,boss.r*1.35,.6)
@@ -35,6 +35,7 @@ end
 function M.tick(boss,dt)
     if not active(boss) then return false end
     boss.boss_stun=math.max(0,boss.boss_stun-dt)
+    boss.boss_exposed=boss.boss_stun
     return true
 end
 
@@ -42,7 +43,7 @@ end
 -- не выйдет из зоны. Короткая остановка для атаки безопасна.
 function M.volley(sim,boss)
     if not sim.world.layout then return end
-    if not boss.camp_origin or V.distance_squared(sim.player,boss.camp_origin)>65^2 then
+    if not boss.camp_origin or V.distance_squared(sim.player,boss.camp_origin)>M.camp_radius^2 then
         boss.camp_origin=V.point(sim.player.x,sim.player.y)
         boss.camp_count=0
     end
@@ -53,7 +54,7 @@ function M.suppressed(sim)
     if not sim.boss_spawned then return false end
     for _,boss in ipairs(sim.enemies) do
         if boss.kind=="boss" and boss.camp_origin and (boss.camp_count or 0)>=2
-            and V.distance_squared(sim.player,boss.camp_origin)<=65^2
+            and V.distance_squared(sim.player,boss.camp_origin)<=M.camp_radius^2
             and V.distance_squared(sim.player,boss.pos)<=460^2 and not sim:_safe_zone(sim.player) then return true end
     end
     return false

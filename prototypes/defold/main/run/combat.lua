@@ -105,7 +105,7 @@ function Combat:hit_enemy(enemy, amount, source, maximum_damage)
     elseif source == "division" and (self.cooldowns.colony_swarm_active or 0) > 0 then
         raw = raw * (Catalog.FORM_SPECIALIZATIONS.colony.ability.clone_damage_multiplier or 1)
     end
-    local exposed = (enemy.boss_exposed or 0) > 0 or Stagger.active(enemy)
+    local exposed = (enemy.boss_exposed or 0) > 0
     local ratio = enemy.r / self:body_radius()
     local giant = enemy.kind == "boss" or ratio >= 1.6
     local weak = exposed or (enemy.enzyme_time or 0) > 0
@@ -701,7 +701,7 @@ function Combat:_update_enemy(i, dt, radius, safe)
     if enemy.hp <= 0 then self:_die(i, false); return end
     if enemy.kind=="boss" then
         if Stagger.tick(enemy,dt) then return end
-        if enemy.camp_origin and distance_squared(self.player,enemy.camp_origin)>65^2 then
+        if enemy.camp_origin and distance_squared(self.player,enemy.camp_origin)>Stagger.camp_radius^2 then
             enemy.camp_origin,enemy.camp_count=nil,0
         end
     end
@@ -1230,7 +1230,7 @@ function Combat:_attack(dt)
         for index, p in ipairs(self:clone_positions()) do
             for _, enemy in ipairs(self.enemies) do
                 if not self:_is_engulfing(enemy) and distance_squared(p, enemy.pos) < (enemy.r + 18)^2 then
-                    Stagger.contact(self,enemy,"colony",p,dt/1.5)
+                    Stagger.contact(self,enemy,"colony",p,dt/0.75)
                     self:_synaptic_hit(enemy, damage(rank, 8, 4) * dt, index)
                 end
             end

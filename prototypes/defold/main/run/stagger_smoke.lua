@@ -30,7 +30,7 @@ local function verify(form)
         attack()
         if boss.boss_stun then break end
     end
-    assert(boss.boss_stun==6 and boss.boss_windup==0 and boss.stagger==0,form)
+    assert(boss.boss_stun==6 and boss.boss_exposed==6 and boss.boss_windup==0 and boss.stagger==0,form)
     sim=assert(Simulation.restore(sim:snapshot()))
     boss=sim.enemies[1]
     local shots,x,hp=#sim.shots,boss.pos.x,boss.hp
