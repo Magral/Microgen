@@ -16,12 +16,31 @@ function M.charge(sim,boss)
     boss.charge_origin=V.point(sim.player.x,sim.player.y)
 end
 
-function M.contact(sim,boss,form,origin,amount)
+local function aligned(sim,boss,form,origin)
     if boss.kind~="boss" or not boss.weak_angle or active(boss) or boss.hp<=0
         or sim.run_loadout.form~=form or not boss.charge_origin
         or V.distance_squared(sim.player,boss.charge_origin)<45^2 then return end
     local x,y=V.normal(origin.x-boss.pos.x,origin.y-boss.pos.y)
-    if x*math.cos(boss.weak_angle)+y*math.sin(boss.weak_angle)<math.cos(boss.weak_half) then return end
+    return x*math.cos(boss.weak_angle)+y*math.sin(boss.weak_angle)>=math.cos(boss.weak_half)
+end
+
+function M.in_reach(sim,boss)
+    local form=sim.run_loadout.form
+    if form=="colony" then
+        for _,p in ipairs(sim:clone_positions()) do
+            if V.distance_squared(p,boss.pos)<(boss.r+18)^2 and aligned(sim,boss,form,p) then return true end
+        end
+        return false
+    end
+    if not aligned(sim,boss,form,sim.player) then return false end
+    if form=="predator" then return sim:mouth_contact(boss) and sim.form_action.kind~="dash" end
+    local rank=sim.build:rank("acid")
+    return rank>0 and V.distance_squared(sim.player,boss.pos)<
+        sim:_attack_reach(boss,require("main.run.organ_attack").acid_reach(sim,rank))^2
+end
+
+function M.contact(sim,boss,form,origin,amount)
+    if not aligned(sim,boss,form,origin) then return end
     boss.stagger=math.min(1,(boss.stagger or 0)+amount)
     if boss.stagger<.999999 then return end
     boss.stagger,boss.boss_stun=0,M.duration

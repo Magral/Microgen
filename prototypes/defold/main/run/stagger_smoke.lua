@@ -11,6 +11,8 @@ local function verify(form)
     sim.facing=math.pi
     sim:_boss_windup(boss,.01)
     assert(boss.weak_angle,"Нет заряда")
+    local Stagger=require "main.run.boss_stagger"
+    assert(not Stagger.in_reach(sim,boss))
     local function attack()
         sim.cooldowns.bite=0
         sim:_attack(.1)
@@ -20,6 +22,7 @@ local function verify(form)
     sim.player=V.offset(boss.pos,boss.weak_angle,185)
     sim.facing=boss.weak_angle+math.pi
     sim.elapsed=sim.facing/1.6
+    assert(Stagger.in_reach(sim,boss),form)
     attack()
     local partial=boss.stagger
     assert(partial and partial>0,form)

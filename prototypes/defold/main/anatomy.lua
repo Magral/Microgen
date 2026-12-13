@@ -1,3 +1,4 @@
+local Attack=require "main.run.organ_attack"
 local Catalog = require "main.run.catalog"
 local Evolution = require "main.run.evolution_rules"
 local Rewards = require "main.run.rewards"
@@ -254,7 +255,7 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     for _, effect in ipairs(sim.effects) do
         local life = unit(effect.life / math.max(effect.max, 0.001))
         if effect.type == "lash" and effect["end"] then
-            local extension = math.sin(math.pi * smoothstep(0, 1, 1 - life))
+            local extension = Attack.extension(effect)
             strike_tip(state, sim, effect.limb or 0, effect["end"], extension, world_radius, cosine, sine)
         elseif effect.type == "mantle" then
             mantle = math.sin(math.pi * life)
@@ -285,14 +286,15 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     local tentacle_color = organ_color(build, "tentacle", edge)
     if evolved_tentacle and acid > 0 then tentacle_color = blend(tentacle_color, ACID, 0.35) end
     if evolved_tentacle and infection > 0 then tentacle_color = blend(tentacle_color, INFECTION, 0.25) end
+    local windup=Attack.prepare(sim)
     local lash_mask=0
     for i=0,count-1 do
         local strike=state.lashes[i]
-        if strike and strike.extension>.04 then
+        if (strike and strike.extension>.04) or windup>0 then
             lash_mask=lash_mask+2^i
             tendril(state,draw,-phase-i*TAU/count,time+phase+i,
-                .9+stage(tentacle)*.2+state.growth.tentacle*.17,
-                .105+stage(tentacle)*.006,tentacle_color,strike)
+                1.02+tentacle*.055+state.growth.tentacle*.17-windup*.58,
+                .125+tentacle*.009+windup*.036,tentacle_color,strike)
         end
     end
     local speed=build:rank("speed")

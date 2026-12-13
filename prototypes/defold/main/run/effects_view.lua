@@ -1,3 +1,4 @@
+local Attack=require "main.run.organ_attack"
 local Stagger = require "main.run.boss_stagger"
 local V = require "main.run.combat_math"
 local Geometry = require "visual_core.effect_geometry"
@@ -153,6 +154,8 @@ function Effects.draw(scene, sim, fx)
                 2.7,"ffc9f2",alpha*.85)
         end
         if not scene.dense_combat then wave(scene,"membrane",reached,r*(.10+.12*t),"eba6da",alpha*.40,time) end
+    elseif kind=="spike_hit" then
+        wave(scene,"ring",p,r*(.5+t),"ffda86",1-t,0)
     elseif kind == "bite" then
         local center = mix(p, tip, 0.3)
         for i = 0, 4 do
@@ -374,9 +377,15 @@ end
 function Effects.draw_shot(scene, shot)
     local angle = heading(shot.vel.x, shot.vel.y)
     local color = shot.hostile and "e27e9d" or "e7d1a7"
-    local tail=offset(shot.pos,angle+pi,18)
+    local tail=offset(shot.pos,angle+pi,shot.hostile and 18 or 38)
     filament(scene,shot.hostile and "thread_1" or "thread_0",tail,shot.pos,5,color,.62)
-    scene:draw_combat(scene.effects, "projectile", offset(shot.pos, angle, -5.1), 19, 8, rgb(color, 0.98), angle)
+    if shot.hostile then
+        scene:draw_combat(scene.effects,"projectile",offset(shot.pos,angle,-5.1),19,8,rgb(color,.98),angle)
+    elseif not scene.secondary_limit or scene.effects.count<scene.secondary_limit then
+        local force=clamp((shot.damage or 0)/80)
+        scene:draw_atlas(scene.effects,"combat","projectile",offset(shot.pos,angle,-8),
+            27+12*force,14+7*force,rgb("fff0b0",1),angle)
+    end
     wave(scene,"ring",shot.pos,6.5,shot.hostile and "ff9daf" or "ffe5b6",.38,angle)
 end
 
@@ -486,13 +495,14 @@ function Effects.draw_boss(scene, sim, boss, time)
         return
     end
     if boss.weak_angle then
+        local reachable=Stagger.in_reach(sim,boss)
         local r=boss.r*1.08
         for i=-4,4 do
             local p=offset(boss.pos,boss.weak_angle+boss.weak_half*i/4,r)
-            speck(scene,p,max(6*pixel,boss.r*.07),i==0 and "fffbd1" or "ffc236",1)
+            speck(scene,p,max(6*pixel,boss.r*.07),reachable and "62f6ef" or i==0 and "fffbd1" or "ffc236",1)
         end
         scene:draw_number(point(boss.pos.x,boss.pos.y-boss.r-48*pixel),
-            ("Оглушение · %.0f%%"):format(100*(boss.stagger or 0)),rgb("ffdc73",1),.73)
+            (reachable and "В зоне · %.0f%%" or "Оглушение · %.0f%%"):format(100*(boss.stagger or 0)),rgb(reachable and "62f6ef" or "ffdc73",1),.73)
     end
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_charged_attack(boss)
@@ -594,9 +604,32 @@ function Effects.draw_player(scene, sim, time)
             thread(scene,sim.player,p,max(8,radius*.30),"c6a6ff",.68+.18*sin(time*4+i),time+i)
         end
     end
+    local spikes=sim.build:rank("spikes")
+    if spikes>0 and sim.spike_heading and sim.elapsed-sim.spike_time<.36 then
+        local n=Attack.volley(sim,spikes)
+        for i=1,n do
+            local a=sim.spike_heading+(i-(n+1)*.5)*.13
+            filament(scene,"beam",offset(sim.player,a,radius*.57),offset(sim.player,a,radius*1.12),
+                8+spikes,"ffe3a3",.83)
+        end
+    end
     local rank = sim.build:rank("acid")
     if rank > 0 then
-        local reach = (75 + rank * 9) * sim.build:specialization_value("acid", "radius_mult") * sim:ability_scale()
+        local reach = Attack.acid_reach(sim,rank)
+        local links=0
+        for _,enemy in ipairs(sim.enemies) do
+            if enemy.hp>0 and not sim:_is_engulfing(enemy)
+                and V.distance_squared(sim.player,enemy.pos)<sim:_attack_reach(enemy,reach)^2 then
+                local a=heading(enemy.pos.x-sim.player.x,enemy.pos.y-sim.player.y)
+                local root=offset(sim.player,a,radius*.7)
+                local tip=offset(enemy.pos,a+pi,enemy.r*.7)
+                thread(scene,root,tip,10+rank,"b5ef65",.72,time)
+                speck(scene,mix(root,tip,(time*2)%1),6,"dfff91",.95)
+                speck(scene,tip,7,"aff74d",.86)
+                links=links+1
+                if links>=(scene.dense_combat and 1 or 3) then break end
+            end
+        end
         if not scene.dense_combat then wave(scene, "skin", sim.player, reach, "8cd34d", 0.085, 0) end
         wave(scene, "ring", sim.player, reach, "99d966", scene.dense_combat and .045 or .12, time * 0.07)
     end

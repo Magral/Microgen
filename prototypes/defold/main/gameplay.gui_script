@@ -36,12 +36,13 @@ local Tissue = require "main.tissue_motion"
 
 local WIDTH, HEIGHT = Interface.width, Interface.height
 local UPDATE_NOTES = {
+    {version="1.5.25",title="Развитие и активный бой",
+        body="Управляйте приоритетом атак, оглушайте боссов и открывайте цисты. Новые исследования, усиления и автодвижение."},
     {version="1.5.24",title="Живые колонии",
         body="Круглые амёбы окружают игрока, вход происходит автоматически. Подписи закреплены, патчноуты обновляются с GitHub."},
     {version="1.5.23",title="Живая среда и наследие",
         body="Карта, экологические события, гибридные мутации, редкие симбионты и линии наследия. Улучшены графика и звук."},
-    {version="1.5.22",title="Органическая жизнь и распад",
-        body="Локальные лучи, плавные щупальца, растворение ткани, заживление мембраны и процедурные биомные отложения."}
+
 }
 
 -- Ограничитель движка, не связанный с частотой обновления дисплея.
@@ -473,7 +474,7 @@ function App:help()
     local ui=self.modal
     local left=ui:panel("Как выжить в капле","«Авто» держит курс. Бирюзовые потоки ускоряют на 45%.",function() self:show_home() end,1275)
     local tips={
-        "Коснись свободного места и веди палец: появится джойстик. На ПК используй WASD или стрелки; M — карта, E — колония, B — развитие, Esc — пауза.",
+        "Веди пальцем или нажимай WASD. Атаки предпочитают цели по курсу. Отпусти джойстик для автонаведения. M — карта, Esc — пауза.",
         "Зелёные фрагменты ДНК повышают уровень. Биомасса нужна для покупок и переброса мутаций. Органиум дают за боссов, мини-боссов и завершение забега.",
         "Касание захватывает пищу: можно плыть дальше, пока она переваривается. Рецепторы открывают притягивание. Бирюзовые кусочки лечат.",
         "Обойди босса к золотой дуге. Укусы, кислота и копии оглушают его на 6 с. Два залпа на месте отключают регенерацию.",
@@ -1983,10 +1984,11 @@ end
 
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
+    local organ_capture=scene_name:match("^arm_") or scene_name:match("^spike_")
     local cyst_capture=({cyst_wait=3,cyst_rare=1,cyst_epic=2,cyst_legend=3})[scene_name]
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3,boss_weak=2,boss_stun=2})[scene_name]
     local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
-    assert(cyst_capture or burst or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
+    assert(organ_capture or cyst_capture or burst or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
@@ -2192,6 +2194,10 @@ local function prepare_visual_capture(app,scene_name)
         park_landmarks()
         set_colonies({{-540,0},{-180,0},{180,0},{540,0}})
         camera={x=center,y=y,scale=1.35,hide_player=true}
+    elseif organ_capture then
+        park_landmarks()
+        require("main.run.organ_smoke").capture(sim,enemy,scene_name)
+        camera={x=center,y=y,scale=1.55}
     elseif cyst_capture then
         park_landmarks()
         camera={x=center,y=y,scale=1}
@@ -2609,6 +2615,7 @@ function init(self)
         require("main.run.progression_smoke")()
         require("main.run.mobility_smoke")(app)
         require("main.run.stagger_smoke")()
+        require("main.run.organ_smoke").run()
     end
     if smoke and sys.get_config_string("microgen.smoke_balance","0")=="1" then
         require("main.run.balance_smoke").run()
@@ -3713,6 +3720,9 @@ function update(self,dt)
                 assert(counts.organisms==0 and counts.colonies==4 and counts.nests==0 and counts.landmark_nodes==4,
                     "Сцена колоний должна отрисовать четыре варианта без игрока и гнёзд")
                 print("MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4")
+            elseif app.capture_scene:match("^arm_") or app.capture_scene:match("^spike_") then
+                assert(counts.player==1 and counts.organisms>=2)
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene:match("^cyst_") then
                 assert(app.screen=="reveal" and (not not app.reveal.opened)==(app.capture_scene~="cyst_wait"))
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
@@ -3890,7 +3900,7 @@ function update(self,dt)
     if app.screen=="run" then
         local dx,dy=app:drive()
         local rewards_before=#sim.reward_queue
-        sim:step(math.min(.1,dt),dx,dy)
+        sim:step(math.min(.1,dt),dx,dy,not app.cruise)
         if #sim.reward_queue>rewards_before then app.deferred_choices=false end
         if app.cruise and (sim.stage_transition or #sim.reward_queue>rewards_before or sim.outcome~="") then
             app:stop_cruise()

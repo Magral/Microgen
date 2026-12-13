@@ -1,3 +1,4 @@
+local Attack=require "main.run.organ_attack"
 local Stagger = require "main.run.boss_stagger"
 local Catalog = require("main.run.catalog")
 local Stats = require("main.run.combat_stats")
@@ -810,12 +811,13 @@ function Combat:_attack_reach(enemy, reach)
     return reach
 end
 
-function Combat:_nearest(radius, accept)
-    local nearest, best = nil, radius^2
+function Combat:_nearest(radius, accept, directed)
+    local nearest, best = nil, math.huge
     for _, enemy in ipairs(self.enemies) do
         local distance = distance_squared(self.player, enemy.pos)
-        if enemy.hp > 0 and distance < best and (not accept and not self:_is_engulfing(enemy) or accept and accept(enemy)) then
-            nearest, best = enemy, distance
+        if enemy.hp > 0 and distance < radius^2 and (not accept and not self:_is_engulfing(enemy) or accept and accept(enemy)) then
+            local score=directed and Attack.score(self,enemy) or distance
+            if score<best then nearest,best=enemy,score end
         end
     end
     return nearest
@@ -999,7 +1001,7 @@ end
 function Combat:_bite(combos)
     local rank = self.build:rank("devour")
     if rank <= 0 or self.form_action.kind == "dash" or not self:_ready("bite") then return end
-    local target = self:_nearest(math.huge, function(enemy) return not enemy.captured and self:mouth_contact(enemy) end)
+    local target = self:_nearest(math.huge, function(enemy) return not enemy.captured and self:mouth_contact(enemy) end,true)
     if not target then return end
     self.cooldowns.bite = 0.45 * self.build:specialization_value("devour", "bite_cooldown_mult")
     self.bite_flash = 1
@@ -1014,7 +1016,7 @@ function Combat:_bite(combos)
 end
 
 function Combat:_tentacle(rank, scale, metabolic, combos)
-    local reach = (165 + rank * 12) * self.build:specialization_value("tentacle", "reach_mult") * scale
+    local reach = Attack.lash_reach(self,rank)
     local targets = {}
     for _, enemy in ipairs(self.enemies) do
         if enemy.hp > 0 and not enemy.captured and distance_squared(enemy.pos, self.player) < self:_attack_reach(enemy, reach)^2 then
@@ -1023,7 +1025,7 @@ function Combat:_tentacle(rank, scale, metabolic, combos)
     end
     if #targets == 0 then return end
     table.sort(targets, function(a, b)
-        local da, db = distance_squared(a.pos, self.player), distance_squared(b.pos, self.player)
+        local da, db = Attack.score(self,a), Attack.score(self,b)
         if da == db then return a.id < b.id end
         return da < db
     end)
@@ -1052,7 +1054,7 @@ function Combat:_tentacle(rank, scale, metabolic, combos)
         elseif #ordinary > 0 then target = ordinary[(limb - crown_limbs) % #ordinary + 1] end
         if target.crown_time > 0 then target.crown_limbs[#target.crown_limbs + 1] = limb end
         portions[target.id] = (portions[target.id] or 0) + 1
-        self:_effect("lash", self.player, reach, 0.5, { ["end"] = target.pos, limb = limb, count = count })
+        self:_effect("lash", self.player, reach, Attack.release, { ["end"] = target.pos, limb = limb, count = count })
         if grasp then target.slow, target.grasp = 1.3, 1.3 end
     end
     for _, target in ipairs(targets) do
@@ -1183,7 +1185,7 @@ function Combat:_attack(dt)
     if rank > 0 and self:_ready("tentacle") then self:_tentacle(rank, scale, metabolic, combos) end
     rank = build:rank("acid")
     if rank > 0 then
-        local reach = (75 + rank * 9) * build:specialization_value("acid", "radius_mult") * scale
+        local reach = Attack.acid_reach(self,rank)
         for _, enemy in ipairs(self.enemies) do
             if not self:_is_engulfing(enemy) and distance_squared(self.player, enemy.pos) < self:_attack_reach(enemy, reach)^2 then
                 Stagger.contact(self,enemy,"toxic",self.player,dt/2)
@@ -1193,11 +1195,12 @@ function Combat:_attack(dt)
     end
     rank = build:rank("spikes")
     if rank > 0 and self:_ready("spikes") then
-        local target = self:_nearest(650)
+        local target = self:_nearest(650,nil,true)
         if target then
             self.cooldowns.spikes = 1.3 * metabolic
             local heading = V.angle(target.pos.x - self.player.x, target.pos.y - self.player.y)
-            local count = min(7, Catalog.shot_count(rank) + build:specialization_bonus("spikes", "shot_bonus"))
+            local count = Attack.volley(self,rank)
+            self.spike_heading,self.spike_time=heading,self.elapsed
             for i = 0, count - 1 do
                 local angle = heading + (i - (count - 1) / 2) * 0.13
                 self:_shot(self.player, offset(point(), angle, 450), damage(rank, 12, 5), false)
@@ -1208,7 +1211,7 @@ function Combat:_attack(dt)
     if rank > 0 and self:_ready("pulse") then self:_pulse(rank, scale, metabolic, combos) end
     rank = build:rank("infection")
     if rank > 0 and self:_ready("infection") then
-        local target = self:_nearest(420 * scale)
+        local target = self:_nearest(420 * scale,nil,true)
         if target then
             target.infect = 4.5 * build:specialization_value("infection", "duration_mult")
             self:_effect("infection", self.player, target.r, 0.85, { ["end"] = target.pos })
@@ -1293,7 +1296,10 @@ function Combat:_update_shots(dt)
                 end
             end
             if enemy then
-                self:hit_enemy(enemy, shot.damage, shot.source)
+                local dealt=self:hit_enemy(enemy, shot.damage, shot.source)
+                if shot.source=="spikes" and dealt>0 then
+                    self:_effect("spike_hit",shot.pos,14,.18)
+                end
                 hit = true
             end
         end

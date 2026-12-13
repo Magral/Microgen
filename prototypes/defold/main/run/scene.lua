@@ -997,13 +997,13 @@ function Scene:render(sim, breakup_time, camera)
     self.secondary_effect=true
     local status_start=self.effects.count
     self.secondary_limit=status_start+(self.dense_combat and 20 or 32)
+    for _,shot in ipairs(sim.shots) do if not shot.hostile then Effects.draw_shot(self,shot) end end
     for _,entry in ipairs(self.signal_actors) do
         local actor=entry.actor
         if actor.kind~="boss" then Effects.draw_enemy_marker(self,sim,actor,time) end
         if entry.infected then Effects.draw_infection(self,actor,time) end
         if (actor.enzyme_time or 0)>0 and (not self.dense_combat or not entry.infected) then Effects.draw_infection(self,actor,time,true) end
     end
-    for _,shot in ipairs(sim.shots) do if not shot.hostile then Effects.draw_shot(self,shot) end end
     local status_nodes=self.effects.count-status_start
     self.secondary_effect=false
     self.secondary_limit=nil

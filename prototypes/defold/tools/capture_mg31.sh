@@ -11,7 +11,9 @@ cleanup() {
 }
 trap cleanup EXIT
 scenes=(research-standard research-wide body_menu-standard body_menu-wide)
-if [[ "${3:-}" == mg35 ]]; then
+if [[ "${3:-}" == mg36 ]]; then
+    scenes=(arm_low-standard arm_high-standard arm_windup-standard arm_return-standard spike_low-wide spike_high-wide)
+elif [[ "${3:-}" == mg35 ]]; then
     scenes=(cyst_wait-standard cyst_rare-standard cyst_epic-wide cyst_legend-wide)
 elif [[ "${3:-}" == mg34 ]]; then
     scenes=(boss_weak-standard boss_stun-wide)

@@ -1,3 +1,4 @@
+local Attack=require "main.run.organ_attack"
 local Stagger = require "main.run.boss_stagger"
 local Progression = require "main.run.progression"
 local World = require("main.run.world")
@@ -953,12 +954,13 @@ function Simulation:regeneration()
     return build:passive("regen")+Progression.value("regen",self.upgrades.regen or 0)+colony
 end
 
-function Simulation:step(dt, x, y)
+function Simulation:step(dt, x, y, manual)
     if self.paused or self.stage_transition or self.outcome ~= "" then return end
     dt = clamp(dt, 0, 0.5)
     if dt == 0 then return end
     if type(x) == "table" then x, y = x.x, x.y end
     x, y = x or 0, y or 0
+    Attack.aim(self,x,y,manual)
     local build, world = self.build, self.world
     self.elapsed, self.invuln = self.elapsed + dt, max(0, self.invuln - dt)
     -- Отдельный фон, не влияющий на боевые сущности и RNG.

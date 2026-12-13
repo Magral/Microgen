@@ -1,0 +1,79 @@
+local Attack=require "main.run.organ_attack"
+local V=require "main.run.combat_math"
+local Simulation=require "main.run.simulation"
+local Catalog=require "main.run.catalog"
+local M={}
+
+function M.capture(sim,enemy,name)
+    local spikes=name:find("spike")~=nil
+    local rank=name:find("low") and 1 or 8
+    sim.build.organs={[spikes and "spikes" or "tentacle"]=rank}
+    sim.facing=0
+    local target=enemy("hunter",400,0,72)
+    target.hp,target.max_hp,target.tissue_budget=1000,1000,1000
+    if not spikes and rank>1 then
+        for _,sign in ipairs({-1,1}) do enemy("hunter",292,sign*205,55) end
+    end
+    Attack.aim(sim,1,0,true)
+    sim:_attack(1/60)
+    if spikes then
+        assert(#sim.shots==Attack.volley(sim,rank))
+        for i=1,32 do sim.elapsed=sim.elapsed+1/60;sim:_update_shots(1/60) end
+        assert(#sim.shots>0)
+    else
+        assert(target.hp<1000)
+        if name=="arm_windup" then
+            sim.effects={}
+            sim.cooldowns.tentacle=.025
+        elseif name=="arm_return" then
+            for _,fx in ipairs(sim.effects) do fx.life=math.max(.01,fx.max-.29) end
+        end
+    end
+end
+
+function M.run()
+    for _,rank in ipairs({1,8}) do
+        local sim=Simulation.new(147)
+        sim.enemies,sim.residents={},{}
+        sim.build.organs={tentacle=rank,spikes=rank}
+        local reach=Attack.lash_reach(sim,rank)
+        local function spawn(dx)
+            local e=assert(sim:spawn_enemy({x=sim.player.x+dx,y=sim.player.y},"hunter"))
+            e.r,e.hp,e.max_hp,e.tissue_budget=20,1000,1000,1000
+            return e
+        end
+        local rear,front=spawn(-reach*.8),spawn(reach-1)
+        Attack.aim(sim,1,0,true)
+        assert(sim:_nearest(650,nil,true)==front)
+        Attack.aim(sim,0,0,true)
+        assert(sim:_nearest(650,nil,true)==rear)
+        Attack.aim(sim,1,0,false)
+        assert(sim:_nearest(650,nil,true)==rear)
+        Attack.aim(sim,1,0,true)
+        sim:_attack(1/60)
+        assert(front.hp<1000 and (rank>1 or rear.hp==1000))
+        assert(#sim.shots==Attack.volley(sim,rank) and sim.shots[1].vel.x>0)
+        assert(sim.cooldowns.tentacle==.85*sim:cooldown_factor() and sim.cooldowns.spikes==1.3*sim:cooldown_factor())
+        local limbs=0
+        for _,fx in ipairs(sim.effects) do
+            if fx.type=="lash" then
+                limbs=limbs+1
+                assert(Attack.extension(fx)==1)
+                fx.life=.1
+                assert(Attack.extension(fx)<.4)
+            end
+        end
+        assert(limbs==Catalog.tentacle_count(rank))
+        local restored=assert(Simulation.restore(sim:snapshot()))
+        assert(not restored.aim_x and restored.cooldowns.tentacle==sim.cooldowns.tentacle)
+        front.pos.x=sim.player.x+reach+1
+        rear.hp=0
+        sim.cooldowns.tentacle=0
+        sim:_attack(1/60)
+        assert(sim.cooldowns.tentacle==0)
+        Attack.aim(sim,-1,0,true)
+        assert(sim:_nearest(650,nil,true)==front)
+    end
+    print("MICROGEN MG36 READY")
+end
+return M

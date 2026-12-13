@@ -274,17 +274,17 @@ void main()
         vec2 sector = radial_cell(angle-anatomy_action.z,count);
         float index = mod(-sector.y,count);
         float has_path = mod(floor(anatomy_lip.w*exp2(-index)),2.0);
-        float reach = (0.72+0.17*anatomy_growth.x) * contour;
+        float reach = (0.88+0.047*count+0.12*anatomy_growth.x) * contour;
         float u = clamp((membrane+0.15)/(reach+0.15),0.0,1.0);
         float flex = 0.22*sin(time*4.6-index*1.52+u*6.4)*u*u;
         float pos = (sector.x-flex)*r;
-        float width = mix(0.052,0.008,u);
+        float width = mix(0.094+0.005*count,0.021,u);
         float envelope = smoothstep(-0.17,-0.081,membrane)
             * (1.0-smoothstep(reach-0.095,reach,membrane)) * (1.0-has_path);
         float flesh = line_mask(pos,width,feather) * envelope;
         float sheen = line_mask(pos+width*0.25,width*.30,feather) * envelope;
-        result = layer(result,anatomy_body.rgb*0.61,flesh*.56);
-        result = layer(result,anatomy_edge.rgb,sheen*.58);
+        result = layer(result,anatomy_body.rgb*0.61,flesh*.82);
+        result = layer(result,anatomy_edge.rgb,sheen*.85);
     }
 
     if (anatomy_appendages.y > 0.0 && p.x > 0.11) {
@@ -333,21 +333,21 @@ void main()
         result = layer(result, anatomy_edge.rgb, ridge*0.35);
     }
 
-    if (anatomy_ranks.z > 0.0) {
-        vec2 sector = radial_cell(angle - 0.17, min(12.0, 5.0 + anatomy_ranks.z));
-        float reach = 0.32 + 0.06 * cos(sector.y * 3.4) + min(anatomy_ranks.z, 8.0) * 0.014;
+    if (anatomy_ranks.y > 0.0) {
+        vec2 sector = radial_cell(angle - 0.17, min(12.0, 5.0 + anatomy_ranks.y));
+        float reach = 0.32 + 0.06 * cos(sector.y * 3.4) + min(anatomy_ranks.y, 8.0) * 0.014;
         float u = clamp((membrane + 0.085) / reach, 0.0, 1.0);
         float envelope = smoothstep(-0.11, -0.06, membrane) * (1.0 - smoothstep(reach - 0.045, reach, membrane));
         float center = sector.x * r - u * u * 0.055;
         float barb = line_mask(center, (1.0 - u) * 0.074, feather) * envelope;
-        result = layer(result, vec3(0.60, 0.41, 0.21), barb * 0.60);
+        result = layer(result, vec3(0.60, 0.41, 0.21), barb * 0.88);
         float sheen = line_mask(center + 0.012, 0.019 * (1.0 - u * 0.5), feather) * envelope;
-        result = layer(result, vec3(0.98, 0.76, 0.47), sheen * 0.52);
+        result = layer(result, vec3(0.98, 0.76, 0.47), sheen * 0.88);
     }
 
     if (anatomy_glands.x > 0.0) {
         result = gland(result, p, angle, 3.0 + anatomy_growth.y * 3.0, 0.75 + anatomy_action.z, 0.69,
-            min(0.18, contour * 0.25), mix(vec3(0.68,0.85,0.40), vec3(0.89,1.0,0.60),anatomy_action.w), time,0.0);
+            min(0.18+0.008*anatomy_glands.x, contour * 0.31), mix(vec3(0.68,0.85,0.40), vec3(0.89,1.0,0.60),anatomy_action.w), time,0.0);
     }
     if (anatomy_glands.y > 0.0) {
         result = gland(result, p, angle, 4.0, 1.59 + anatomy_action.z, 0.54,
@@ -372,8 +372,8 @@ void main()
             * (1.0-smoothstep(upper-feather,upper+feather,p.x))*fade;
         float chamber = smoothstep(lower-0.048,lower-0.012,p.x)
             * (1.0-smoothstep(upper+0.01,upper+0.064,p.x))*fade;
-        float front_lip=line_mask(p.x-upper,0.017+0.013*aperture,feather)*fade;
-        float rear_lip=line_mask(p.x-lower,0.018+0.017*aperture,feather)*fade;
+        float front_lip=line_mask(p.x-upper,0.024+0.022*aperture,feather)*fade;
+        float rear_lip=line_mask(p.x-lower,0.024+0.025*aperture,feather)*fade;
         result=layer(result,anatomy_body.rgb*0.55,chamber*0.72);
         result=layer(result,vec3(0.026,0.033,0.044),throat*0.94);
         result=layer(result,anatomy_lip.rgb,(front_lip*0.58+rear_lip*0.46)*(0.76+aperture*0.24));
