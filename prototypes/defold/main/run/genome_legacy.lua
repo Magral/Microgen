@@ -17,6 +17,8 @@ M.TRAITS = {
     dense = {name = "Плотная оболочка", desc = "Контактный урон −5%.", tradeoff = "Получаемое лечение −5%.", visual = "Плотные ткани и дополнительные ядра.", lives = 6, forms = 2},
 }
 M.RESEARCH = {
+    fibers = {name="Сократительные волокна", branch="structure", cost=4, requires={"colony"}, effect="Со следующей жизни скорость +5% от базовой.", visual="Упругие волокна."},
+    enzymes = {name="Память ферментов", branch="memory", cost=4, requires={"receptive"}, effect="Со следующей жизни урон +8% от базового.", visual="Ферментные гранулы."},
     toxic = {name = "Железистая форма", branch = "structure", cost = 4, requires = {}, effect = "Открывает железистый старт с кислотой и сигнатурную осмотическую вакуоль.", visual = "Мягкое складчатое тело и железы."},
     colony = {name = "Колониальная форма", branch = "structure", cost = 8, requires = {}, effect = "Открывает деление, сигнатурный синаптический узел и колониальный старт одной покупкой.", visual = "Доли и живые перемычки."},
     elastic = {name = "Эластичная ткань", branch = "adaptation", cost = 4, requires = {}, effect = "Открывает наследственный признак скорости.", visual = "Мягкие вытянутые доли."},
@@ -32,7 +34,7 @@ M.BRANCHES = {
 }
 M.FORM_IDS = {"predator", "toxic", "colony"}
 M.TRAIT_IDS = {"elastic", "sensory", "folds", "receptive", "streamlined", "dense"}
-M.RESEARCH_IDS = {"toxic", "colony", "elastic", "sensory", "folds", "receptive", "memory"}
+M.RESEARCH_IDS = {"toxic", "colony", "elastic", "sensory", "folds", "receptive", "memory", "fibers", "enzymes"}
 M.MAX_PENDING_QUEUE = 8
 
 function M.defaults()

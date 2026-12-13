@@ -458,7 +458,7 @@ function Build:passive(id)
     if id == "armor" then
         return min(0.60, Catalog.adaptation_bonus(rank) * multiplier + self:temporary_passive_bonus(id))
     elseif id == "speed" then
-        return min(0.60, Catalog.adaptation_bonus(rank) * multiplier)
+        return min(0.60, Catalog.adaptation_bonus(rank) * multiplier) + (self.fibers and .05 or 0)
     elseif id == "regen" then
         return 0.5 * rank * multiplier
     elseif id == "magnet" then
@@ -466,7 +466,7 @@ function Build:passive(id)
     elseif id == "metabolism" then
         return 0.06 * rank * multiplier
     elseif id == "catalysis" then
-        return 0.08 * rank * multiplier
+        return 0.08 * rank * multiplier + (self.enzymes and .08 or 0)
     end
     return 0
 end

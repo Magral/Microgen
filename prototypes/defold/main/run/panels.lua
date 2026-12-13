@@ -1,3 +1,4 @@
+local Progression = require "main.run.progression"
 local Catalog = require "main.run.catalog"
 local Legacy = require "main.run.genome_legacy"
 local Rewards = require "main.run.rewards"
@@ -169,9 +170,9 @@ function Panels.catalog(app,section,page,leave,selected)
 end
 
 local RESEARCH_NODES = {
-    {"toxic",470,610,"acid"}, {"colony",470,365,"division"},
+    {"toxic",470,610,"acid"}, {"colony",470,420,"division"}, {"fibers",470,230,"speed"},
     {"elastic",1230,610,"speed"}, {"sensory",1230,420,"magnet"}, {"folds",1230,230,"devour"},
-    {"memory",1990,610,nil}, {"receptive",1990,365,"magnet"},
+    {"memory",1990,610,nil}, {"receptive",1990,420,"magnet"}, {"enzymes",1990,230,"catalysis"},
 }
 
 local function research_tree(app,back)
@@ -262,7 +263,7 @@ local function research_tree(app,back)
 end
 
 local UPGRADE_CARDS={
-    {id="health",name="Жизнеспособность",atlas="collectibles",frame="heal",value="+5 HP",detail="Максимум здоровья",color=Interface.color("f08f9c")},
+    {id="health",name="Жизнеспособность",atlas="collectibles",frame="heal",value="+5 HP",detail="Максимум в следующей жизни",color=Interface.color("f08f9c")},
     {id="collect",name="Рецепторы",atlas="icons",frame="icon_magnet",value="+8",detail="Радиус обнаружения и притяжения",color=Interface.color("83dce3")},
     {id="regen",name="Регенерация",atlas="icons",frame="icon_regen",value="+0,1 HP/с",detail="Восстановление здоровья",color=Interface.color("85e39c")},
 }
@@ -271,20 +272,17 @@ local function permanent_upgrades(app,back)
     local ui,profile=app.modal,app.store.profile
     app:overlay("legacy_upgrades")
     app.close_current=back
-    ui:panel("Постоянная эволюция",
-        string.format("Ядра наследия · %d · усиления действуют в каждом новом забеге",profile.cores or 0),back,2180)
+    local live=app.sim or profile.checkpoint
+    local now=live and live.hp and live.max_hp and ("Сейчас "..Progression.health_text(live).." HP · ") or ""
+    ui:panel("Постоянная эволюция",now.."Ядра "..(profile.cores or 0).." · покупки действуют со следующей жизни",back,2180)
     local selected=app.upgrade_selected or "health"
     local chosen
     for i,item in ipairs(UPGRADE_CARDS) do
         local x=1230+(i-2)*650
         local rank=profile.upgrades[item.id] or 0
         local price=math.min(9007199254740991,4+4*rank)
-        local current= item.id=="health" and (100+rank*5).." HP"
-            or item.id=="collect" and (rank*8).." ед."
-            or string.format("%.1f HP/с",rank*.1):gsub("%.0 HP/с"," HP/с")
-        local next_value=item.id=="health" and (100+(rank+1)*5).." HP"
-            or item.id=="collect" and ((rank+1)*8).." ед."
-            or string.format("%.1f HP/с",(rank+1)*.1):gsub("%.0 HP/с"," HP/с")
+        local current=Progression.label(item.id,rank)
+        local next_value=Progression.label(item.id,rank+1)
         local active=item.id==selected
         if active then chosen={item=item,rank=rank,price=price,current=current,next_value=next_value} end
         local shade=active and item.color or Interface.color("24434b")
@@ -296,14 +294,14 @@ local function permanent_upgrades(app,back)
         ui:box(x,815,522,4,shade)
         ui:surface(x,713,144,144,"button")
         ui:image(item.atlas,item.frame,x,713,104,104)
-        ui:fit_text(x,604,item.name,.99,ui.colors.pale,510,52)
+        ui:fit_text(x,604,item.name,.99,ui.colors.pale,510,52,true)
         ui:surface(x,541,202,44,"button")
-        ui:fit_text(x,541,("РАНГ %d → %d"):format(rank,rank+1),.78,item.color,188,38)
+        ui:fit_text(x,541,("РАНГ %d → %d"):format(rank,rank+1),.78,item.color,188,38,true)
         ui:surface(x,443,500,112,"button")
-        ui:fit_text(x,467,item.detail,.68,ui.colors.dim,450,34)
-        ui:fit_text(x,423,current.."  →  "..next_value,.92,item.color,470,50)
-        ui:image("collectibles","core",x-145,347,34,34)
-        ui:fit_text(x+5,347,"ЦЕНА · "..tostring(price).." ЯДЕР",.76,ui.colors.pale,405,42)
+        ui:fit_text(x,467,item.detail,.68,ui.colors.dim,450,34,true)
+        ui:fit_text(x,423,current.."  →  "..next_value,.92,item.color,470,50,true)
+        ui:image("collectibles","core",x-175,347,34,34)
+        ui:fit_text(x+5,347,"ЦЕНА · "..tostring(price).." ЯДЕР",.76,ui.colors.pale,405,42,true)
     end
     if chosen then
         local enough=(profile.cores or 0)>=chosen.price

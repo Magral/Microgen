@@ -1,3 +1,4 @@
+local Progression = require "main.run.progression"
 local Anatomy = require "main.anatomy"
 local Build = require "main.run.build_model"
 local Updater = require "main.run.updater"
@@ -934,7 +935,7 @@ function App:start(seed)
         end
         seed = seed or math.floor(socket.gettime()*1000)%2147483647
         local loadout = Legacy.loadout(profile)
-        self.sim = Simulation.new(seed,profile.unlocked,profile.upgrades,loadout.branch,loadout)
+        self.sim = Simulation.new(seed,profile.unlocked,Progression.for_birth(profile),loadout.branch,loadout)
         self.sim.family_id = self.store:family_id()
         self.sim.best_stage = profile.best_stage or 0
         local equipment = Equipment.from_profile(profile)
@@ -1082,7 +1083,7 @@ function App:draw_hud()
     gui.set_size(self.health,vmath.vector3(math.max(.01,VITALS_METER*health),12,0))
     gui.set_size(self.xp,vmath.vector3(math.max(.01,VITALS_METER*xp),10,0))
     gui.set_text(self.stage,("Ступень %d · %s"):format(sim.stage_index,sim:stage_name()))
-    gui.set_text(self.level,("Здоровье  %.0f / %.0f"):format(sim.hp,sim.max_hp))
+    gui.set_text(self.level,"Здоровье  "..Progression.health_text(sim))
     gui.set_text(self.area,("Уровень %d · ДНК %.0f%%"):format(sim.level,xp*100))
     local elapsed=sim.elapsed
     gui.set_text(self.biomass,("Биомасса %d · ×%.1f · %d:%02d"):format(
@@ -1259,7 +1260,7 @@ function App:build(page,tab,live)
     local ui,sim=self.modal,self.sim
     if not live then
         local loadout=Legacy.loadout(self.store.profile)
-        sim=Simulation.new(loadout.seed,self.store.profile.unlocked,self.store.profile.upgrades,loadout.branch,loadout)
+        sim=Simulation.new(loadout.seed,self.store.profile.unlocked,Progression.for_birth(self.store.profile),loadout.branch,loadout)
         StageRewards.apply_equipment(Equipment.from_profile(self.store.profile),sim.build)
     end
     tab = tab or "organs"
@@ -1269,10 +1270,14 @@ function App:build(page,tab,live)
     if tab=="stats" then
         heading=live and "Текущая жизнь" or "На старте следующей жизни"
         rows={
-            {title="Здоровье",meta=("%.0f / %.0f"):format(sim.hp,sim.max_hp)},
-            {title="Сила способностей",meta=("%.0f%%"):format(sim:ability_scale()*100)},
-            {title="Время перезарядки",meta=("%.0f%% от базового"):format(sim:cooldown_factor()*100)},
-            {title="Радиус притяжения",meta=("%.0f"):format(sim:attraction_radius())},
+            {title="Здоровье",meta=Progression.health_text(sim),
+                detail="Следующая жизнь · "..Progression.label("health",self.store.profile.upgrades.health)},
+            {title="Урон органов",meta=("%.0f%% от базового"):format(100*(1+sim.build:passive("catalysis"))),
+                detail="Общий множитель до бонусов формы и качества · перезарядка "..("%.0f%%"):format(sim:cooldown_factor()*100)},
+            {title="Скорость",meta=("%.1f ед./с"):format(sim:movement()),
+                detail=("Радиус притяжения · %.0f"):format(sim:attraction_radius())},
+            {title="Регенерация",meta=("%.2f HP/с"):format(sim:healing_amount(sim:regeneration())),
+                detail=("Масштаб способностей · %.0f%%"):format(sim:ability_scale()*100)},
         }
     elseif tab=="synergies" then
         heading="Сочетания действуют автоматически"
@@ -1973,7 +1978,7 @@ local function prepare_visual_capture(app,scene_name)
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
-        or scene_name=="ecology" or scene_name=="research" or scene_name=="imprints" or scene_name=="family_goals" or boss_phase_capture,
+        or scene_name=="ecology" or scene_name=="stats" or scene_name=="upgrades" or scene_name=="research" or scene_name=="imprints" or scene_name=="family_goals" or boss_phase_capture,
         "Неизвестная сцена визуального захвата")
     local ultimate_form=({ultimate_predator="predator",ultimate_toxic="toxic",ultimate_colony="colony"})[scene_name]
     local form=ultimate_form or "predator"
@@ -2089,7 +2094,7 @@ local function prepare_visual_capture(app,scene_name)
             }
             sim.build.biomass=30
         end
-    elseif scene_name=="research" or scene_name=="imprints" or scene_name=="family_goals" then
+    elseif scene_name=="stats" or scene_name=="upgrades" or scene_name=="research" or scene_name=="imprints" or scene_name=="family_goals" then
         park_landmarks()
         camera={x=center,y=y,scale=1.5}
         local profile=Copy(app.store.profile)
@@ -2301,7 +2306,7 @@ local function prepare_visual_capture(app,scene_name)
     app.audio_enabled=false
     app:show_run()
     app:draw_hud()
-    local menu_screens={map="map",mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry",research="legacy_research",imprints="legacy",family_goals="legacy"}
+    local menu_screens={stats="build",upgrades="legacy_upgrades",map="map",mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry",research="legacy_research",imprints="legacy",family_goals="legacy"}
     local menu_start=socket.gettime()
     if scene_name=="map" then
         local world=sim.world
@@ -2317,6 +2322,11 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="inventory" then app:inventory(1,true,"equipped")
     elseif scene_name=="colony_menu" then app:colony(1)
     elseif scene_name=="evolution" then Panels.catalog(app,"evolutions",1,function() end,mg26 and "cilia" or "tentacle")
+    elseif scene_name=="stats" or scene_name=="upgrades" then
+        app.store.profile.upgrades.health=7
+        app.store.profile.cores=36
+        if scene_name=="stats" then app:build(1,"stats",true)
+        else Panels.legacy(app,"upgrades",1,function() end) end
     elseif scene_name=="research" then Panels.legacy(app,"research",1,function() end)
     elseif scene_name=="imprints" then Panels.legacy(app,"imprint",1,function() end)
     elseif scene_name=="family_goals" then Panels.legacy(app,mg28 and "lineage" or "goals",1,function() end)
@@ -2529,6 +2539,7 @@ function init(self)
         app:show_run()
         app:clear_pointer()
         app:draw_hud()
+        assert(gui.get_text(app.level)=="Здоровье  "..Progression.health_text(original_sim))
         print("MICROGEN FORM ABILITY HUD READY")
         local tap_count=0
         local tap_button=app.hud:button(1230,535,360,76,"Проверка касания",function()
@@ -2548,6 +2559,7 @@ function init(self)
         assert(tap_count==1,"Releasing outside the pressed button must cancel its action")
         print("MICROGEN POINTER TAP READY")
     end
+    if smoke then require("main.run.progression_smoke")() end
     if smoke and sys.get_config_string("microgen.smoke_balance","0")=="1" then
         require("main.run.balance_smoke").run()
     end
@@ -3580,6 +3592,9 @@ function update(self,dt)
                     assert(labels[name],"Не отображена цель: "..name)
                 end
                 print("MICROGEN VISUAL CAPTURE READY scene=family_goals seed=147 stage=4 level=41 goals=4 progress=2,5,1,3")
+            elseif app.capture_scene=="stats" or app.capture_scene=="upgrades" then
+                assert(app.sim.max_hp==100 and app.store.profile.upgrades.health==7)
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." current=100 next=135")
             elseif app.capture_scene=="research" or app.capture_scene=="imprints" then
                 local inheritance=Legacy.normalize(app.store.profile)
                 local progress=Legacy.focus_progress(app.store.profile)

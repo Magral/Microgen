@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Четыре целевых кадра: организм и исследования на двух экранах.
+# Экраны развития в стандартном и широком форматах.
 set -euo pipefail
 binary="$(realpath "$1")"
 out="$(realpath -m "$2")"
@@ -10,7 +10,11 @@ cleanup() {
     if [[ -n "$pid" ]]; then kill -KILL "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; pid=; fi
 }
 trap cleanup EXIT
-for name in research-standard research-wide body_menu-standard body_menu-wide; do
+scenes=(research-standard research-wide body_menu-standard body_menu-wide)
+if [[ "${3:-}" == mg32 ]]; then
+    scenes=(research-standard research-wide stats-standard stats-wide upgrades-standard upgrades-wide)
+fi
+for name in "${scenes[@]}"; do
         scene="${name%-*}"
         profile="${name##*-}"
         width=2460
@@ -44,8 +48,8 @@ for name in research-standard research-wide body_menu-standard body_menu-wide; d
         test "$(identify -format '%wx%h' "$out/$name.png")" = "${width}x${height}"
         deviation=$(identify -format '%[standard-deviation]' "$out/$name.png")
         awk -v value="$deviation" 'BEGIN { exit !(value > 0.01) }'
-        printf 'MICROGEN MG31 IMAGE READY scene=%s profile=%s pixels=%sx%s\n' "$scene" "$profile" "$WIDTH" "$HEIGHT"
+        printf 'MICROGEN DEVELOPMENT IMAGE READY scene=%s profile=%s pixels=%sx%s\n' "$scene" "$profile" "$WIDTH" "$HEIGHT"
         grep -F "$marker" "$log"
         cleanup
 done
-test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" -eq 4
+test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" -eq "${#scenes[@]}"

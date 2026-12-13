@@ -142,8 +142,12 @@ function Combat:hit_enemy(enemy, amount, source, maximum_damage)
     return dealt
 end
 
+function Combat:healing_amount(amount)
+    return amount * (self:has_trait("folds") and 0.9 or 1) * (self.lineage_healing or 1)
+end
+
 function Combat:heal_player(amount)
-    local actual = max(0, min(self.max_hp - self.hp, amount * (self:has_trait("folds") and 0.9 or 1) * (self.lineage_healing or 1)))
+    local actual = max(0, min(self.max_hp - self.hp, self:healing_amount(amount)))
     if actual <= 0 then return end
     self.hp = self.hp + actual
     Stats.record_heal(self.combat_stats, actual)

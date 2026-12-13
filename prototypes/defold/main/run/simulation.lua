@@ -1,3 +1,4 @@
+local Progression = require "main.run.progression"
 local World = require("main.run.world")
 local Rng = require("main.run.rng")
 local Build = require("main.run.build_model")
@@ -69,7 +70,9 @@ function Simulation.new(seed, unlocked, upgrades, branch, loadout)
         build:apply("tentacle")
     end
     build.branch_weight = self:has_trait("receptive") and 1.75 or 1.35
-    self.max_hp = 100 + (self.upgrades.health or 0) * 5
+    build.fibers = self.upgrades.fibers == true
+    build.enzymes = self.upgrades.enzymes == true
+    self.max_hp = Progression.value("health",self.upgrades.health or 0)
     self.hp = self.max_hp
     self:_populate_stage()
     self:_reveal()
@@ -124,7 +127,7 @@ function Simulation:cooldown_factor()
 end
 
 function Simulation:attraction_radius()
-    return self:body_radius() + self.build:passive("magnet") + (self.upgrades.collect or 0) * 8
+    return self:body_radius() + self.build:passive("magnet") + Progression.value("collect",self.upgrades.collect or 0)
 end
 
 function Simulation:sensing_radius()
@@ -920,6 +923,25 @@ function Simulation:_update_cysts(dt)
     end
 end
 
+function Simulation:movement(condition)
+    local build=self.build
+    condition=condition or self.world.conditions[self.world:biome(self.player.x,self.player.y)]
+    local speed = (72 + self:body_radius() * 0.6) * (1 + build:passive("speed")) * (condition == 1 and 0.85 or 1)
+    if (self.cooldowns.predator_escape_active or 0)>0 then
+        speed=speed*Catalog.FORM_SPECIALIZATIONS.predator.defense.speed_multiplier
+    end
+    local inertia = self:has_trait("elastic") and 0.13 or 0.2
+    if self:has_trait("sensory") then speed = speed * 0.95 end
+    speed,inertia=speed*self.lineage_speed,inertia*self.lineage_inertia
+    return speed,inertia
+end
+
+function Simulation:regeneration()
+    local build=self.build
+    local colony=contains(build:active_synergies(), "metabolic_colony") and build:rank("division")*.15 or 0
+    return build:passive("regen")+Progression.value("regen",self.upgrades.regen or 0)+colony
+end
+
 function Simulation:step(dt, x, y)
     if self.paused or self.stage_transition or self.outcome ~= "" then return end
     dt = clamp(dt, 0, 0.5)
@@ -939,13 +961,7 @@ function Simulation:step(dt, x, y)
     local current_biome = world:biome(self.player.x, self.player.y)
     local condition = world.conditions[current_biome]
     self.sound_biome = self.sound_biome or current_biome
-    local speed = (72 + self:body_radius() * 0.6) * (1 + build:passive("speed")) * (condition == 1 and 0.85 or 1)
-    if (self.cooldowns.predator_escape_active or 0)>0 then
-        speed=speed*Catalog.FORM_SPECIALIZATIONS.predator.defense.speed_multiplier
-    end
-    local inertia = self:has_trait("elastic") and 0.13 or 0.2
-    if self:has_trait("sensory") then speed = speed * 0.95 end
-    speed,inertia=speed*self.lineage_speed,inertia*self.lineage_inertia
+    local speed,inertia = self:movement(condition)
     local magnitude = max(1, sqrt(x * x + y * y))
     x, y = x * speed / magnitude, y * speed / magnitude
     local response = exp(-dt / inertia)
@@ -973,8 +989,7 @@ function Simulation:step(dt, x, y)
         self.facing = self.facing + diff * (1 - exp(-dt * 9))
     end
     if not build:evolved("infection") then self.spore_charge = 0 end
-    local colony_regen = contains(build:active_synergies(), "metabolic_colony") and build:rank("division") * 0.15 or 0
-    self:heal_player((build:passive("regen") + (self.upgrades.regen or 0) * 0.1 + colony_regen) * dt)
+    self:heal_player(self:regeneration()*dt)
     if self.hp < self.max_hp * 0.25 and self.elapsed - self._danger_at > 2 then
         self:_feedback("danger", self.player)
         self._danger_at = self.elapsed
