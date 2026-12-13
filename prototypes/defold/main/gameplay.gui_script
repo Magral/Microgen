@@ -1,3 +1,4 @@
+local Stagger = require "main.run.boss_stagger"
 local Progression = require "main.run.progression"
 local Anatomy = require "main.anatomy"
 local Build = require "main.run.build_model"
@@ -474,7 +475,7 @@ function App:help()
         "Коснись свободного места и веди палец: появится джойстик. На ПК используй WASD или стрелки; M — карта, E — колония, B — развитие, Esc — пауза.",
         "Зелёные фрагменты ДНК повышают уровень. Биомасса нужна для покупок и переброса мутаций. Органиум дают за боссов, мини-боссов и завершение забега.",
         "Касание захватывает пищу: можно плыть дальше, пока она переваривается. Рецепторы открывают притягивание. Бирюзовые кусочки лечат.",
-        "После эволюции атака разрывает мелких врагов рядом. При здоровье до 25% защита даёт 1,5 с неуязвимости.",
+        "Обойди босса к золотой дуге. Укусы, кислота и копии оглушают его на 6 с. Два залпа на месте отключают регенерацию.",
         "Игра сохраняет забег при паузе и уходе в фон. Из меню можно продолжить сохранённую жизнь.",
     }
     for i,tip in ipairs(tips) do ui:text(left+33,790-(i-1)*101,"• "..tip,.83,Interface.color("b8d0cd"),1209) end
@@ -1103,7 +1104,7 @@ function App:draw_hud()
     gui.set_size(self.xp,vmath.vector3(math.max(.01,VITALS_METER*xp),10,0))
     gui.set_text(self.stage,("Ступень %d · %s"):format(sim.stage_index,sim:stage_name()))
     gui.set_text(self.level,"Здоровье  "..Progression.health_text(sim)..
-        (sim.world:current_at(sim.player) and " · Поток +45%" or ""))
+        (Stagger.suppressed(sim) and " · Регенерация 0" or sim.world:current_at(sim.player) and " · Поток +45%" or ""))
     gui.set_text(self.area,("Уровень %d · ДНК %.0f%%"):format(sim.level,xp*100))
     local elapsed=sim.elapsed
     gui.set_text(self.biomass,("Биомасса %d · ×%.1f · %d:%02d"):format(
@@ -1999,7 +2000,7 @@ end
 
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
-    local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3})[scene_name]
+    local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3,boss_weak=2,boss_stun=2})[scene_name]
     local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
     assert(burst or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
@@ -2221,6 +2222,14 @@ local function prepare_visual_capture(app,scene_name)
         assert(boss.boss_phase==boss_phase_capture and boss.boss_windup==1.1,
             "Нужен штатный заряд выбранной фазы")
         boss.boss_windup=.44
+        if scene_name=="boss_weak" or scene_name=="boss_stun" then
+            boss.stagger=2/3
+            if scene_name=="boss_stun" then
+                sim.player=require("main.run.combat_math").offset(boss.pos,boss.weak_angle,245)
+                sim.facing=boss.weak_angle+math.pi
+                sim:_bite({})
+            end
+        end
         sim.world.boss_pos=boss.pos
         sim.boss_spawned=true
         camera={x=center,y=y,scale=1.0,hide_player_anatomy=true}
@@ -2607,6 +2616,7 @@ function init(self)
     if smoke then
         require("main.run.progression_smoke")()
         require("main.run.mobility_smoke")(app)
+        require("main.run.stagger_smoke")()
     end
     if smoke and sys.get_config_string("microgen.smoke_balance","0")=="1" then
         require("main.run.balance_smoke").run()
@@ -3695,6 +3705,15 @@ function update(self,dt)
                 assert(counts.organisms==0 and counts.colonies==4 and counts.nests==0 and counts.landmark_nodes==4,
                     "Сцена колоний должна отрисовать четыре варианта без игрока и гнёзд")
                 print("MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4")
+            elseif app.capture_scene=="boss_weak" or app.capture_scene=="boss_stun" then
+                local boss=app.sim.enemies[1]
+                assert(counts.bosses==1 and counts.player==1)
+                if app.capture_scene=="boss_stun" then
+                    assert(boss.boss_stun==6 and boss.boss_windup==0)
+                else
+                    assert(boss.weak_angle and boss.stagger==2/3 and boss.boss_windup>0)
+                end
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene:match("^boss_phase[123]$") then
                 local phase=tonumber(app.capture_scene:sub(-1))
                 local boss=app.sim.enemies[1]

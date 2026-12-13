@@ -1,3 +1,4 @@
+local Stagger = require "main.run.boss_stagger"
 local Catalog = require("main.run.catalog")
 local Stats = require("main.run.combat_stats")
 local Size = require("main.run.size_rules")
@@ -104,7 +105,7 @@ function Combat:hit_enemy(enemy, amount, source, maximum_damage)
     elseif source == "division" and (self.cooldowns.colony_swarm_active or 0) > 0 then
         raw = raw * (Catalog.FORM_SPECIALIZATIONS.colony.ability.clone_damage_multiplier or 1)
     end
-    local exposed = (enemy.boss_exposed or 0) > 0
+    local exposed = (enemy.boss_exposed or 0) > 0 or Stagger.active(enemy)
     local ratio = enemy.r / self:body_radius()
     local giant = enemy.kind == "boss" or ratio >= 1.6
     local weak = exposed or (enemy.enzyme_time or 0) > 0
@@ -532,6 +533,7 @@ function Combat:_move_player_against_bodies(dx, dy)
 end
 
 function Combat:_boss_windup(enemy, dt)
+    if Stagger.tick(enemy,dt) then return end
     enemy.boss_exposed = max(0, (enemy.boss_exposed or 0) - dt)
     if (enemy.boss_windup or 0) > 0 then
         enemy.boss_windup = max(0, enemy.boss_windup - dt)
@@ -541,6 +543,7 @@ function Combat:_boss_windup(enemy, dt)
                 local heading = self:boss_ray_angle(enemy.boss_angle, attack, ray)
                 self:_shot(enemy.pos, offset(point(), heading, attack.speed), 13, true, "enemy", self:_enemy_label(enemy) .. " · " .. attack.name, enemy.id)
             end
+            Stagger.volley(self,enemy)
             enemy.boss_exposed = 1.5
             enemy.shot_cd = enemy.hp < enemy.max_hp * 0.35 and 1.8 or 3
         end
@@ -552,6 +555,7 @@ function Combat:_boss_windup(enemy, dt)
     enemy.boss_pattern = (self.world.seed_value + self.stage_index + enemy.boss_phase - 1) % #PATTERNS + 1
     enemy.boss_angle = V.angle(self.player.x - enemy.pos.x, self.player.y - enemy.pos.y)
     enemy.boss_windup = 1.1
+    Stagger.charge(self,enemy)
     self:_feedback("attack_warning", enemy.pos)
 end
 
@@ -648,7 +652,7 @@ function Combat:_update_enemy_status(enemy, dt, radius)
         local rank = build:rank("infection")
         self:hit_enemy(enemy, Catalog.scaled_damage(4 + rank * 3, rank) * dt, "infection")
     end
-    if enemy.kind ~= "miniboss" and contains(enemy.traits, "regen") then
+    if enemy.kind ~= "miniboss" and contains(enemy.traits, "regen") and not Stagger.active(enemy) then
         -- Главный босс не должен полностью нивелировать стабильный урон колонии.
         -- Обычные амёбы сохраняют прежнюю регенерацию; у босса она вдвое ниже.
         local regen_rate = enemy.kind == "boss" and 0.006 or 0.012
@@ -695,6 +699,12 @@ function Combat:_update_enemy(i, dt, radius, safe)
     local enemy = self.enemies[i]
     if enemy.hp > 0 then self:_update_enemy_status(enemy, dt, radius) end
     if enemy.hp <= 0 then self:_die(i, false); return end
+    if enemy.kind=="boss" then
+        if Stagger.tick(enemy,dt) then return end
+        if enemy.camp_origin and distance_squared(self.player,enemy.camp_origin)>65^2 then
+            enemy.camp_origin,enemy.camp_count=nil,0
+        end
+    end
     local x, y, distance = V.normal(self.player.x - enemy.pos.x, self.player.y - enemy.pos.y)
     local elite = enemy.kind == "boss" or enemy.kind == "miniboss"
     if distance > 1600 and not elite and not enemy.resident_id then
@@ -994,6 +1004,7 @@ function Combat:_bite(combos)
     self.cooldowns.bite = 0.45 * self.build:specialization_value("devour", "bite_cooldown_mult")
     self.bite_flash = 1
     local bio = contains(combos, "enzyme_bite")
+    Stagger.contact(self,target,"predator",self.player,1/3)
     self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1), "devour")
     if bio then
         self:_apply_enzymes(target,3)
@@ -1175,6 +1186,7 @@ function Combat:_attack(dt)
         local reach = (75 + rank * 9) * build:specialization_value("acid", "radius_mult") * scale
         for _, enemy in ipairs(self.enemies) do
             if not self:_is_engulfing(enemy) and distance_squared(self.player, enemy.pos) < self:_attack_reach(enemy, reach)^2 then
+                Stagger.contact(self,enemy,"toxic",self.player,dt/2)
                 self:hit_enemy(enemy, damage(rank, 4, 3) * dt, "acid")
             end
         end
@@ -1218,6 +1230,7 @@ function Combat:_attack(dt)
         for index, p in ipairs(self:clone_positions()) do
             for _, enemy in ipairs(self.enemies) do
                 if not self:_is_engulfing(enemy) and distance_squared(p, enemy.pos) < (enemy.r + 18)^2 then
+                    Stagger.contact(self,enemy,"colony",p,dt/1.5)
                     self:_synaptic_hit(enemy, damage(rank, 8, 4) * dt, index)
                 end
             end

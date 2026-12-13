@@ -1,3 +1,4 @@
+local Stagger = require "main.run.boss_stagger"
 local Art = require "main.arena_art"
 local BodyArt = require "main.body_art"
 local Tissue = require "main.tissue_motion"
@@ -571,7 +572,7 @@ end
 
 -- Размер сравнивается с фактическим радиусом игрока, не с типом врага.
 local function enemy_health_fraction(actor, player_radius, is_player)
-    if is_player or actor.captured or not actor.r or actor.r<=player_radius
+    if is_player or actor.captured or not actor.r or (actor.kind~="boss" and actor.r<=player_radius)
         or not actor.hp or actor.hp<=0 or not actor.max_hp or actor.max_hp<=0 then return nil end
     local kind=actor.kind
     if kind~="prey" and kind~="hunter" and kind~="spitter" and kind~="miniboss" and kind~="boss" then return nil end
@@ -678,7 +679,7 @@ function Scene:draw_body(sim, actor, is_player, serial)
     if fraction and (not self.health_bars.maximum or self.health_bars.count+2<=self.health_bars.maximum) then
         -- Тонкая нейтральная шкала с фиксированным экранным пределом.
         -- Отдельный ленивый пул: не конкурирует с боевыми эффектами.
-        local width=math.max(24,math.min(60,radius*self.scale*.45))
+        local width=actor.kind=="boss" and 150 or math.max(24,math.min(60,radius*self.scale*.45))
         local by=y+radius*self.scale+10
         local track=take(self.health_bars)
         position(track.node,x,by)
@@ -689,6 +690,18 @@ function Scene:draw_body(sim, actor, is_player, serial)
         position(bar.node,x-width*.5+filled*.5,by)
         size(bar.node,filled,2.6)
         gui.set_color(bar.node,HP_FILL)
+        if actor.kind=="boss" and sim.world.layout and (not self.health_bars.maximum or self.health_bars.count+2<=self.health_bars.maximum) then
+            local stunned=Stagger.active(actor)
+            local progress=stunned and actor.boss_stun/Stagger.duration or actor.stagger or 0
+            local base=take(self.health_bars)
+            position(base.node,x,by+12)
+            size(base.node,152,10)
+            gui.set_color(base.node,vmath.vector4(.025,.045,.065,.95))
+            local meter=take(self.health_bars)
+            position(meter.node,x-75+75*progress,by+12)
+            size(meter.node,150*progress,6)
+            gui.set_color(meter.node,stunned and vmath.vector4(.36,1,.95,1) or vmath.vector4(1,.79,.25,1))
+        end
     end
     if not is_player and not actor.captured then
         self.signal_actors[#self.signal_actors+1]={actor=actor,infected=infected}

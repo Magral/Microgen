@@ -1,3 +1,4 @@
+local Stagger = require "main.run.boss_stagger"
 local Progression = require "main.run.progression"
 local World = require("main.run.world")
 local Rng = require("main.run.rng")
@@ -948,6 +949,7 @@ function Simulation:movement(condition)
 end
 
 function Simulation:regeneration()
+    if Stagger.suppressed(self) then return 0 end
     local build=self.build
     local colony=contains(build:active_synergies(), "metabolic_colony") and build:rank("division")*.15 or 0
     return build:passive("regen")+Progression.value("regen",self.upgrades.regen or 0)+colony

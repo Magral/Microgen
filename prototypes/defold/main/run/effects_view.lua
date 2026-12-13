@@ -1,3 +1,4 @@
+local Stagger = require "main.run.boss_stagger"
 local V = require "main.run.combat_math"
 local Geometry = require "visual_core.effect_geometry"
 local Effects = {}
@@ -477,6 +478,22 @@ function Effects.draw_miniboss(scene, sim, enemy, time)
 end
 
 function Effects.draw_boss(scene, sim, boss, time)
+    local pixel=1/max(.01,scene.scale or 1)
+    if Stagger.active(boss) then
+        wave(scene,"ring",boss.pos,boss.r*1.22,"62f6ef",.78,time*.4)
+        scene:draw_number(point(boss.pos.x,boss.pos.y-boss.r-48*pixel),
+            ("Оглушение · %.1f с"):format(boss.boss_stun),rgb("80fff2",1),.78)
+        return
+    end
+    if boss.weak_angle then
+        local r=boss.r*1.08
+        for i=-4,4 do
+            local p=offset(boss.pos,boss.weak_angle+boss.weak_half*i/4,r)
+            speck(scene,p,max(6*pixel,boss.r*.07),i==0 and "fffbd1" or "ffc236",1)
+        end
+        scene:draw_number(point(boss.pos.x,boss.pos.y-boss.r-48*pixel),
+            ("Оглушение · %.0f%%"):format(100*(boss.stagger or 0)),rgb("ffdc73",1),.73)
+    end
     if (boss.boss_windup or 0) > 0 then
         local attack = sim:boss_charged_attack(boss)
         local attack_title = attack.name
