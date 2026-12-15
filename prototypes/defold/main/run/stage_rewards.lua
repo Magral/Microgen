@@ -4,7 +4,7 @@ local rng = require "main.run.rng"
 local slots = require "main.run.organism_slots"
 local util = require "main.run.meta_util"
 
-local M = {BOSS_REROLL_COST = 5}
+local M = {BOSS_REROLL_COST = 5, BOSS_BODY_CELLS = 2, BOSS_STOCK_CELLS = 1}
 local BOSS_ORGANS = {"spikes", "infection", "acid"}
 local RECEIPTS = {
     body = "Орган сохранён в теле",
@@ -121,6 +121,10 @@ function M.claim_boss_reward(store, sim, take_organ)
     local checkpoint = sim:snapshot()
     local state, error_text = M.capture_equipment(profile, checkpoint.build)
     if not state then return false, error_text end
+    -- Ядро архитектора выдаётся один раз при любом выборе награды.
+    -- Записываем вместимость вместе с claimed в той же транзакции.
+    state.body_capacity = math.min(util.MAX_INTEGER,state.body_capacity+M.BOSS_BODY_CELLS)
+    state.stock_capacity = math.min(util.MAX_INTEGER,state.stock_capacity+M.BOSS_STOCK_CELLS)
     local receipt = "Материалы сохранены у семейства"
     if take_organ then
         local result = equipment.award(state, reward.organ, 3)

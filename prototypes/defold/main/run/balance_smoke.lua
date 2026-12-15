@@ -2111,7 +2111,55 @@ local function validate_gel_shapes()
         assert(not signatures[key],"Families must have distinct contours")
         signatures[key]=true
     end
+    -- Проверяем различие морфотипов по доминирующей гармонике.
+    local expected={3,2,1,4,5,7}
+    for family=0,5 do
+        local shape=GelShape.for_genome({family=family,phase=.7,asymmetry=.12})
+        local best,dominant=0,0
+        for i=1,4 do
+            local v=shape[i]
+            local a,b=v.x*v.x+v.y*v.y,v.z*v.z+v.w*v.w
+            if a>best then best,dominant=a,i*2-1 end
+            if b>best then best,dominant=b,i*2 end
+        end
+        assert(dominant==expected[family+1],"Each morphotype must have its own silhouette")
+    end
     print("MICROGEN GEL SHAPES READY families=6")
+end
+
+local function validate_mg37_boss_trophy()
+    for _,take_organ in ipairs({true,false}) do
+        local records,fail={},false
+        local backend={
+            get_save_file=function(_,name) return name end,
+            load=function(path) return Util.copy(records[path]) end,
+            save=function(path,data)
+                if fail then return false end
+                records[path]=Util.copy(data)
+                return true
+            end,
+        }
+        local store=SaveStore.new("mg37_boss_trophy",backend)
+        assert(store:create_family("Проверка","predator"))
+        local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
+        sim.family_id=store:family_id()
+        sim.stage_transition=true
+        sim.boss_reward={organ="acid",name="Проверка",claimed=false}
+        local state=assert(StageRewards.capture_equipment(store.profile,sim:snapshot().build))
+        local body,stock=state.body_capacity,state.stock_capacity
+        fail=true
+        assert(not StageRewards.claim_boss_reward(store,sim,take_organ))
+        assert(not sim.boss_reward.claimed)
+        fail=false
+        assert(StageRewards.claim_boss_reward(store,sim,take_organ))
+        assert(sim.boss_reward.claimed and sim.build.organ_capacity==body+2 and sim.stock_capacity==stock+1)
+        assert(not StageRewards.claim_boss_reward(store,sim,take_organ))
+        local reopened=SaveStore.new("mg37_boss_trophy",backend)
+        reopened:load_profile()
+        assert(reopened.profile.organism.body_capacity==body+2 and reopened.profile.organism.stock_capacity==stock+1)
+        assert(reopened.profile.checkpoint.boss_reward.claimed)
+    end
+    print("MICROGEN MG37 BOSS TROPHY READY choices=2 rollback=1 duplicate=0")
 end
 
 local function validate_enemy_markers()
@@ -3297,6 +3345,7 @@ function M.run()
     validate_form_abilities()
     validate_form_passives()
     validate_gel_shapes()
+    validate_mg37_boss_trophy()
     local WallWorld=require("main.run.world")
     for _,seed in ipairs({147,247,371}) do
         Scene.test_wall_cells(WallWorld.generate(seed))

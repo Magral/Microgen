@@ -20,6 +20,15 @@ function M.begin(ui,tier,encounter)
     s.right=ui:image("collectibles","cyst_1_right",1310,555,160,320)
     gui.set_enabled(s.left,false)
     gui.set_enabled(s.right,false)
+    -- Ограниченный набор фрагментов мембраны, без RNG забега.
+    s.shells={}
+    for i=1,12 do
+        local node=ui:image("collectibles",i%2==0 and "cyst_1_left" or "cyst_1_right",1230,555,34+i%3*9,58+i%4*9)
+        gui.set_enabled(node,false)
+        s.shells[i]=node
+    end
+    s.flash=ui:image("cells","surge",1230,555,490,490)
+    gui.set_enabled(s.flash,false)
     s.star=ui:image("collectibles","core",1230,555,108,108)
     gui.set_enabled(s.star,false)
     s.title=ui:text(1230,815,"Мембрана дрожит…",1.15,ui.colors.mint,nil,true)
@@ -36,14 +45,40 @@ function M.update(app,dt)
         gui.set_rotation(node,vmath.vector3(0,0,angle))
     end
     gui.set_enabled(s.closed,t<.74)
-    gui.set_enabled(s.left,t>=.74)
-    gui.set_enabled(s.right,t>=.74)
     local open=smooth(.74,1.32,t)
+    local decay=1-smooth(1.02,1.66,t)
+    gui.set_enabled(s.left,t>=.74 and decay>0)
+    gui.set_enabled(s.right,t>=.74 and decay>0)
+    local pressure=smooth(.14,.72,t)
     local sway=math.sin(t*23)*5*(1-open)
     move(s.closed,sway,0,0)
+    local pulse=math.sin(t*18)*.035*pressure
+    gui.set_scale(s.closed,vmath.vector3(1+pressure*.11+pulse,1+pressure*.07-pulse,1))
     local half=80*math.min(1,ui.vertical_scale/ui.horizontal_scale)
-    move(s.left,-half-238*open+sway,30*open,34*open)
-    move(s.right,half+238*open+sway,-24*open,-37*open)
+    move(s.left,-half-146*open+sway,58*open,64*open)
+    move(s.right,half+162*open+sway,-39*open,-75*open)
+    gui.set_scale(s.left,vmath.vector3(1-.48*open,1-.34*open,1))
+    gui.set_scale(s.right,vmath.vector3(1-.48*open,1-.34*open,1))
+    gui.set_color(s.left,vmath.vector4(.78,1,.95,decay))
+    gui.set_color(s.right,vmath.vector4(.78,1,.95,decay))
+    for i,node in ipairs(s.shells) do
+        local start=.74+(i%4)*.025
+        local travel=smooth(start,start+.78,t)
+        local alpha=smooth(start,start+.06,t)*(1-smooth(1.30,1.90,t))
+        gui.set_enabled(node,alpha>0)
+        if alpha>0 then
+            local angle=i*2*math.pi/12+.13*math.sin(i*7)
+            local distance=117+(105+i%4*31)*travel
+            move(node,math.cos(angle)*distance,math.sin(angle)*distance*.82,math.deg(angle)+travel*(i%2==0 and 105 or -125))
+            local scale=1-.58*travel
+            gui.set_scale(node,vmath.vector3(scale,scale,1))
+            gui.set_color(node,vmath.vector4(.70+i%3*.09,.95,1,alpha*.88))
+        end
+    end
+    local flash=smooth(.74,.82,t)*(1-smooth(.86,1.17,t))
+    gui.set_enabled(s.flash,flash>0)
+    gui.set_scale(s.flash,vmath.vector3(.6+open,.6+open,1))
+    gui.set_color(s.flash,vmath.vector4(.82,1,.96,flash*.82))
     local scale=.9+.15*Animation.pulse(t,.6,0)+open*.25
     gui.set_scale(s.core,vmath.vector3(scale,scale,1))
     if t<.95 then return end
@@ -81,9 +116,12 @@ function M.update(app,dt)
         gui.set_color(ray,tint(c,(.22+.1*(i%3))*burst))
         local p=s.particles[i]
         gui.set_enabled(p,true)
-        local distance=44+length+12*math.sin(3*t+i)
-        move(p,x*distance,y*distance*.69,0)
-        gui.set_color(p,tint(c,.95*burst))
+        local distance=44+length+42*smooth(.05,.95,age)+12*math.sin(3*t+i)
+        move(p,x*distance,y*distance*.69,math.deg(angle))
+        local flicker=.65+.35*math.sin(age*10+i)^2
+        local drop=.65+(i%4)*.16
+        gui.set_scale(p,vmath.vector3(drop*(1+.35*burst),drop,1))
+        gui.set_color(p,tint(c,.95*burst*flicker*(1-.5*smooth(.9,1.65,age))))
     end
     if t>=2.2+.22*tier then app:reward(true) end
 end
