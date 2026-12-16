@@ -14,7 +14,7 @@ scenes=(research-standard research-wide body_menu-standard body_menu-wide)
 if [[ "${3:-}" == mg36 ]]; then
     scenes=(arm_low-standard arm_high-standard arm_windup-standard arm_return-standard spike_low-wide spike_high-wide)
 elif [[ "${3:-}" == mg35 ]]; then
-    scenes=(cyst_wait-standard cyst_rare-standard cyst_epic-wide cyst_legend-wide)
+    scenes=(cyst_wait-standard cyst_break-standard cyst_rare-standard cyst_epic-wide cyst_legend-wide morphotypes-wide boss_trophy-standard)
 elif [[ "${3:-}" == mg34 ]]; then
     scenes=(boss_weak-standard boss_stun-wide)
 elif [[ "${3:-}" == mg33 ]]; then

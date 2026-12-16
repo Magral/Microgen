@@ -1,4 +1,5 @@
 local Attack=require "main.run.organ_attack"
+local Progression=require "main.run.progression"
 local Stagger = require "main.run.boss_stagger"
 local Catalog = require("main.run.catalog")
 local Stats = require("main.run.combat_stats")
@@ -366,7 +367,9 @@ end
 function Combat:form_defense()
     local specialization=Catalog.form_specialization(self.run_loadout.form)
     if not self:form_evolution() then return {} end
-    return specialization.defense or {}
+    local defense=V.copy(specialization.defense or {})
+    if defense.cooldown then defense.cooldown=defense.cooldown*Progression.architect_factor(self.upgrades) end
+    return defense
 end
 
 function Combat:form_defense_ready()
@@ -833,6 +836,7 @@ function Combat:form_ability()
     local evo=self:form_evolution()
     if not evo or not specialization.ability then return {} end
     local ability=V.copy(specialization.ability)
+    ability.cooldown=ability.cooldown*Progression.architect_factor(self.upgrades)
     if evo.duration_bonus then ability.duration=ability.duration+evo.duration_bonus end
     ability.slow=evo.slow or ability.slow
     return ability

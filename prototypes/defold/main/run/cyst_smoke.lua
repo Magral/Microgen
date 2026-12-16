@@ -35,6 +35,7 @@ return function(app,has_text)
             for i=1,24 do Reveal.update(app,.05) end
             assert(has_text("Светящийся симбионт") and #notes==(tier==2 and 0 or 7))
             for _,node in ipairs(app.reveal.shells) do assert(not gui.is_enabled(node)) end
+            assert(gui.is_enabled(app.reveal.halo) and gui.is_enabled(app.reveal.wave))
             if tier==3 then assert(notes[1]==.5 and notes[7]==2) end
             Reveal.update(app,1)
         end

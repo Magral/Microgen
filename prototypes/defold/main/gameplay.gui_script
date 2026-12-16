@@ -8,6 +8,7 @@ local ColonyEntry = require "main.run.colony_entry"
 local Audio = require "main.run.audio"
 local BodyArt = require "main.body_art"
 local Genome = require "main.run.genome"
+local GelShape = require "main.gel_shape"
 local Heredity = require "main.run.heredity"
 local Inspector = require "main.run.build_inspector"
 local CombatStats = require "main.run.combat_stats"
@@ -157,15 +158,16 @@ end
 
 local function family_recipe(profile,form)
     local checkpoint=profile and profile.checkpoint or {}
-    if Genome.validate(checkpoint.player_genome) then return checkpoint.player_genome end
-    if profile then return Heredity.recipe(Legacy.loadout(profile)) end
+    if Genome.validate(checkpoint.player_genome) then return GelShape.visual_genome(checkpoint.player_genome,form) end
+    if profile then return GelShape.visual_genome(Heredity.recipe(Legacy.loadout(profile)),form) end
     local recipe=Genome.create(14481,0,"player",0)
     recipe.family=({predator=1,toxic=0,colony=4})[form] or 1
     if form=="toxic" then recipe.tissue=2 end
-    return recipe
+    return GelShape.visual_genome(recipe,form)
 end
 
 local function portrait(ui,x,y,radius,recipe,preview,animate)
+    recipe=GelShape.visual_genome(recipe,preview and preview.build and preview.build.form)
     local art=BodyArt[recipe.family+1]
     local frame="body_"..recipe.family
     local facing=preview and preview.facing or 0
@@ -685,7 +687,7 @@ function App:body(live)
         self:body(live)
     end)
 
-    local recipe=live and self.sim.player_genome or family_recipe(profile,state.form)
+    local recipe=live and GelShape.visual_genome(self.sim.player_genome,self.sim.run_loadout.form) or family_recipe(profile,state.form)
     local build=live and self.sim.build or Build.new()
     if not live then StageRewards.apply_equipment(state,build) end
     local color=live and self.sim:body_color() or saved_body_color(profile.checkpoint,recipe)
@@ -1248,18 +1250,12 @@ function App:pause()
     ui:surface(1705,499,786,768,"card")
     local glow=ui:image("cells","surge",1705,552,520,520)
     gui.set_color(glow,vmath.vector4(.30,.90,.73,.15))
-    local recipe=sim.player_genome
-    local art=BodyArt[recipe.family+1]
-    local body=ui:image("cells","body_"..recipe.family,1705,560,art[1]*1.40,art[2]*1.40)
-    gui.set_color(body,Interface.color(sim:body_color()))
-    local anatomy=Anatomy.new(ui.group)
-    ui:remember(anatomy.node)
+    local recipe=GelShape.visual_genome(sim.player_genome,sim.run_loadout.form)
     local preview={player=sim.player,player_genome=recipe,build=sim.build,facing=sim.facing,elapsed=sim.elapsed,
         enemies={},pickups={},remains={},effects={},hp=sim.hp,max_hp=sim.max_hp,
         body_radius=function() return 152 end,body_color=function() return sim:body_color() end,
         spore_charge=sim.spore_charge or 0}
-    Anatomy.update(anatomy,preview,ui:layout_x(1705),560,152,1,nil,sim.elapsed)
-    for _,node in ipairs(anatomy.ribbons) do ui:remember(node) end
+    portrait(ui,1705,560,152,recipe,preview,true)
     ui:text(1705,211,"ОРГАНИЗМ · ЗЕРНО "..tostring(sim.world.seed_value),.78,ui.colors.dim,nil,true)
 end
 
@@ -1300,7 +1296,7 @@ function App:build(page,tab,live)
             {title="Скорость",meta=("%.1f ед./с"):format(sim:movement()),
                 detail=("Радиус притяжения · %.0f"):format(sim:attraction_radius())},
             {title="Регенерация",meta=("%.2f HP/с"):format(sim:healing_amount(sim:regeneration())),
-                detail=("Масштаб способностей · %.0f%%"):format(sim:ability_scale()*100)},
+                detail=("Масштаб способностей · %.0f%% · трофеи: КД −%d%%"):format(sim:ability_scale()*100,Progression.architect_rank(sim.upgrades)*5)},
         }
     elseif tab=="synergies" then
         heading="Сочетания действуют автоматически"
@@ -1778,14 +1774,16 @@ function App:stage_transition()
         local parts=sim:boss_reward_materials()
         ui:surface(1230,641,1500,408,"panel")
         ui:surface(1230,641,1484,392,"card")
-        local glow=ui:image("cells","surge",770,645,400,400)
-        gui.set_color(glow,vmath.vector4(.92,.66,.24,.22))
+        local glow=ui:image("cells","surge",770,620,400,400)
+        gui.set_color(glow,vmath.vector4(1,.83,.35,.72))
         local rarity=ui:surface(1230,788,276,48,"button")
         gui.set_color(rarity,Interface.color("584222"))
         ui:text(1230,788,"ТРОФЕЙ БОССА",.77,ui.colors.gold,nil,true)
-        ui:fit_text(1230,741,("Ядро архитектора · +%d ячейки тела · +%d запас навсегда"):format(StageRewards.BOSS_BODY_CELLS,StageRewards.BOSS_STOCK_CELLS),.88,ui.colors.mint,1380,54,true)
-        draw_offer_preview(ui,sim,{id=boss.organ,icon=boss.organ,rank=1,grade=3},770,630,122)
-        ui:image("icons","icon_"..boss.organ,1140,688,56,56)
+        ui:fit_text(1230,741,("Ядро архитектора · +%d ячейки тела · +%d место в запасе"):format(StageRewards.BOSS_BODY_CELLS,StageRewards.BOSS_STOCK_CELLS),.88,ui.colors.mint,1380,54,true)
+        local rank=Progression.architect_rank(self.store.profile.upgrades)
+        ui:image("collectibles","core",770,628,212,212)
+        ui:fit_text(770,490,("Перезарядка ультимат. −%d%% → −%d%%"):format(rank*5,math.min(Progression.ARCHITECT_MAX,rank+1)*5),.78,ui.colors.gold,490,72,true)
+        ui:organ_image(boss.organ,1140,688,56,56,boss.organ)
         ui:fit_text(1290,687,"Бонус · "..name(boss.organ),1.12,ui.colors.pale,700,58)
         ui:fit_text(1290,623,Catalog.effect_text(boss.organ,1),.98,ui.colors.gold,700,102)
         ui:fit_text(1290,543,("Расщепление даст · %d органелл · %d мембран · %d плазмы")
@@ -1986,10 +1984,10 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     local organ_capture=scene_name:match("^arm_") or scene_name:match("^spike_")
-    local cyst_capture=({cyst_wait=3,cyst_rare=1,cyst_epic=2,cyst_legend=3})[scene_name]
+    local cyst_capture=({cyst_wait=3,cyst_break=3,cyst_rare=1,cyst_epic=2,cyst_legend=3})[scene_name]
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3,boss_weak=2,boss_stun=2})[scene_name]
     local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
-    assert(organ_capture or cyst_capture or burst or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
+    assert(organ_capture or cyst_capture or burst or scene_name=="morphotypes" or scene_name=="boss_trophy" or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
@@ -2195,6 +2193,19 @@ local function prepare_visual_capture(app,scene_name)
         park_landmarks()
         set_colonies({{-540,0},{-180,0},{180,0},{540,0}})
         camera={x=center,y=y,scale=1.35,hide_player=true}
+    elseif scene_name=="morphotypes" then
+        park_landmarks()
+        for i=0,5 do
+            local actor=enemy("hunter",(i%3-1)*300,math.floor(i/3)*280-140,94)
+            actor.genome.family=i
+            actor.genome.rotation=0
+        end
+        camera={x=center,y=y,scale=1.65,hide_player=true}
+    elseif scene_name=="boss_trophy" then
+        park_landmarks()
+        sim.stage_transition=true
+        sim.boss_reward={organ="acid",name="Архицит",claimed=false}
+        camera={x=center,y=y,scale=1}
     elseif organ_capture then
         park_landmarks()
         require("main.run.organ_smoke").capture(sim,enemy,scene_name)
@@ -2381,7 +2392,10 @@ local function prepare_visual_capture(app,scene_name)
     elseif cyst_capture then
         menu_screens[scene_name]="reveal"
         app:reward()
-        Reveal.update(app,scene_name=="cyst_wait" and .45 or 2.06)
+        Reveal.update(app,scene_name=="cyst_wait" and .45 or scene_name=="cyst_break" and .94 or 2.06)
+    elseif scene_name=="boss_trophy" then
+        menu_screens[scene_name]="stage"
+        app:stage_transition()
     elseif burst then app:toggle_cruise()
     elseif scene_name~="run" and scene_name~="dense_combat" then hide_visual_capture_hud(app) end
     app.focused=true
@@ -3725,8 +3739,15 @@ function update(self,dt)
                 assert(counts.player==1 and counts.organisms>=2)
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene:match("^cyst_") then
-                assert(app.screen=="reveal" and (not not app.reveal.opened)==(app.capture_scene~="cyst_wait"))
+                assert(app.screen=="reveal" and (not not app.reveal.opened)==(app.capture_scene~="cyst_wait" and app.capture_scene~="cyst_break"))
+                if app.capture_scene=="cyst_break" then assert(gui.is_enabled(app.reveal.shells[1])) end
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
+            elseif app.capture_scene=="morphotypes" then
+                assert(counts.organisms==6 and counts.player==0)
+                print("MICROGEN VISUAL CAPTURE READY scene=morphotypes families=6")
+            elseif app.capture_scene=="boss_trophy" then
+                assert(app.screen=="stage" and not app.sim.boss_reward.claimed)
+                print("MICROGEN VISUAL CAPTURE READY scene=boss_trophy")
             elseif app.capture_scene=="boss_weak" or app.capture_scene=="boss_stun" then
                 local boss=app.sim.enemies[1]
                 assert(counts.bosses==1 and counts.player==1)

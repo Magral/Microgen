@@ -2,6 +2,7 @@ local util = require "main.run.meta_util"
 local catalog = require "main.run.catalog"
 local legacy = require "main.run.genome_legacy"
 local equipment = require "main.run.organism_equipment"
+local Progression = require "main.run.progression"
 local M = {}
 local Store = {}
 Store.__index = Store
@@ -75,6 +76,9 @@ local function normalize_state(state)
     clean.best_stage = util.clamp(util.integer(clean.best_stage), 0, 1000000)
     for _, id in ipairs({"health", "collect", "regen"}) do
         clean.upgrades[id] = util.clamp(util.integer(clean.upgrades[id]), 0, util.MAX_INTEGER)
+    end
+    if clean.upgrades.architect~=nil then
+        clean.upgrades.architect=Progression.architect_rank(clean.upgrades)
     end
     clean.legacy = legacy.normalize(clean)
     -- Миграция старых профилей: уже исследованные формы получают свой орган.

@@ -1,6 +1,7 @@
 local Stagger = require "main.run.boss_stagger"
 local Art = require "main.arena_art"
 local BodyArt = require "main.body_art"
+local GelShape = require "main.gel_shape"
 local Tissue = require "main.tissue_motion"
 local Anatomy = require "main.anatomy"
 local Fixture = require "main.arena_data"
@@ -581,19 +582,7 @@ end
 function Scene:draw_body(sim, actor, is_player, serial)
     local radius=is_player and sim:body_radius() or actor.r
     local genome=is_player and sim.player_genome or actor.genome
-    -- Силуэт специализации стабилен между seed, пигмент и
-    -- индивидуальная асимметрия сохраняются.
-    if is_player and genome then
-        local form=sim.run_loadout and sim.run_loadout.form
-        local family=form=="predator" and 2 or form=="toxic" and 1 or form=="colony" and 4 or genome.family
-        if self.visual_genome_source~=genome or self.visual_genome_family~=family then
-            local visual={}
-            for key,value in pairs(genome) do visual[key]=value end
-            visual.family=family
-            self.visual_genome,self.visual_genome_source,self.visual_genome_family=visual,genome,family
-        end
-        genome=self.visual_genome
-    end
+    if is_player then genome=GelShape.visual_genome(genome,sim.run_loadout and sim.run_loadout.form) end
     local frame,dimensions,source_radius=body_art(actor.kind,actor.id or serial or 1,genome,is_player)
     local body_position, shrink, opacity=actor.pos,1,1
     if actor.captured then

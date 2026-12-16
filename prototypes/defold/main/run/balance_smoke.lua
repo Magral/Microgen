@@ -2149,17 +2149,23 @@ local function validate_mg37_boss_trophy()
         local body,stock=state.body_capacity,state.stock_capacity
         fail=true
         assert(not StageRewards.claim_boss_reward(store,sim,take_organ))
-        assert(not sim.boss_reward.claimed)
+        assert(not sim.boss_reward.claimed and not sim.upgrades.architect)
         fail=false
         assert(StageRewards.claim_boss_reward(store,sim,take_organ))
+        assert(sim.upgrades.architect==1 and store.profile.upgrades.architect==1)
+        local progression=require "main.run.progression"
+        assert(progression.architect_factor(sim.upgrades)==.95)
+        assert(progression.architect_factor({architect=99})==.75)
         assert(sim.boss_reward.claimed and sim.build.organ_capacity==body+2 and sim.stock_capacity==stock+1)
         assert(not StageRewards.claim_boss_reward(store,sim,take_organ))
         local reopened=SaveStore.new("mg37_boss_trophy",backend)
         reopened:load_profile()
         assert(reopened.profile.organism.body_capacity==body+2 and reopened.profile.organism.stock_capacity==stock+1)
         assert(reopened.profile.checkpoint.boss_reward.claimed)
+        assert(reopened.profile.checkpoint.upgrades.architect==1)
+        assert(progression.for_birth(reopened.profile).architect==1)
     end
-    print("MICROGEN MG37 BOSS TROPHY READY choices=2 rollback=1 duplicate=0")
+    print("MICROGEN MG37 BOSS TROPHY READY choices=2 rollback=1 duplicate=0 architect=1")
 end
 
 local function validate_enemy_markers()

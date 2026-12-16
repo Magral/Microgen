@@ -1,4 +1,5 @@
 local catalog = require "main.run.catalog"
+local Progression = require "main.run.progression"
 local equipment = require "main.run.organism_equipment"
 local rng = require "main.run.rng"
 local slots = require "main.run.organism_slots"
@@ -125,12 +126,19 @@ function M.claim_boss_reward(store, sim, take_organ)
     -- Записываем вместимость вместе с claimed в той же транзакции.
     state.body_capacity = math.min(util.MAX_INTEGER,state.body_capacity+M.BOSS_BODY_CELLS)
     state.stock_capacity = math.min(util.MAX_INTEGER,state.stock_capacity+M.BOSS_STOCK_CELLS)
+    local rank=math.min(Progression.ARCHITECT_MAX,Progression.architect_rank(profile.upgrades)+1)
+    profile.upgrades.architect=rank
+    checkpoint.upgrades.architect=rank
     local receipt = "Материалы сохранены у семейства"
     if take_organ then
         local result = equipment.award(state, reward.organ, 3)
-        if not result.ok then return false, result.error end
-        state, receipt = result.state, RECEIPTS[result.location]
-    else
+        -- Полностью развитый орган не должен блокировать победную награду.
+        if not result.ok and result.error=="Орган уже развит" then
+            take_organ=false
+        elseif not result.ok then return false, result.error
+        else state, receipt = result.state, RECEIPTS[result.location] end
+    end
+    if not take_organ then
         for material, amount in pairs(sim:boss_reward_materials()) do
             profile.organ_materials[material] = math.min(util.MAX_INTEGER, (profile.organ_materials[material] or 0) + amount)
         end
@@ -146,6 +154,7 @@ function M.claim_boss_reward(store, sim, take_organ)
     local before = util.copy(sim.build:active_synergies())
     M.apply_equipment(state, sim.build)
     sim.stock_capacity = state.stock_capacity
+    sim.upgrades.architect=rank
     sim.boss_reward = checkpoint.boss_reward
     if take_organ then sim:_feedback("organ", sim.player) end
     local activated = {}
