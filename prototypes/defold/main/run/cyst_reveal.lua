@@ -23,16 +23,11 @@ function M.begin(ui,tier,encounter)
     end
     s.closed=ui:image("collectibles","cyst_membrane",1230,555,450,450)
     gui.set_color(s.closed,vmath.vector4(.64,1,.96,1))
-    s.left=ui:image("collectibles","cyst_membrane_left",1118,555,225,450)
-    s.right=ui:image("collectibles","cyst_membrane_right",1342,555,225,450)
-    gui.set_enabled(s.left,false)
-    gui.set_enabled(s.right,false)
-    -- Ограниченный набор фрагментов мембраны, без RNG забега.
-    s.shells={}
-    for i=1,12 do
-        local node=ui:image("collectibles",i%2==0 and "cyst_shard_a" or "cyst_shard_b",1230,555,86+i%4*13,48+i%3*9)
+    s.petals={}
+    for i=1,6 do
+        local node=ui:image("collectibles","cyst_petal",1230,555,196,156)
         gui.set_enabled(node,false)
-        s.shells[i]=node
+        s.petals[i]=node
     end
     s.flash=ui:image("collectibles","cyst_bloom",1230,555,600,480)
     gui.set_enabled(s.flash,false)
@@ -51,35 +46,35 @@ function M.update(app,dt)
         gui.set_position(node,vmath.vector3(ui:layout_x(1230+x),ui:layout_y(555+y),0))
         gui.set_rotation(node,vmath.vector3(0,0,angle))
     end
-    gui.set_enabled(s.closed,t<.74)
-    local open=smooth(.74,1.24,t)
-    local decay=1-smooth(.94,1.46,t)
-    gui.set_enabled(s.left,t>=.74 and decay>0)
-    gui.set_enabled(s.right,t>=.74 and decay>0)
-    local pressure=smooth(.14,.72,t)
-    local sway=math.sin(t*23)*5*(1-open)
-    move(s.closed,sway,0,0)
-    local pulse=math.sin(t*18)*.035*pressure
-    gui.set_scale(s.closed,vmath.vector3(1+pressure*.11+pulse,1+pressure*.07-pulse,1))
-    local half=112.5*math.min(1,ui.vertical_scale/ui.horizontal_scale)
-    move(s.left,-half-122*open+sway,48*open,43*open)
-    move(s.right,half+149*open+sway,-35*open,-61*open)
-    gui.set_scale(s.left,vmath.vector3(1-.50*open,1-.40*open,1))
-    gui.set_scale(s.right,vmath.vector3(1-.50*open,1-.40*open,1))
-    gui.set_color(s.left,vmath.vector4(.64,1,.96,decay))
-    gui.set_color(s.right,vmath.vector4(.64,1,.96,decay))
-    for i,node in ipairs(s.shells) do
-        local start=.74+(i%4)*.025
-        local travel=smooth(start,start+.78,t)
-        local drift=smooth(start,start+1.25,t)
-        local alpha=smooth(start,start+.06,t)*(1-smooth(1.26,2.02,t))
+    local open=smooth(.55,1.45,t)
+    local fade=1-smooth(1.38,1.96,t)
+    gui.set_enabled(s.closed,t<.84)
+    gui.set_color(s.closed,vmath.vector4(.64,1,.96,1-smooth(.38,.84,t)))
+    local pulse=1+.05*math.sin(9*t)
+    gui.set_scale(s.closed,vmath.vector3(pulse,pulse,1))
+    -- Свет идёт от основания по жилкам. Доли раскрываются одна за другой.
+    local unit=math.min(ui.horizontal_scale,ui.vertical_scale)
+    for i,node in ipairs(s.petals) do
+        local delay=(i-1)*.036
+        local bend=smooth(.56+delay,1.36+delay,t)
+        local alpha=smooth(.12+delay,.48+delay,t)*fade
+        local angle=(i-1)*math.pi/3+.13*t
+        local x=math.cos(angle)*unit/ui.horizontal_scale
+        local y=math.sin(angle)*unit/ui.vertical_scale
+        local radius=92+69*bend
         gui.set_enabled(node,alpha>0)
         if alpha>0 then
-            local angle=i*2*math.pi/12+.24*math.sin(i*7)+drift*.36*math.cos(i*2.7)
-            local distance=116+(155+i%4*43)*travel
-            move(node,math.cos(angle)*distance,math.sin(angle)*distance*.62,math.deg(angle)+travel*(i%2==0 and 75 or -98))
-            gui.set_scale(node,vmath.vector3(1-.48*travel,1-.76*drift,1))
-            gui.set_color(node,vmath.vector4(.64+i%3*.10,1,.96,alpha*.94))
+            move(node,x*radius,y*radius,math.deg(angle))
+            gui.set_size(node,vmath.vector3((196-61*bend)*unit,(156+12*bend)*unit,0))
+            gui.set_color(node,vmath.vector4(.48,1,.92,alpha))
+        end
+        if t<.95 then
+            local light=s.particles[i]
+            local u=smooth(.16+delay,.77+delay,t)
+            local distance=12+u*(radius+52)
+            gui.set_enabled(light,alpha>0)
+            move(light,x*distance,y*distance,math.deg(angle))
+            gui.set_color(light,vmath.vector4(.77,1,.96,alpha*(1-smooth(.82,.95,t))))
         end
     end
     local flash=smooth(.74,.84,t)*(1-smooth(.89,1.23,t))
@@ -89,17 +84,7 @@ function M.update(app,dt)
     local scale=.9+.15*Animation.pulse(t,.6,0)+open*.25
     gui.set_scale(s.core,vmath.vector3(scale,scale,1))
     if t<.95 then
-        if t>=.74 then gui.set_text(s.title,"Мембрана разрывается…") end
-        -- До раскрытия одинаковые капли цитоплазмы для всех трёх редкостей.
-        for i=1,12 do
-            local node=s.particles[i]
-            gui.set_enabled(node,flash>0)
-            local angle=i*2*math.pi/12+.31*math.sin(i*8)
-            local distance=55+(90+i%5*21)*open
-            move(node,math.cos(angle)*distance,math.sin(angle)*distance*.72,math.deg(angle))
-            gui.set_scale(node,vmath.vector3(.64+open,.64,1))
-            gui.set_color(node,vmath.vector4(.65,1,.94,flash*.9))
-        end
+        if t>=.55 then gui.set_text(s.title,"Циста раскрывается…") end
         return
     end
     local tier,c=s.tier,s.palette
@@ -157,7 +142,7 @@ function M.update(app,dt)
             move(ray,x*r,y*r*.61,math.deg(math.atan2(y*sy,x*sx)))
             gui.set_size(ray,vmath.vector3(length*math.sqrt((x*sx)^2+(y*sy)^2),uniform*(34+7*tier+6*(i%3)),0))
             local fade=1-.55*smooth(.58,1.75,age)
-            gui.set_color(ray,tint(i%4==0 and light or c,(.58+.1*(i%3))*travel*fade))
+            gui.set_color(ray,tint(i%4==0 and light or c,(.32+.06*(i%3))*travel*fade*smooth(.42,1.02,age)))
             local distance=82+(115+40*tier+26*(i%4))*travel+53*drift
             local curl=.13*math.sin(i*1.9+age*2.2)
             move(p,math.cos(angle+curl)*distance,math.sin(angle+curl)*distance*.55,math.deg(angle+curl))

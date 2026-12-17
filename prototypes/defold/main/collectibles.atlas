@@ -13,8 +13,8 @@ images { image: "/main/art/collectibles/cyst_2_right.png" }
 images { image: "/main/art/collectibles/cyst_3.png" }
 images { image: "/main/art/collectibles/cyst_3_left.png" }
 images { image: "/main/art/collectibles/cyst_3_right.png" }
-images { image: "/main/art/collectibles/cyst_shard_a.png" }
-images { image: "/main/art/collectibles/cyst_shard_b.png" }
+images { image: "/main/art/collectibles/cyst_petal.png" }
+
 images { image: "/main/art/collectibles/cyst_pearl.png" }
 images { image: "/main/art/collectibles/cyst_plume.png" }
 images { image: "/main/art/collectibles/cyst_drop.png" }

@@ -3751,7 +3751,7 @@ function update(self,dt)
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene:match("^cyst_") then
                 assert(app.screen=="reveal" and (not not app.reveal.opened)==(app.capture_scene~="cyst_wait" and app.capture_scene~="cyst_break"))
-                if app.capture_scene=="cyst_break" then assert(gui.is_enabled(app.reveal.shells[1])) end
+                if app.capture_scene=="cyst_break" then assert(gui.is_enabled(app.reveal.petals[1])) end
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene=="morphotypes" then
                 assert(counts.organisms==6 and counts.player==0)
