@@ -37,13 +37,12 @@ local Tissue = require "main.tissue_motion"
 
 local WIDTH, HEIGHT = Interface.width, Interface.height
 local UPDATE_NOTES = {
+    {version="1.5.27",title="Установка обновлений",
+        body="После ручного запуска установщик не откроется второй раз автоматически. Если APK удалён из кеша, можно повторить проверку."},
     {version="1.5.26",title="Цветение и трофей архитектора",
         body="Циста распускается шестью лепестками. Амёб легче различить по форме и ядрам. Трофей босса расширяет тело и запас семейства."},
     {version="1.5.25",title="Развитие и активный бой",
         body="Управляйте приоритетом атак, оглушайте боссов и открывайте цисты. Новые исследования, усиления и автодвижение."},
-    {version="1.5.24",title="Живые колонии",
-        body="Круглые амёбы окружают игрока, вход происходит автоматически. Подписи закреплены, патчноуты обновляются с GitHub."},
-
 }
 
 -- Ограничитель движка, не связанный с частотой обновления дисплея.
@@ -3193,11 +3192,31 @@ function init(self)
         status=1
         lifecycle:check()
         assert(lifecycle.failure_code==nil,"Clear stale failure on retry")
+        for _,result in ipairs({2,3,-1}) do
+            local calls=0
+            local manual=Updater.new("1.5.26",{
+                status=function() return 2 end,
+                install=function() calls=calls+1;return result end,
+            },true,function() end)
+            manual.request=function() error("Unexpected automatic retry") end
+            manual.state="downloading"
+            manual:step(301,false)
+            manual:install()
+            manual:step(.01,true)
+            assert(calls==1,"Manual install must suppress the automatic offer")
+            if result==-1 then
+                assert(manual.state=="install_error" and manual.timer>0)
+            else
+                assert(manual.state=="ready" and manual.needs_permission==(result==3))
+                manual:install()
+                assert(calls==2,"Explicit retry should remain available")
+            end
+        end
         local original_updater=app.updater
         for _, fixture in ipairs({
             {state="ready",needs_permission=true,asset=update},
             {state="download_error",failure_code=-5,asset=update},
-            {state="current",notes={{version="1.5.24",title="Колонии",body="Актуальная заметка с GitHub."}}},
+            {state="current",notes={{version="1.5.26",title="Цветение",body="Актуальная заметка с GitHub."}}},
         }) do
             fixture.installed="1.5.15"
             app.updater=fixture

@@ -172,10 +172,16 @@ end
 
 function Updater:install()
     if self.state ~= "ready" or not self.native then return end
+    -- Ручной запуск также отменяет автоматическое предложение этого APK.
+    self.offered = true
     local result = self.native.install()
     if result == 3 then self.needs_permission = true; self.changed()
     elseif result == 2 then self.needs_permission = false; self.changed()
-    else self:set("install_error") end
+    else
+        self.timer = 5 * 60
+        self.needs_permission = false
+        self:set("install_error")
+    end
 end
 
 function Updater:step(dt, safe)
@@ -193,7 +199,6 @@ function Updater:step(dt, safe)
         end
     end
     if self.state == "ready" and safe and not self.offered then
-        self.offered = true
         self:install()
     end
 end
