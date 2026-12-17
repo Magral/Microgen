@@ -2124,11 +2124,30 @@ local function validate_gel_shapes()
         end
         assert(dominant==expected[family+1],"Each morphotype must have its own silhouette")
     end
-    print("MICROGEN GEL SHAPES READY families=6")
+    -- Различия внутреннего строения передаются без изменения геометрии.
+    local one=GelShape.for_genome({family=4,phase=.7,asymmetry=.12,nuclei=1,tissue=0})
+    local three=GelShape.for_genome({family=4,phase=.7,asymmetry=.12,nuclei=3,tissue=2})
+    assert(one[5].z==1 and one[5].w==0 and three[5].z==3 and three[5].w==2)
+    for i=0,71 do
+        assert(math.abs(GelShape.radius(one,i*math.pi/36)-GelShape.radius(three,i*math.pi/36))<.00001)
+    end
+    for family=0,5 do
+        for lobes=3,7 do
+            local shape=GelShape.for_genome({family=family,phase=lobes*.8,asymmetry=.15,lobes=lobes})
+            for i=0,359 do
+                local r=GelShape.radius(shape,i*math.pi/180)
+                assert(r>.40 and r<1.24,"Individual contour outside safe visual bounds")
+            end
+        end
+    end
+    print("MICROGEN GEL SHAPES READY families=6 nuclei=3 tissues=3")
 end
 
 local function validate_mg37_boss_trophy()
-    for _,take_organ in ipairs({true,false}) do
+    local progression=require "main.run.progression"
+    for _,scenario in ipairs({"organ","materials","maxed","capped"}) do
+        local take_organ=scenario=="organ" or scenario=="maxed"
+        local initial_rank=scenario=="capped" and 5 or 0
         local records,fail={},false
         local backend={
             get_save_file=function(_,name) return name end,
@@ -2141,31 +2160,48 @@ local function validate_mg37_boss_trophy()
         }
         local store=SaveStore.new("mg37_boss_trophy",backend)
         assert(store:create_family("Проверка","predator"))
-        local sim=Simulation.new(147,nil,nil,"predator",{form="predator",branch="predator",seed=147})
+        if initial_rank>0 then
+            local profile=Util.copy(store.profile)
+            profile.upgrades.architect=initial_rank
+            assert(store:write_profile(profile))
+        end
+        local sim=Simulation.new(147,nil,progression.for_birth(store.profile),"predator",{form="predator",branch="predator",seed=147})
         sim.family_id=store:family_id()
         sim.stage_transition=true
         sim.boss_reward={organ="acid",name="Проверка",claimed=false}
+        if scenario=="maxed" then
+            sim.build.organs.acid=Catalog.max_rank("acid")
+            sim.build.qualities.acid=3
+        end
+        sim.cooldowns.special_attack,sim.cooldowns.special_defense=20,30
         local state=assert(StageRewards.capture_equipment(store.profile,sim:snapshot().build))
         local body,stock=state.body_capacity,state.stock_capacity
+        local before=store.profile.organ_materials.organelle or 0
+        local next_rank=math.min(5,initial_rank+1)
+        local factor=progression.architect_factor({architect=next_rank})/progression.architect_factor(sim.upgrades)
         fail=true
         assert(not StageRewards.claim_boss_reward(store,sim,take_organ))
-        assert(not sim.boss_reward.claimed and not sim.upgrades.architect)
+        assert(not sim.boss_reward.claimed and progression.architect_rank(sim.upgrades)==initial_rank)
+        assert(sim.cooldowns.special_attack==20 and sim.cooldowns.special_defense==30)
         fail=false
         assert(StageRewards.claim_boss_reward(store,sim,take_organ))
-        assert(sim.upgrades.architect==1 and store.profile.upgrades.architect==1)
-        local progression=require "main.run.progression"
-        assert(progression.architect_factor(sim.upgrades)==.95)
+        assert(sim.upgrades.architect==next_rank and store.profile.upgrades.architect==next_rank)
+        assert(math.abs(sim.cooldowns.special_attack-20*factor)<.00001
+            and math.abs(sim.cooldowns.special_defense-30*factor)<.00001)
         assert(progression.architect_factor({architect=99})==.75)
         assert(sim.boss_reward.claimed and sim.build.organ_capacity==body+2 and sim.stock_capacity==stock+1)
+        if not take_organ or scenario=="maxed" then
+            assert(store.profile.organ_materials.organelle==before+sim:boss_reward_materials().organelle)
+        end
         assert(not StageRewards.claim_boss_reward(store,sim,take_organ))
         local reopened=SaveStore.new("mg37_boss_trophy",backend)
         reopened:load_profile()
         assert(reopened.profile.organism.body_capacity==body+2 and reopened.profile.organism.stock_capacity==stock+1)
         assert(reopened.profile.checkpoint.boss_reward.claimed)
-        assert(reopened.profile.checkpoint.upgrades.architect==1)
-        assert(progression.for_birth(reopened.profile).architect==1)
+        assert(reopened.profile.checkpoint.upgrades.architect==next_rank)
+        assert(progression.for_birth(reopened.profile).architect==next_rank)
     end
-    print("MICROGEN MG37 BOSS TROPHY READY choices=2 rollback=1 duplicate=0 architect=1")
+    print("MICROGEN MG37 BOSS TROPHY READY choices=4 rollback=1 duplicate=0 architect=5")
 end
 
 local function validate_enemy_markers()
@@ -2376,6 +2412,18 @@ local function validate_form_abilities()
         assert(sim:form_ability().id==spec.attack and sim:form_defense().id==spec.defense,
             "Only the selected form receives its own unique abilities: "..form)
         return sim
+    end
+
+    -- Проверка реальных параметров обеих ультимативных способностей
+    -- у каждой формы, а не только формулы ранга в изоляции.
+    for form in pairs(expected) do
+        local tested=fresh(form)
+        local attack,defense=tested:form_ability().cooldown,tested:form_defense().cooldown
+        for _,rank in ipairs({1,5}) do
+            tested.upgrades.architect=rank
+            near(tested:form_ability().cooldown,attack*(1-.05*rank),"Trophy attack cooldown")
+            near(tested:form_defense().cooldown,defense*(1-.05*rank),"Trophy defense cooldown")
+        end
     end
 
     local function probe_form_attack(form,source,budget)

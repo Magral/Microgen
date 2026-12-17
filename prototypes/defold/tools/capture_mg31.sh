@@ -14,7 +14,7 @@ scenes=(research-standard research-wide body_menu-standard body_menu-wide)
 if [[ "${3:-}" == mg36 ]]; then
     scenes=(arm_low-standard arm_high-standard arm_windup-standard arm_return-standard spike_low-wide spike_high-wide)
 elif [[ "${3:-}" == mg35 ]]; then
-    scenes=(cyst_wait-standard cyst_break-standard cyst_rare-standard cyst_epic-wide cyst_legend-wide morphotypes-wide boss_trophy-standard)
+    scenes=(cyst_wait-standard cyst_break-standard cyst_rare-standard cyst_epic-wide cyst_legend_peak-wide cyst_legend-wide morphotypes-wide boss_trophy-standard)
 elif [[ "${3:-}" == mg34 ]]; then
     scenes=(boss_weak-standard boss_stun-wide)
 elif [[ "${3:-}" == mg33 ]]; then
@@ -34,14 +34,14 @@ for name in "${scenes[@]}"; do
             --config=display.window_width="$width" --config=display.window_height="$height" \
             --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$log" 2>&1 &
         pid=$!
-        marker="MICROGEN VISUAL CAPTURE READY scene=$scene "
+        marker="MICROGEN VISUAL CAPTURE READY scene=${scene}([[:space:]]|$)"
         for attempt in {1..120}; do
             kill -0 "$pid"
             if grep -Eq 'ERROR:(SCRIPT|GAMESYS|RENDER|GAMEOBJECT)|FATAL' "$log"; then cat "$log"; exit 1; fi
-            if grep -Fq "$marker" "$log"; then break; fi
+            if grep -Eq "$marker" "$log"; then break; fi
             sleep .25
         done
-        grep -Fq "$marker" "$log"
+        grep -Eq "$marker" "$log"
         id=$(xdotool search --onlyvisible --name '^Microgen Defold$' | head -n 1)
         xdotool windowsize --sync "$id" "$width" "$height"
         sleep 2
@@ -57,7 +57,7 @@ for name in "${scenes[@]}"; do
         deviation=$(identify -format '%[standard-deviation]' "$out/$name.png")
         awk -v value="$deviation" 'BEGIN { exit !(value > 0.01) }'
         printf 'MICROGEN DEVELOPMENT IMAGE READY scene=%s profile=%s pixels=%sx%s\n' "$scene" "$profile" "$WIDTH" "$HEIGHT"
-        grep -F "$marker" "$log"
+        grep -E "$marker" "$log"
         cleanup
 done
 test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" -eq "${#scenes[@]}"

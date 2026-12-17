@@ -13,6 +13,16 @@ images { image: "/main/art/collectibles/cyst_2_right.png" }
 images { image: "/main/art/collectibles/cyst_3.png" }
 images { image: "/main/art/collectibles/cyst_3_left.png" }
 images { image: "/main/art/collectibles/cyst_3_right.png" }
+images { image: "/main/art/collectibles/cyst_shard_a.png" }
+images { image: "/main/art/collectibles/cyst_shard_b.png" }
+images { image: "/main/art/collectibles/cyst_pearl.png" }
+images { image: "/main/art/collectibles/cyst_plume.png" }
+images { image: "/main/art/collectibles/cyst_drop.png" }
+images { image: "/main/art/collectibles/architect_core.png" }
+images { image: "/main/art/collectibles/cyst_membrane.png" }
+images { image: "/main/art/collectibles/cyst_membrane_left.png" }
+images { image: "/main/art/collectibles/cyst_membrane_right.png" }
+images { image: "/main/art/collectibles/cyst_bloom.png" }
 margin: 2
 extrude_borders: 2
 inner_padding: 0

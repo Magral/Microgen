@@ -11,7 +11,7 @@ local M={}
 local profiles={
     {.8,.025,.01,.04,-.015,.235,0,0,.015,0,0,0,0,0,0,0,0},
     {.8,.035,0,.27,0,0,.025,-.03,0,0,0,0,0,0,0,0,0},
-    {.8,.24,0,-.055,0,.045,.02,0,0,0,0,0,0,0,0,0,0},
+    {.815,.24,0,-.055,0,.045,.02,0,0,0,0,0,0,0,0,0,0},
     {.8,.04,.015,.025,0,0,.025,.245,0,0,0,0,0,0,0,0,0},
     {.8,.025,.015,0,.015,0,0,0,0,.245,0,.025,0,0,0,0,0},
     {.8,.02,0,0,.015,0,0,0,0,.025,0,0,0,.235,0,0,0},
@@ -31,7 +31,7 @@ function M.visual_genome(genome,form)
     end
     return visual
 end
-local function make(family,phase,asymmetry,variation)
+local function make(family,phase,asymmetry,variation,nuclei,tissue)
     local p=profiles[family+1] or profiles[1]
     local shape={}
     local front=p[1]
@@ -44,11 +44,18 @@ local function make(family,phase,asymmetry,variation)
         c,d=c*cb-d*sb,c*sb+d*cb
         if i==1 then a=a+asymmetry*.22;b=b-asymmetry*.12 end
         -- Вариация ширины долей в пределах одного семейства.
-        if variation and i==2 then a=a+.012*variation;d=d+.008*variation end
+        if variation and i==2 then a=a+.019*variation;d=d+.014*variation end
+        -- Разная длина соседних отростков: сохраняем доминирующий
+        -- морфотип, но уменьшаем геометрическую симметрию.
+        if variation and i==1 and family>=3 then
+            c=c+.016*math.sin(phase*6+family)
+            d=d+.018*variation
+        end
         front=front+a+c
         shape[i]=vmath.vector4(a,b,c,d)
     end
-    shape[5]=vmath.vector4(p[1],front,0,0)
+    -- Два свободных канала той же константы: число ядер и тип ткани.
+    shape[5]=vmath.vector4(p[1],front,nuclei or 1,tissue or 0)
     return shape
 end
 function M.for_genome(genome,frame)
@@ -57,7 +64,8 @@ function M.for_genome(genome,frame)
         if not s then
             local phase=.20*math.sin(genome.phase or 0)
             local variation=math.max(-1,math.min(1,((genome.lobes or 5)-5)*.5))
-            s=make(genome.family or 0,phase,genome.asymmetry or 0,variation)
+            s=make(genome.family or 0,phase,genome.asymmetry or 0,variation,
+                math.max(1,math.min(3,genome.nuclei or 1)),math.max(0,math.min(2,genome.tissue or 0)))
             cache[genome]=s
         end
         return s

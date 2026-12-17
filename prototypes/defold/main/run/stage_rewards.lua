@@ -128,7 +128,13 @@ function M.claim_boss_reward(store, sim, take_organ)
     state.stock_capacity = math.min(util.MAX_INTEGER,state.stock_capacity+M.BOSS_STOCK_CELLS)
     local rank=math.min(Progression.ARCHITECT_MAX,Progression.architect_rank(profile.upgrades)+1)
     profile.upgrades.architect=rank
+    -- Сохраняем долю уже прошедшей перезарядки при получении ядра.
+    local previous_factor=Progression.architect_factor(checkpoint.upgrades)
     checkpoint.upgrades.architect=rank
+    local ratio=Progression.architect_factor(checkpoint.upgrades)/previous_factor
+    for _,id in ipairs({"special_attack","special_defense"}) do
+        if checkpoint.cooldowns[id] then checkpoint.cooldowns[id]=checkpoint.cooldowns[id]*ratio end
+    end
     local receipt = "Материалы сохранены у семейства"
     if take_organ then
         local result = equipment.award(state, reward.organ, 3)
@@ -155,6 +161,8 @@ function M.claim_boss_reward(store, sim, take_organ)
     M.apply_equipment(state, sim.build)
     sim.stock_capacity = state.stock_capacity
     sim.upgrades.architect=rank
+    sim.cooldowns.special_attack=checkpoint.cooldowns.special_attack
+    sim.cooldowns.special_defense=checkpoint.cooldowns.special_defense
     sim.boss_reward = checkpoint.boss_reward
     if take_organ then sim:_feedback("organ", sim.player) end
     local activated = {}

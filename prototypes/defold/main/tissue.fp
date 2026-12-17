@@ -173,7 +173,9 @@ void main()
     vec3 water=mix(vec3(.20,.53,.60),vec3(.34,.52,.36),tissue_light.w*.20);
     // Цвет наследственности остаётся различимым, не превращая гель
     // в окрашенную непрозрачную пластмассу.
-    vec3 family=mix(water,tissue_pigment.rgb,.10+.14*tissue_pigment.w);
+    vec3 family=mix(water,tissue_pigment.rgb,.23+.23*tissue_pigment.w);
+    float nuclei=clamp(gel_shape_rest.z,1.0,3.0);
+    float tissue_type=clamp(gel_shape_rest.w,0.0,2.0);
     float gel_alpha=(compact?.30:.085)+.065*dome+.072*coarse;
     vec3 gel=family*(.83+.47*diffuse+.14*fine);
     rgba=gel_over(rgba,gel,gel_alpha);
@@ -189,7 +191,9 @@ void main()
     // Ядро, слегка смещённое и с мягким рельефом. У всех форм оно
     // остаётся различимым через полупрозрачную цитоплазму.
     vec2 drift=tissue_flow.xy*.4+vec2(.045,-.035);
-    vec2 nq=(source-drift)/vec2(.335,.275);
+    vec2 main_shift=nuclei>1.5?vec2(-.12,.025):vec2(0.0);
+    vec2 main_size=nuclei>1.5?vec2(.255,.219):vec2(.335,.275);
+    vec2 nq=(source-drift-main_shift)/main_size;
     if (!compact && dot(nq,nq)<1.32) {
         // Мелкая деформация ядра создаёт органическую, а не идеальную сферу.
         float warp=value_noise(nq*3.1+vec2(2.4,6.7))-.5;
@@ -218,13 +222,19 @@ void main()
     }
     if (!compact) {
         // Неодинаковые крупные вакуоли с прозрачным содержимым.
-        rgba=gel_organelle(rgba,(source-vec2(-.34,.28)-drift*.5)/vec2(.175,.153),
-            vec3(.65,.75,.30),light_dir,mask,.77);
-        rgba=gel_organelle(rgba,(source-vec2(.36,-.23)+drift*.3)/vec2(.205,.182),
-            vec3(.35,.68,.76),light_dir,mask,.63);
+        // Те же два прохода органелл: дополнительные ядра заменяют
+        // часть вакуолей, а не увеличивают число вычислений.
+        vec2 left_center=nuclei>2.5?vec2(.08,.27):vec2(-.34,.28);
+        vec2 right_center=nuclei>1.5?vec2(.24,-.15):vec2(.36,-.23);
+        vec2 left_size=nuclei>2.5?vec2(.205,.177):vec2(.15+.035*tissue_type,.14+.022*tissue_type);
+        vec2 right_size=nuclei>1.5?vec2(.228,.19):vec2(.21-.024*tissue_type,.18-.018*tissue_type);
+        vec3 left_color=nuclei>2.5?nucleus_color:mix(vec3(.65,.75,.30),family,.22*tissue_type);
+        vec3 right_color=nuclei>1.5?nucleus_color:mix(vec3(.35,.68,.76),family,.26*tissue_type);
+        rgba=gel_organelle(rgba,(source-left_center-drift*.5)/left_size,left_color,light_dir,mask,.77);
+        rgba=gel_organelle(rgba,(source-right_center+drift*.3)/right_size,right_color,light_dir,mask,.74);
         // Непериодическая россыпь золотистых частиц: один ближайший
         // смещённый центр в каждой ячейке, без дополнительных текстур.
-        vec2 uv=(source+drift*.28)*15.0+vec2(gel_shape_34.y*17.0,1.7);
+        vec2 uv=(source+drift*.28)*(12.0+3.0*tissue_type)+vec2(gel_shape_34.y*17.0,1.7);
         vec2 cell=floor(uv);
         float seed=lattice(cell);
         vec2 offset=vec2(lattice(cell+vec2(19.0,3.0)),lattice(cell+vec2(5.0,29.0)));
@@ -235,7 +245,7 @@ void main()
         // Плавающие сферические включения разных размеров и оттенков.
         // Один ближайший центр на ячейку, без перебора соседей.
         if (seed>.18 && dot(gq,gq)<1.04) {
-            vec3 gold=mix(vec3(.49,.50,.23),vec3(.96,.82,.43),seed);
+            vec3 gold=mix(mix(vec3(.49,.50,.23),vec3(.96,.82,.43),seed),family,.16+.15*tissue_type);
             rgba=gel_organelle(rgba,gq,gold,light_dir,inner,.58+.35*seed);
         }
         // Тонкие облака цитоплазмы внутри желе не создают клетчатой сетки.
