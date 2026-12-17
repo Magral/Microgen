@@ -152,11 +152,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.24'
-          STABLE_UPDATE_CODE: '174'
-          STABLE_UPDATE_ASSET: '862687822'
+          STABLE_UPDATE_VERSION: '1.5.25'
+          STABLE_UPDATE_CODE: '175'
+          STABLE_UPDATE_ASSET: '875290128'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: 647333e3deaa2fde4c85319930c6f1c5df4d6fc4e13f3f15fa9e3db467cedd58
+          STABLE_UPDATE_SHA256: 3ab166cedd59d9478c93a74d8e44f81dfd0f8e5d26fa28af4e6b93425c8d404e
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
