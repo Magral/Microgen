@@ -16,6 +16,15 @@ function M.at(world,tick,zone)
     if offset<0 or offset%PERIOD>=DURATION then return nil end
     return profiles[world.conditions[zone]]
 end
+-- Окно текущего или следующего события в тактах экосистемы.
+function M.window(world,tick,zone)
+    local start=M.first(world,zone)
+    if tick>=start then
+        start=start+math.floor((tick-start)/PERIOD)*PERIOD
+        if tick>=start+DURATION then start=start+PERIOD end
+    end
+    return M.at(world,start,zone),start,start+DURATION
+end
 function M.test()
     local seen={}
     for seed=147,154 do

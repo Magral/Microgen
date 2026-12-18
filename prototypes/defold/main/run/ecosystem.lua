@@ -4,6 +4,7 @@ local M={}
 local Events=require "main.run.ecology_events"
 local floor,min,max=math.floor,math.min,math.max
 local PERIOD=2
+M.period=PERIOD
 local CAP=96
 local RESOURCE_CAP=120
 local species={"grazers","scavengers","predators"}

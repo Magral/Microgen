@@ -37,8 +37,8 @@ local Tissue = require "main.tissue_motion"
 
 local WIDTH, HEIGHT = Interface.width, Interface.height
 local UPDATE_NOTES = {
-    {version="1.5.27",title="Установка обновлений",
-        body="После ручного запуска установщик не откроется второй раз автоматически. Если APK удалён из кеша, можно повторить проверку."},
+    {version="1.5.27",title="Полевой журнал",
+        body="Открой журнал на паузе. Узнай цель ступени, когда начнётся охота и как уклониться от залпа босса. Изучи открытия семейства."},
     {version="1.5.26",title="Цветение и трофей архитектора",
         body="Циста распускается шестью лепестками. Амёб легче различить по форме и ядрам. Трофей босса расширяет тело и запас семейства."},
     {version="1.5.25",title="Развитие и активный бой",
@@ -1195,12 +1195,43 @@ function App:draw_hud()
     gui.set_text(self.last_damage,damage.name and string.format("Урон: −%.1f HP · %s",damage.amount or 0,damage.name) or "")
 end
 
-function App:pause()
+local Journal=require "main.run.field_journal"
+local journal_tabs={"Маршрут","Бой","Органы","Адаптации","Синергии"}
+function App:field_journal(tab,page)
+    tab=tab or 1
+    self:overlay("field_journal")
+    local ui,sim=self.modal,self.sim
+    local back=function() self:pause(true) end
+    self.close_current=back
+    local rows,heading
+    if tab==1 then
+        rows,heading=Journal.route(sim),"Ступень "..sim.stage_index.." · "..sim:stage_name()
+        rows[2].color=ui.colors.gold
+        rows[3].color=Interface.color("86d5fa")
+        rows[4].color=Interface.color("ffc587")
+    elseif tab==2 then
+        rows,heading=Journal.combat(sim),"Атаки босса и развитие организма"
+        rows[1].color,rows[2].color=ui.colors.gold,ui.colors.gold
+    else
+        rows,heading=Journal.collection(self.store.profile,tab-2)
+        heading="Открытия семейства · "..heading
+        if #rows==0 then
+            rows[1]={title="Пока нет записей",meta=journal_tabs[tab],
+                detail=tab==5 and "Сочетай органы, чтобы открыть первую синергию." or "Выбери улучшение в забеге. Оно появится здесь после сохранения."}
+        end
+    end
+    Panels.list(ui,"Полевой журнал",heading,rows,page,function(n) self:field_journal(tab,n) end,back)
+    for i,label in ipairs(journal_tabs) do
+        ui:button(1230+(i-3)*280,89,265,60,label,function() self:field_journal(i) end,i==tab,.86)
+    end
+end
+
+function App:pause(from_journal)
     local ui,sim=self.modal,self.sim
     self:overlay("pause")
     local back=function() self:show_run() end
     self.close_current=back
-    self:save_run()
+    if not from_journal then self:save_run() end
     ui:panel("Пауза","Мир замер · прогресс сохранён",back,1960)
     local function toggle(key)
         local profile=Copy(self.store.profile)
@@ -1255,7 +1286,8 @@ function App:pause()
         body_radius=function() return 152 end,body_color=function() return sim:body_color() end,
         spore_charge=sim.spore_charge or 0}
     portrait(ui,1705,560,152,recipe,preview,true)
-    ui:text(1705,211,"ОРГАНИЗМ · ЗЕРНО "..tostring(sim.world.seed_value),.78,ui.colors.dim,nil,true)
+    ui:button(1705,174,650,68,"Полевой журнал",function() self:field_journal() end,false,.94)
+    ui:text(1705,258,"ОРГАНИЗМ · ЗЕРНО "..tostring(sim.world.seed_value),.78,ui.colors.dim,nil,true)
 end
 
 function App:map(from_pause)
@@ -1989,11 +2021,12 @@ end
 
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
+    local journal_scene=({field_pause=0,field_route=1,field_combat=2,field_collection=3,field_synergy=5})[scene_name]
     local organ_capture=scene_name:match("^arm_") or scene_name:match("^spike_")
     local cyst_capture=({cyst_wait=3,cyst_break=3,cyst_rare=1,cyst_epic=2,cyst_legend=3,cyst_legend_peak=3})[scene_name]
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3,boss_weak=2,boss_stun=2})[scene_name]
     local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
-    assert(organ_capture or cyst_capture or burst or scene_name=="morphotypes" or scene_name=="boss_trophy" or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
+    assert(journal_scene or organ_capture or cyst_capture or burst or scene_name=="morphotypes" or scene_name=="boss_trophy" or scene_name=="dense_combat" or scene_name=="run" or scene_name=="map" or scene_name=="organism" or scene_name=="nests"
         or scene_name=="colonies" or scene_name=="bosses" or scene_name=="mutations"
         or scene_name=="body_menu" or scene_name=="inventory" or scene_name=="colony_menu" or scene_name=="evolution"
         or scene_name=="ultimate_predator" or scene_name=="ultimate_toxic" or scene_name=="ultimate_colony"
@@ -2060,7 +2093,7 @@ local function prepare_visual_capture(app,scene_name)
     sim.build.adaptations.magnet=2
     sim.hp,sim.max_hp,sim.facing=74,100,.18
     local camera
-    if scene_name=="run" or scene_name=="map" then
+    if journal_scene or scene_name=="run" or scene_name=="map" then
         set_nests({{-480,-140},{480,-140},{-480,140},{480,140}})
         set_colonies({{-320,-230},{320,-230},{-320,230},{320,230}})
         sim:_drop({x=center-180,y=y+270},"dna",5)
@@ -2376,7 +2409,15 @@ local function prepare_visual_capture(app,scene_name)
     app:draw_hud()
     local menu_screens={stats="build",upgrades="legacy_upgrades",map="map",mutations="level",body_menu="build",inventory="inventory",colony_menu="colony",evolution="codex_entry",research="legacy_research",imprints="legacy",family_goals="legacy"}
     local menu_start=socket.gettime()
-    if scene_name=="map" then
+    if journal_scene then
+        menu_screens[scene_name]=journal_scene==0 and "pause" or "field_journal"
+        sim.minibosses_defeated,sim.minibosses_spawned=1,1
+        sim.ecosystem.tick=require("main.run.ecology_events").first(sim.world,1)
+        app.store.profile.discovered={"acid","tentacle","devour","spikes","barrier"}
+        app.store.profile.synergies={"enzyme_bite","barbed_cilia","toxic_colony"}
+        app:pause(true)
+        if journal_scene>0 then app:field_journal(journal_scene) end
+    elseif scene_name=="map" then
         local world=sim.world
         world.conditions={0,2}
         local tx,ty=math.floor(sim.player.x/world.tile_size),math.floor(sim.player.y/world.tile_size)
@@ -2937,6 +2978,35 @@ function init(self)
         app:inventory(1,true);check_window()
         app:stock_sources(true);check_window()
         app:pause();check_window()
+        -- Defold освобождает удалённые GUI-узлы в конце кадра.
+        app.journal_smoke=function()
+            app:pause(true)
+            assert(has_modal_text("Полевой журнал"))
+            assert(press_modal_button("Полевой журнал"))
+            for _,label in ipairs(journal_tabs) do
+                assert(press_modal_button(label))
+                assert(app.screen=="field_journal" and has_modal_text("Полевой журнал"))
+                check_window()
+            end
+            app.close_current()
+            assert(app.screen=="pause")
+            local known,combos=app.store.profile.discovered,app.store.profile.synergies
+            local all={}
+            for _,list in ipairs({Catalog.ORGAN_IDS,Catalog.ADAPTATION_IDS}) do
+                for _,id in ipairs(list) do all[#all+1]=id end
+            end
+            app.store.profile.discovered,app.store.profile.synergies=all,Catalog.SYNERGY_IDS
+            for tab=3,5 do
+                app:field_journal(tab)
+                local rows=Journal.collection(app.store.profile,tab-2)
+                for page=2,math.ceil(#rows/4) do assert(press_modal_button("Далее"));check_window() end
+                assert(press_modal_button("Назад"))
+            end
+            app.store.profile.discovered,app.store.profile.synergies=known,combos
+            app.close_current()
+            require("main.run.field_journal_smoke").test()
+            app:show_run()
+        end
         local prior_stock=sim.world.colonies[1].stock
         sim.world.colonies[1].stock={{id="acid",price=24},{id="enzymes",price=22},{id="heal",price=12}}
         validate_colony_ui(app,check_window)
@@ -3617,6 +3687,12 @@ function update(self,dt)
         app.cyst_smoke=nil
         return
     end
+    if app.journal_smoke then
+        local test=app.journal_smoke
+        app.journal_smoke=nil
+        test()
+        return
+    end
     if app.native_audio_smoke then
         if require("main.run.audio_native_smoke").step(app.native_audio_smoke,dt) then
             app.native_audio_smoke=nil
@@ -3710,6 +3786,9 @@ function update(self,dt)
                     assert(labels[name],"Не отображена цель: "..name)
                 end
                 print("MICROGEN VISUAL CAPTURE READY scene=family_goals seed=147 stage=4 level=41 goals=4 progress=2,5,1,3")
+            elseif app.capture_scene:match("^field_") then
+                assert(app.screen=="field_journal" or app.screen=="pause")
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." journal=ready")
             elseif app.capture_scene=="stats" or app.capture_scene=="upgrades" then
                 assert(app.sim.max_hp==100 and app.store.profile.upgrades.health==7)
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." current=100 next=135")

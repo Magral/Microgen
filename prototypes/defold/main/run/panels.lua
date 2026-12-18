@@ -54,7 +54,7 @@ function Panels.list(ui,heading,subtext,rows,page,open_page,leave)
             ui:surface(title_x+191,y+26,377,36,"button")
             ui:fit_text(title_x,y+26,row.meta,.74,accent,370,32)
         end
-        if row.detail then ui:fit_text(x-320,y-30,row.detail,row.inventory_art and .81 or .75,row.inventory_art and ui.colors.pale or ui.colors.dim,610,70) end
+        if row.detail then ui:fit_text(x-320,y-(row.long_detail and 53 or 30),row.detail,row.inventory_art and .81 or .75,row.inventory_art and ui.colors.pale or ui.colors.dim,610,row.long_detail and 116 or 70) end
         if row.extra then
             ui:box(x-15,y-72,610,2,Interface.color("294c54"))
             ui:fit_text(x-320,y-101,row.extra,.70,row.extra_color or ui.colors.mint,414,42)

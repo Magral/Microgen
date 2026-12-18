@@ -11,7 +11,9 @@ cleanup() {
 }
 trap cleanup EXIT
 scenes=(research-standard research-wide body_menu-standard body_menu-wide)
-if [[ "${3:-}" == mg36 ]]; then
+if [[ "${3:-}" == mg45 ]]; then
+    scenes=(field_pause-standard field_route-standard field_combat-wide field_collection-standard field_synergy-wide field_route-taller field_combat-narrow)
+elif [[ "${3:-}" == mg36 ]]; then
     scenes=(arm_low-standard arm_high-standard arm_windup-standard arm_return-standard spike_low-wide spike_high-wide)
 elif [[ "${3:-}" == mg35 ]]; then
     scenes=(cyst_wait-standard cyst_break-standard cyst_rare-standard cyst_epic-wide cyst_legend_peak-wide cyst_legend-wide morphotypes-wide boss_trophy-standard)
@@ -28,6 +30,8 @@ for name in "${scenes[@]}"; do
         width=2460
         if [[ "$profile" == wide ]]; then width=2800; fi
         height=1080
+        if [[ "$profile" == taller ]]; then width=2400; height=1200; fi
+        if [[ "$profile" == narrow ]]; then width=2000; fi
         log="$out/$name.log"
         mkdir -p "$out/home-$name"
         HOME="$out/home-$name" ALSOFT_DRIVERS=null "$binary" --graphics-adapter=opengl \
