@@ -28,6 +28,15 @@ function M.volley(sim,rank)
     return math.min(7,Catalog.shot_count(rank)+sim.build:specialization_bonus("spikes","shot_bonus"))
 end
 
+-- Отсчёт от подтверждённого удара, включая первый удар без перезарядки.
+-- Пик на контакте, затем обратный изгиб при втягивании.
+function M.stroke(effect)
+    local age=effect.max-effect.life
+    local flash=1-Curve.smoothstep(.035,.15,age)
+    local bend=1-1.6*Curve.smoothstep(0,.16,age)+.6*Curve.smoothstep(.16,M.release,age)
+    return flash,bend
+end
+
 function M.extension(effect)
     local age=effect.max-effect.life
     return 1-Curve.smoothstep(M.contact,effect.max,age)

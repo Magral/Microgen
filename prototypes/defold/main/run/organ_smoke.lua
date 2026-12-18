@@ -32,6 +32,15 @@ function M.capture(sim,enemy,name)
 end
 
 function M.run()
+    local hit={max=Attack.release,life=Attack.release}
+    local flash,bend=Attack.stroke(hit)
+    assert(flash==1 and bend==1)
+    hit.life=hit.max-.16
+    flash,bend=Attack.stroke(hit)
+    assert(flash==0 and bend<0 and Attack.extension(hit)<1)
+    hit.life=0
+    flash,bend=Attack.stroke(hit)
+    assert(flash==0 and math.abs(bend)<1e-6 and Attack.extension(hit)==0)
     for _,rank in ipairs({1,8}) do
         local sim=Simulation.new(147)
         sim.enemies,sim.residents={},{}

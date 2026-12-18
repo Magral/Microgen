@@ -185,13 +185,18 @@ vec4 draw_ribbon()
     sample_segment(p, anatomy_shape_78.zw, anatomy_shape_rest.xy, 7.0, nearest);
     sample_segment(p, anatomy_shape_rest.xy, anatomy_shape_rest.zw, 8.0, nearest);
     float t = nearest.y;
-    float width = anatomy_mouth.z * mix(0.65,0.055,t*t);
+    float flash = anatomy_growth.x;
+    float blade = flash * smoothstep(0.16,0.76,t);
+    float width = anatomy_mouth.z * (mix(0.65,0.055,t*t) + blade*0.52);
     float feather = max(0.006,1.4 / anatomy_mouth.w);
     float taper = smoothstep(0.0,0.09,t) * (1.0-smoothstep(0.92,1.0,t));
     float alpha = (1.0-smoothstep(width-feather,width+feather,sqrt(nearest.x)))*taper;
     float sheen = line_mask(nearest.z-width*0.24,width*0.22,feather)*taper;
     vec4 result = layer(vec4(0.0), anatomy_edge.rgb * mix(0.42,0.68,t), alpha * 0.54);
-    return layer(result, anatomy_edge.rgb * (0.94+0.14*anatomy_edge.a),sheen*(0.46+0.28*anatomy_edge.a));
+    result = layer(result, anatomy_edge.rgb * (0.94+0.14*anatomy_edge.a),sheen*(0.46+0.28*anatomy_edge.a));
+    float sweep = 1.0-smoothstep(width,width+anatomy_mouth.z+feather,sqrt(nearest.x));
+    result = layer(result, anatomy_edge.rgb, sweep*blade*taper*0.48);
+    return layer(result, vec3(0.93,1.0,0.81), blade*(0.46*alpha+0.54*sheen));
 }
 
 void main()

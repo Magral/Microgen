@@ -114,13 +114,14 @@ end
 
 -- Тот же корень, цель и десять точек прежней ленты. Контрольные точки
 -- задают плавный изгиб без увеличения числа сегментов или боевой дальности.
-local function strike_controls(points,rx,ry,tx,ty)
+local function strike_controls(points,rx,ry,tx,ty,bend)
     local vx,vy=tx-rx,ty-ry
     local reach=math.sqrt(vx*vx+vy*vy)
     -- Нормаль к фактическому направлению удара: при боковой цели
     -- изгиб больше не вырождается в прямую. Амплитуда непрерывно
     -- стремится к нулю при совпадении корня и цели.
     local factor=reach>0 and math.min(.33,reach*.18)/reach or 0
+    if bend then factor=factor*bend end
     local bx,by=vy*factor,-vx*factor
     points[1][1],points[1][2]=rx,ry
     points[2][1],points[2][2]=rx+vx/3+bx*.72,ry+vy/3+by*.72
@@ -156,7 +157,6 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
     if not node then
         node = new_box(state.layer)
         state.ribbons[index] = node
-        gui.set(node, properties.growth, vmath.vector4(0, 0, 0, 1))
     end
     gui.set_enabled(node, true)
     local dir_x, dir_y = math.cos(angle), math.sin(angle)
@@ -168,7 +168,7 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
     local controls=state.strike_controls
     if strike and not state.legacy_curve then
         if not controls then controls={{},{},{},{}};state.strike_controls=controls end
-        strike_controls(controls,deform_x,deform_y,strike.x,strike.y)
+        strike_controls(controls,deform_x,deform_y,strike.x,strike.y,strike.bend)
     end
     for i = 0, 9 do
         local t = i / 9
@@ -192,7 +192,8 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
         points[2 * i + 1], points[2 * i + 2] = x, y
         left, right, bottom, top = math.min(left, x), math.max(right, x), math.min(bottom, y), math.max(top, y)
     end
-    local pad = width + 2 / math.max(1, draw.radius)
+    local flash = strike and strike.flash or 0
+    local pad = width * (1 + 1.3*flash) + 2 / math.max(1, draw.radius)
     local x, y = (left + right) * 0.5, (bottom + top) * 0.5
     local w, h = right - left + 2 * pad, top - bottom + 2 * pad
     gui.set_position(node, vmath.vector3(draw.x + draw.radius * (x * draw.cos + y * draw.sin),
@@ -205,6 +206,7 @@ local function tendril(state, draw, angle, phase, length, width, pigment, strike
             points[j + 2] - x, points[j + 3] - y))
     end
     set(node, "mouth", w, h, width, draw.radius)
+    set(node, "growth", flash, 0, 0, 1)
     set(node, "edge", pigment[1], pigment[2], pigment[3], strike and strike.extension or 0)
 end
 
@@ -212,8 +214,9 @@ local function strike_tip(state, sim, limb, target, extension, radius, cosine, s
     local tip = state.lashes[limb] or {}
     local x, y = target.x - sim.player.x, target.y - sim.player.y
     tip.x, tip.y = (x * cosine + y * sine) / radius, (x * sine - y * cosine) / radius
-    tip.extension = extension
+    tip.extension, tip.flash, tip.bend = extension, 0, nil
     state.lashes[limb] = tip
+    return tip
 end
 
 function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
@@ -256,7 +259,11 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
         local life = unit(effect.life / math.max(effect.max, 0.001))
         if effect.type == "lash" and effect["end"] then
             local extension = Attack.extension(effect)
-            strike_tip(state, sim, effect.limb or 0, effect["end"], extension, world_radius, cosine, sine)
+            local limb = effect.limb or 0
+            local tip = strike_tip(state, sim, limb, effect["end"], extension, world_radius, cosine, sine)
+            local flash,bend = Attack.stroke(effect)
+            tip.flash = flash
+            tip.bend = 1 + (limb%2==0 and 1 or -1)*3.2*bend
         elseif effect.type == "mantle" then
             mantle = math.sin(math.pi * life)
         elseif effect.type == "barrier_block" then
