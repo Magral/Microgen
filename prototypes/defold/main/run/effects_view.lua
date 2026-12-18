@@ -155,12 +155,27 @@ function Effects.draw(scene, sim, fx)
         end
         if not scene.dense_combat then wave(scene,"membrane",reached,r*(.10+.12*t),"eba6da",alpha*.40,time) end
     elseif kind=="spike_hit" then
-        wave(scene,"ring",p,r*(.5+t),"ffda86",1-t,0)
-    elseif kind == "bite" then
-        local center = mix(p, tip, 0.3)
-        for i = 0, 4 do
-            speck(scene, offset(center, i * 2.399, r * t), 2.4 * q + 0.5, "d7dfbb", alpha * 0.75)
+        local axis=fx.heading or angle
+        wave(scene,"ring",p,r*(.65+1.6*t),"ffda86",q,axis,.68)
+        if not scene.dense_combat then
+            for side=-1,1,2 do
+                local ray=axis+side*.82
+                filament(scene,"thread_0",offset(p,ray,r*t),offset(p,ray,r*(1.55+1.6*t)),10*q+3,"fff3bd",q)
+            end
         end
+    elseif kind == "bite" then
+        local axis=fx.heading or angle
+        local gap=Attack.jaw_gap(t*fx.max)
+        local joint=offset(p,axis,-r*.32*t)
+        for side=-1,1,2 do
+            local normal=axis+side*pi*.5
+            local hinge=offset(joint,normal,r*.76)
+            local jaw=offset(hinge,axis,r*.68)
+            local fang=offset(offset(joint,axis,r*1.04),normal,r*(.04+gap*.58))
+            filament(scene,"thread_1",hinge,jaw,r*.78,"ffb67c",q)
+            filament(scene,"thread_0",jaw,fang,r*.72,"fff7cf",q)
+        end
+        speck(scene,offset(joint,axis,r),r*.32,"fff3ba",q*(1-gap))
     elseif kind == "acid_grasp" then
         local color = "b9f27b"
         r = max(22, r)
@@ -377,8 +392,8 @@ end
 function Effects.draw_shot(scene, shot)
     local angle = heading(shot.vel.x, shot.vel.y)
     local color = shot.hostile and "e27e9d" or "e7d1a7"
-    local tail=offset(shot.pos,angle+pi,shot.hostile and 18 or 38)
-    filament(scene,shot.hostile and "thread_1" or "thread_0",tail,shot.pos,5,color,.62)
+    local tail=offset(shot.pos,angle+pi,shot.hostile and 18 or 54)
+    filament(scene,shot.hostile and "thread_1" or "thread_0",tail,shot.pos,shot.hostile and 5 or 8,color,.62)
     if shot.hostile then
         scene:draw_combat(scene.effects,"projectile",offset(shot.pos,angle,-5.1),19,8,rgb(color,.98),angle)
     elseif not scene.secondary_limit or scene.effects.count<scene.secondary_limit then

@@ -16,7 +16,7 @@ if [[ "${3:-}" == contour ]]; then
 elif [[ "${3:-}" == mg45 ]]; then
     scenes=(field_pause-standard field_route-standard field_combat-wide field_collection-standard field_synergy-wide field_route-taller field_combat-narrow)
 elif [[ "${3:-}" == mg36 ]]; then
-    scenes=(arm_low-standard arm_high-standard arm_windup-standard arm_return-standard spike_low-wide spike_high-wide)
+    scenes=(arm_low-standard arm_high-standard arm_windup-standard arm_return-standard spike_low-wide spike_high-wide spike_contact-wide bite_open-standard bite_closed-standard)
 elif [[ "${3:-}" == mg35 ]]; then
     scenes=(cyst_wait-standard cyst_break-standard cyst_rare-standard cyst_epic-wide cyst_legend_peak-wide cyst_legend-wide morphotypes-wide boss_trophy-standard)
 elif [[ "${3:-}" == mg34 ]]; then

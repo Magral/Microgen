@@ -2022,7 +2022,7 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     local journal_scene=({field_pause=0,field_route=1,field_combat=2,field_collection=3,field_synergy=5})[scene_name]
-    local organ_capture=scene_name:match("^arm_") or scene_name:match("^spike_")
+    local organ_capture=scene_name:match("^arm_") or scene_name:match("^spike_") or scene_name:match("^bite_")
     local cyst_capture=({cyst_wait=3,cyst_break=3,cyst_rare=1,cyst_epic=2,cyst_legend=3,cyst_legend_peak=3})[scene_name]
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3,boss_weak=2,boss_stun=2})[scene_name]
     local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
@@ -3871,7 +3871,7 @@ function update(self,dt)
                 assert(counts.organisms==0 and counts.colonies==4 and counts.nests==0 and counts.landmark_nodes==4,
                     "Сцена колоний должна отрисовать четыре варианта без игрока и гнёзд")
                 print("MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4")
-            elseif app.capture_scene:match("^arm_") or app.capture_scene:match("^spike_") then
+            elseif app.capture_scene:match("^arm_") or app.capture_scene:match("^spike_") or app.capture_scene:match("^bite_") then
                 assert(counts.player==1 and counts.organisms>=2)
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene:match("^cyst_") then

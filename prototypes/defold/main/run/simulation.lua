@@ -987,7 +987,7 @@ function Simulation:step(dt, x, y, manual)
     local response = exp(-dt / inertia)
     local vx, vy = self.player_velocity.x - x, self.player_velocity.y - y
     self.player_velocity = point(x + vx * response, y + vy * response)
-    self.bite_flash = max(0, self.bite_flash - dt * 4.5)
+    self.bite_flash = max(0, self.bite_flash - dt * Attack.bite_decay)
     if self.form_action.kind == "dash" then
         self:_advance_dash(dt)
         self.player_velocity = point()

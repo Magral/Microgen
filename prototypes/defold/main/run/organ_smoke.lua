@@ -4,11 +4,30 @@ local Simulation=require "main.run.simulation"
 local Catalog=require "main.run.catalog"
 local M={}
 
+local function effect(sim,kind)
+    for _,fx in ipairs(sim.effects) do
+        if fx.type==kind then return fx end
+    end
+end
+
 function M.capture(sim,enemy,name)
     local spikes=name:find("spike")~=nil
     local rank=name:find("low") and 1 or 8
     sim.build.organs={[spikes and "spikes" or "tentacle"]=rank}
     sim.facing=0
+    if name:match("^bite_") then
+        sim.build.organs={devour=rank}
+        local prey=enemy("hunter",sim:body_radius()+52,0,65)
+        prey.hp,prey.max_hp,prey.tissue_budget=1000,1000,1000
+        sim:_bite({})
+        local bite=assert(effect(sim,"bite"))
+        assert(prey.hp<1000)
+        if name=="bite_closed" then
+            bite.life=bite.max-.08
+            sim.bite_flash=1-.08*Attack.bite_decay
+        end
+        return
+    end
     local target=enemy("hunter",400,0,72)
     target.hp,target.max_hp,target.tissue_budget=1000,1000,1000
     if not spikes and rank>1 then
@@ -18,6 +37,15 @@ function M.capture(sim,enemy,name)
     sim:_attack(1/60)
     if spikes then
         assert(#sim.shots==Attack.volley(sim,rank))
+        if name=="spike_contact" then
+            for i=1,60 do
+                sim.elapsed=sim.elapsed+1/60
+                sim:_update_shots(1/60)
+                if effect(sim,"spike_hit") then break end
+            end
+            assert(target.hp<1000 and effect(sim,"spike_hit"))
+            return
+        end
         for i=1,32 do sim.elapsed=sim.elapsed+1/60;sim:_update_shots(1/60) end
         assert(#sim.shots>0)
     else
@@ -32,6 +60,22 @@ function M.capture(sim,enemy,name)
 end
 
 function M.run()
+    local test=Simulation.new(147)
+    test.enemies,test.residents={},{}
+    test.build.organs={devour=1}
+    test.facing=0
+    local prey=assert(test:spawn_enemy(V.offset(test.player,math.pi,test:body_radius()),"hunter"))
+    prey.r=10
+    prey.hp,prey.max_hp,prey.tissue_budget=1000,1000,1000
+    test:_bite({})
+    assert(not effect(test,"bite") and prey.hp==1000)
+    test:_shot(test.player,{x=450,y=0},12,false)
+    for _=1,120 do test:_update_shots(1/60) end
+    assert(not effect(test,"spike_hit"))
+    test.facing=math.pi
+    test:_bite({})
+    assert(effect(test,"bite") and prey.hp<1000)
+
     local hit={max=Attack.release,life=Attack.release}
     local flash,bend=Attack.stroke(hit)
     assert(flash==1 and bend==1)

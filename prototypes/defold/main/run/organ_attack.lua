@@ -1,7 +1,7 @@
 local Catalog=require "main.run.catalog"
 local V=require "main.run.combat_math"
 local Curve=require "visual_core.animation"
-local M={windup=.18,contact=.08,release=.42}
+local M={windup=.18,contact=.08,release=.42,bite_decay=4.5}
 
 function M.aim(sim,x,y,manual)
     sim.aim_x,sim.aim_y=nil,nil
@@ -35,6 +35,10 @@ function M.stroke(effect)
     local flash=1-Curve.smoothstep(.035,.15,age)
     local bend=1-1.6*Curve.smoothstep(0,.16,age)+.6*Curve.smoothstep(.16,M.release,age)
     return flash,bend
+end
+
+function M.jaw_gap(age)
+    return 1-Curve.smoothstep(0,.075,age)
 end
 
 function M.extension(effect)

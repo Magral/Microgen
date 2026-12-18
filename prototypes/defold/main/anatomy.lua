@@ -251,7 +251,7 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
         state.edge_color=blend(state.body_color,WHITE,.38)
     end
     local body,edge=state.body_color,state.edge_color
-    local bite = math.max(unit(sim.bite_flash or 0), front_feeding(sim.enemies, facing, "engulf"),
+    local bite = math.max(Attack.jaw_gap((1-unit(sim.bite_flash or 0))/Attack.bite_decay), front_feeding(sim.enemies, facing, "engulf"),
         front_feeding(sim.pickups, facing, "progress"), front_feeding(sim.remains, facing, "progress"))
     local mantle, block = 0, 0
     for limb in pairs(state.lashes) do state.lashes[limb] = nil end

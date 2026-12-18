@@ -919,6 +919,14 @@ function Combat:activate_form_ability(x,y)
 end
 
 -- Подшаги рывка проходят штатные проверки рельефа и тел.
+local function bite_contact(self,target,dealt)
+    if dealt>0 then
+        local angle=V.angle(target.pos.x-self.player.x,target.pos.y-self.player.y)
+        self:_effect("bite",offset(self.player,angle,self:body_radius()*.78),self:body_radius()*.55,.3,
+            {heading=angle})
+    end
+end
+
 function Combat:_advance_dash(dt)
     local action, ability = self.form_action, self:form_ability()
     local travel = min(dt, max(0, ability.duration - action.age)) * ability.distance / ability.duration
@@ -934,14 +942,14 @@ function Combat:_advance_dash(dt)
                 local rank = self.build:rank("devour")
                 if rank > 0 then
                     local bio = contains(self.build:active_synergies(), "enzyme_bite")
-                    self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1) * ability.damage_multiplier, "devour")
+                    local dealt=self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1) * ability.damage_multiplier, "devour")
                     if bio then self:_apply_enzymes(target,3) end
                     if target.kind ~= "boss" and target.hp > 0 and (ability.refund_window or 0)>0 then
                         target.form_dash_until = self.elapsed + ability.refund_window
                     end
                     self.bite_flash = 1
                     self.cooldowns.bite = 0.45 * self.build:specialization_value("devour", "bite_cooldown_mult")
-                    self:_effect("bite", self.player, self:body_radius(), .35, {["end"] = target.pos})
+                    bite_contact(self,target,dealt)
                 end
                 action.hit = true
             end
@@ -1015,12 +1023,12 @@ function Combat:_bite(combos)
     self.bite_flash = 1
     local bio = contains(combos, "enzyme_bite")
     Stagger.contact(self,target,"predator",self.player,1/3)
-    self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1), "devour")
+    local dealt=self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1), "devour")
     if bio then
         self:_apply_enzymes(target,3)
         self:_effect("enzyme_bite", self.player, self:body_radius(), 0.7, { ["end"] = target.pos })
     end
-    self:_effect("bite", offset(self.player, self.facing, self:body_radius() * 0.8), self:body_radius() * 0.25, 0.3, { ["end"] = target.pos })
+    bite_contact(self,target,dealt)
 end
 
 function Combat:_tentacle(rank, scale, metabolic, combos)
@@ -1306,7 +1314,7 @@ function Combat:_update_shots(dt)
             if enemy then
                 local dealt=self:hit_enemy(enemy, shot.damage, shot.source)
                 if shot.source=="spikes" and dealt>0 then
-                    self:_effect("spike_hit",shot.pos,14,.18)
+                    self:_effect("spike_hit",shot.pos,14,.18,{heading=V.angle(shot.vel.x,shot.vel.y)})
                 end
                 hit = true
             end
