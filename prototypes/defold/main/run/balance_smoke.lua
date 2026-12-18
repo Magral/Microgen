@@ -2140,6 +2140,27 @@ local function validate_gel_shapes()
             end
         end
     end
+    -- Даже при совпадении семейства визуальный профиль игрока отделён
+    -- от исходного генома и не меняет облик обычной амёбы.
+    for form,family in pairs({predator=2,toxic=1,colony=4}) do
+        for lobes=3,7 do
+            local source={family=family,phase=lobes*.8,lobes=lobes,asymmetry=.15,nuclei=3,tissue=2}
+            local original=GelShape.for_genome(source)
+            local visual=GelShape.visual_genome(source,form)
+            assert(visual~=source and visual==GelShape.visual_genome(source,form))
+            assert(visual==GelShape.visual_genome(visual,form))
+            assert(not source.player_contour and original==GelShape.for_genome(source))
+            local shape=GelShape.for_genome(visual)
+            assert(shape[5].z==3 and shape[5].w==2)
+            assert(math.abs(GelShape.radius(shape,0)-shape[5].y)<.00001)
+            local lo,hi=2,0
+            for i=0,359 do
+                local r=GelShape.radius(shape,i*math.pi/180)
+                lo,hi=math.min(lo,r),math.max(hi,r)
+            end
+            assert(hi/lo<1.28 and hi-lo>.035,"Player contour must be rounded with soft relief")
+        end
+    end
     print("MICROGEN GEL SHAPES READY families=6 nuclei=3 tissues=3")
 end
 

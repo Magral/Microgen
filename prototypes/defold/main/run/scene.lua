@@ -955,7 +955,7 @@ function Scene:render(sim, breakup_time, camera)
         for index,p in ipairs(sim:clone_positions()) do
             local clone=self.clones[index] or {kind="clone",id=-10000-index,r=17}
             self.clones[index]=clone
-            clone.pos,clone.genome=p,sim.player_genome
+            clone.pos,clone.genome=p,GelShape.visual_genome(sim.player_genome,sim.run_loadout and sim.run_loadout.form)
             self:draw_body(sim,clone,false,index)
         end
     end

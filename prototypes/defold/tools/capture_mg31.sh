@@ -11,7 +11,9 @@ cleanup() {
 }
 trap cleanup EXIT
 scenes=(research-standard research-wide body_menu-standard body_menu-wide)
-if [[ "${3:-}" == mg45 ]]; then
+if [[ "${3:-}" == contour ]]; then
+    scenes=(colony-standard predator-standard toxic-standard colony-wide colony-narrow field_pause-standard)
+elif [[ "${3:-}" == mg45 ]]; then
     scenes=(field_pause-standard field_route-standard field_combat-wide field_collection-standard field_synergy-wide field_route-taller field_combat-narrow)
 elif [[ "${3:-}" == mg36 ]]; then
     scenes=(arm_low-standard arm_high-standard arm_windup-standard arm_return-standard spike_low-wide spike_high-wide)
@@ -27,6 +29,10 @@ fi
 for name in "${scenes[@]}"; do
         scene="${name%-*}"
         profile="${name##*-}"
+        form=predator
+        case "$scene" in
+            predator|toxic|colony) form="$scene"; scene=organism ;;
+        esac
         width=2460
         if [[ "$profile" == wide ]]; then width=2800; fi
         height=1080
@@ -36,7 +42,7 @@ for name in "${scenes[@]}"; do
         mkdir -p "$out/home-$name"
         HOME="$out/home-$name" ALSOFT_DRIVERS=null "$binary" --graphics-adapter=opengl \
             --config=display.window_width="$width" --config=display.window_height="$height" \
-            --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$log" 2>&1 &
+            --config=microgen.capture_form="$form" --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$log" 2>&1 &
         pid=$!
         marker="MICROGEN VISUAL CAPTURE READY scene=${scene}([[:space:]]|$)"
         for attempt in {1..120}; do
@@ -46,6 +52,7 @@ for name in "${scenes[@]}"; do
             sleep .25
         done
         grep -Eq "$marker" "$log"
+        if [[ "$scene" == organism ]]; then grep -Fq "MICROGEN PLAYER CONTOUR form=$form" "$log"; fi
         id=$(xdotool search --onlyvisible --name '^Microgen Defold$' | head -n 1)
         xdotool windowsize --sync "$id" "$width" "$height"
         sleep 2

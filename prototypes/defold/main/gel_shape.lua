@@ -20,19 +20,34 @@ local cache=setmetatable({},{__mode="k"})
 local fallback={}
 local visual_cache=setmetatable({},{__mode="k"})
 local form_family={predator=2,toxic=1,colony=4}
+-- У игрока полное округлое тело. Основные доли различают формы,
+-- а мелкое движение поверхности по-прежнему задаёт тканевый шейдер.
+local player_profiles={
+    [1]={.875,.012,0,.068,0,.008,.016,-.009,0,0,0,0,0,0,0,0,0},
+    [2]={.88,.038,0,-.017,0,.026,.008,0,0,0,0,0,0,0,0,0,0},
+    [4]={.88,.008,.006,.008,0,0,.009,0,0,.031,0,0,0,0,0,0,0},
+}
+local neutral={.88,.012,0,.021,0,.026,.008,0,0,0,0,0,0,0,0,0,0}
 function M.visual_genome(genome,form)
-    if not genome or not form_family[form] or genome.family==form_family[form] then return genome end
+    if not genome then return end
+    local family=form_family[form] or genome.family
+    if genome.player_contour and genome.family==family then return genome end
     local visual=visual_cache[genome]
-    if not visual or visual.family~=form_family[form] then
+    if not visual or visual.family~=family then
         visual={}
         for key,value in pairs(genome) do visual[key]=value end
-        visual.family=form_family[form]
+        visual.family=family
+        visual.player_contour=true
         visual_cache[genome]=visual
     end
     return visual
 end
-local function make(family,phase,asymmetry,variation,nuclei,tissue)
-    local p=profiles[family+1] or profiles[1]
+local function make(family,phase,asymmetry,variation,nuclei,tissue,player)
+    local p=player and (player_profiles[family] or neutral) or profiles[family+1] or profiles[1]
+    if player then
+        asymmetry=asymmetry*.4
+        variation=variation*.4
+    end
     local shape={}
     local front=p[1]
     for i=1,4 do
@@ -65,7 +80,7 @@ function M.for_genome(genome,frame)
             local phase=.20*math.sin(genome.phase or 0)
             local variation=math.max(-1,math.min(1,((genome.lobes or 5)-5)*.5))
             s=make(genome.family or 0,phase,genome.asymmetry or 0,variation,
-                math.max(1,math.min(3,genome.nuclei or 1)),math.max(0,math.min(2,genome.tissue or 0)))
+                math.max(1,math.min(3,genome.nuclei or 1)),math.max(0,math.min(2,genome.tissue or 0)),genome.player_contour)
             cache[genome]=s
         end
         return s

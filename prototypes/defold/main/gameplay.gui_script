@@ -2034,6 +2034,10 @@ local function prepare_visual_capture(app,scene_name)
         "Неизвестная сцена визуального захвата")
     local ultimate_form=({ultimate_predator="predator",ultimate_toxic="toxic",ultimate_colony="colony"})[scene_name]
     local form=burst or ultimate_form or "predator"
+    if scene_name=="organism" then
+        form=sys.get_config_string("microgen.capture_form","predator")
+        assert(form=="predator" or form=="toxic" or form=="colony")
+    end
     local sim=Simulation.new(147,nil,nil,form,{form=form,branch=form,seed=147})
     sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
     local y=sim.world.start.y
@@ -3835,6 +3839,7 @@ function update(self,dt)
             elseif app.capture_scene=="organism" then
                 assert(counts.organisms==1 and counts.nests==0 and counts.colonies==0,
                     "Крупный план должен содержать только организм и его анатомию")
+                print("MICROGEN PLAYER CONTOUR form="..app.sim.run_loadout.form)
                 print("MICROGEN VISUAL CAPTURE READY scene=organism seed=147 stage=4 level=41 organs=acid,enzymes,infection")
             elseif app.capture_scene=="nests" then
                 assert(counts.organisms==0 and counts.nests==4 and counts.colonies==0 and counts.landmark_nodes==4,
