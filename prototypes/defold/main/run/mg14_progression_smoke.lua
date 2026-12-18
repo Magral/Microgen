@@ -1,3 +1,5 @@
+local Routes = require "main.run.routes"
+local MapState = require "main.run.map_state"
 local Simulation = require "main.run.simulation"
 local SaveStore = require "main.run.save_store"
 local StageRewards = require "main.run.stage_rewards"
@@ -41,7 +43,10 @@ function M.run()
             for n=1,target do
                 local nest=sim.world.nests[n*2]
                 assert(sim.world:reachable(nest.pos.x,nest.pos.y))
-                sim.world.nests[n*2-1].used=true
+                local first=sim.world.nests[n*2-1]
+                sim.explored[MapState.point_index(sim.world,first.pos)]=true
+                assert(Routes.objective(sim).kind=="nest")
+                first.used=true
                 sim:_update_minibosses()
                 assert(sim.minibosses_spawned==n-1,"One nest cannot unlock the next elite")
                 nest.used=true
@@ -49,6 +54,8 @@ function M.run()
                 assert(sim.minibosses_spawned==n)
                 local elite=assert(sim.enemies[#sim.enemies])
                 assert(elite.kind=="miniboss" and elite.elite_token)
+                sim.explored[MapState.point_index(sim.world,elite.pos)]=true
+                assert(Routes.objective(sim).kind=="mini")
                 sim:_update_minibosses()
                 assert(sim.minibosses_spawned==n,"No duplicate elite")
                 assert(not sim:_update_boss_gate(),"A live elite cannot open the boss gate")
@@ -62,6 +69,7 @@ function M.run()
             sim.spawn_enemy=spawn
             assert(sim:_update_boss_gate() and sim.boss_spawned)
             assert(not sim:_update_boss_gate() and #sim.enemies==1,"Exactly one boss")
+            assert(Routes.objective(sim).kind=="boss")
             local boss=sim.enemies[1]
             local expected=sim:boss_attack().organ
             boss.boss_phase=3
@@ -69,6 +77,7 @@ function M.run()
             assert(sim.stage_transition and sim.boss_reward.organ==expected and not sim.boss_reward.claimed,
                 "Final phase cannot replace the original reward")
             assert(not sim:_update_boss_gate())
+            assert(not Routes.target(sim))
             assert(not StageRewards.enter_next_stage(store,sim),"Unclaimed reward blocks travel")
             assert(store:save_checkpoint(sim:snapshot(),sim.family_id))
             sim=assert(Simulation.restore(store.profile.checkpoint))

@@ -522,9 +522,13 @@ function Combat:_limit_body_motion(dx, dy, radius, slide)
     return dx, dy
 end
 
+function Combat:terrain_radius()
+    return min(26,self:body_radius() * 0.65)
+end
+
 function Combat:_move_player_against_bodies(dx, dy)
     local radius, p = self:body_radius(), self.player
-    local terrain_radius = min(26, radius * 0.65)
+    local terrain_radius = self:terrain_radius()
     local x, y = self.world:move_body(p.x, p.y, dx, dy, terrain_radius)
     dx, dy = x - p.x, y - p.y
     if dx == 0 and dy == 0 then return p end

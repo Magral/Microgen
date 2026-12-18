@@ -1,4 +1,5 @@
 local MapView = {}
+local Routes=require "main.run.routes"
 local DynamicTexture = require "visual_core.dynamic_texture"
 local State = require "main.run.map_state"
 
@@ -136,28 +137,23 @@ local function frame_marker(ui, x, y, shade, radius)
     ui:box(x, y, radius, radius, shade)
 end
 
-local function draw_route(ui, world, from, target, left, top, tile, reveal, sim)
-    if not from or not target then return end
-    local x1, y1 = map_point(world, from, left, top, tile)
-    local x2, y2 = map_point(world, target, left, top, tile)
-    local dx, dy = x2 - x1, y2 - y1
-    local distance = math.sqrt(dx * dx + dy * dy)
-    local steps = math.max(1, math.floor(distance / 14))
-    for i = 1, steps do
-        local t = i / steps
-        local wx = from.x + (target.x - from.x) * t
-        local wy = from.y + (target.y - from.y) * t
-        local gx = math.floor(wx / world.tile_size)
-        local gy = math.floor(wy / world.tile_size)
-        local known = sim and sim.explored and sim.explored[cell_index(world, gx, gy)]
-        if not reveal and known and world.cells[cell_index(world, gx, gy)] == 0 then
-            local x, y = x1 + dx * t, y1 + dy * t
-            local dot = ui:box(x, y, 5, 5, vmath.vector4(.63, .95, .88, .76))
-            gui.set_blend_mode(dot, gui.BLEND_ADD)
-        elseif reveal then
-            local x, y = x1 + dx * t, y1 + dy * t
-            ui:box(x, y, 5, 5, vmath.vector4(.63, .95, .88, .76))
+local function draw_route(ui,world,sim,left,top,tile)
+    local goal,pinned=Routes.target(sim)
+    if not goal then return end
+    local path=Routes.path(sim,goal)
+    local shade=pinned and ui.colors.gold or ui.colors.mint
+    if path then
+        local stride=math.max(1,math.ceil(#path/90))
+        for i=2,#path,stride do
+            local x,y=map_point(world,path[i],left,top,tile)
+            ui:box(x,y,6,6,shade)
         end
+    end
+    local x,y=map_point(world,goal.pos,left,top,tile)
+    local r=tile*1.12
+    for _,sign in ipairs({-1,1}) do
+        ui:box(x+sign*r,y,4,r,shade)
+        ui:box(x,y+sign*r,r,4,shade)
     end
 end
 
@@ -186,26 +182,6 @@ function MapView.grid(ui, world, sim, left, bottom, tile, reveal, labels, framel
         end
     end
 
-    if sim and sim.player then
-        local target
-        local best = math.huge
-        local function consider(point)
-            local dx, dy = point.x - sim.player.x, point.y - sim.player.y
-            local visible = discovered(sim, world, point)
-            local distance = dx * dx + dy * dy
-            if visible and distance < best then target, best = point, distance end
-        end
-        for _, nest in ipairs(world.nests or {}) do
-            if not nest.used then consider(nest.pos) end
-        end
-        for _, cyst in ipairs(sim.cysts or {}) do
-            if State.cyst_available(cyst) then consider(cyst.pos) end
-        end
-        target = target or State.boss_active(sim)
-        draw_route(ui, world, sim.player, target, left, top, tile, reveal, sim)
-    elseif labels and world.start and world.boss_pos then
-        draw_route(ui, world, world.start, world.boss_pos, left, top, tile, true, nil)
-    end
 
     local function mark(point, color, radius, atlas, frame, exhausted)
         if not State.point_index(world,point) then return end
@@ -248,6 +224,7 @@ function MapView.grid(ui, world, sim, left, bottom, tile, reveal, labels, framel
         mark(world.start, vmath.vector4(.88, 1, .96, 1), tile * .58, "cells", "player")
     end
 
+    if sim and sim.player and not reveal then draw_route(ui,world,sim,left,top,tile) end
     if labels then
         local first_condition=world:condition_name(1)
         local second_condition=world:condition_name(2)
@@ -262,7 +239,7 @@ function MapView.grid(ui, world, sim, left, bottom, tile, reveal, labels, framel
     return {left = left, bottom = bottom, top = top, width = width, height = height}
 end
 
-function MapView.screen(ui, sim, leave, zoom, set_zoom, locate)
+function MapView.screen(ui, sim, leave, zoom, set_zoom, locate, select_stop, choice)
     local world = sim.world
     local mint, pale, dim = ui.colors.mint, ui.colors.pale, ui.colors.dim
     local shield_color = vmath.vector4(.43,.86,1,1)
@@ -270,7 +247,7 @@ function MapView.screen(ui, sim, leave, zoom, set_zoom, locate)
     zoom = clamp(zoom or 1, .76, 1.12)
     local tile = math.min(1540/world.w, 782/world.h) * zoom
     local center_x, center_y = 1400, 461
-    MapView.grid(ui, world, sim, center_x - world.w * tile * .5,
+    local grid=MapView.grid(ui, world, sim, center_x - world.w * tile * .5,
         center_y - world.h * tile * .5, tile, false, false, true)
 
     ui:box(1230,1016,2460,128,vmath.vector4(.008,.043,.057,.91))
@@ -314,8 +291,44 @@ function MapView.screen(ui, sim, leave, zoom, set_zoom, locate)
         nest_count, math.min(4, sim:stage_miniboss_target() * 2),
         sim.minibosses_defeated or 0, sim:stage_miniboss_target()), .82,
         vmath.vector4(.92, .83, .61, 1), 404, 52)
-    ui:fit_text(86, 550, "Главная угроза · " .. (sim:boss_title() or "не обнаружена"),
-        .86, vmath.vector4(1, .63, .71, 1), 404, 56)
+    local goal,pinned=Routes.target(sim)
+    local _,objective=Routes.objective(sim)
+    ui:fit_text(86,550,objective,.86,ui.colors.gold,404,56)
+    local x=2210
+    local options,hint=Routes.options(sim)
+    local index=math.min(choice or 1,#options)
+    local option=options[index]
+    local path=Routes.path(sim,goal)
+    ui:surface(x,695,384,420,"card")
+    ui:fit_text(x,859,pinned and "ОСТАНОВКА" or "МАРШРУТ",.79,pinned and ui.colors.gold or mint,350,42,true)
+    ui:fit_text(x,799,goal and goal.name or objective,.91,pale,350,54,true)
+    local status=path and (#path==1 and "Цель рядом" or "Клеток до цели · "..(#path-1)) or "Разведай проход"
+    if not goal and (sim.minibosses_defeated>=sim:stage_miniboss_target() or objective=="Жди мини-босса") then
+        status="Ожидай появления"
+    end
+    ui:fit_text(x,742,status,.75,dim,350,42,true)
+    ui:box(x,707,340,2,mint)
+    if pinned and select_stop then
+        ui:fit_text(x,630,"Когда достигнешь цели, карта снова покажет путь по заданию.",.75,dim,344,120,true)
+        ui:button(x,536,350,64,"Снять метку",function()
+            Routes.pin(sim,nil)
+            select_stop(1)
+        end,true,.84)
+    elseif option and select_stop then
+        local px,py=map_point(world,option.pos,grid.left,grid.top,tile)
+        frame_marker(ui,px,py,ui.colors.gold,13)
+        local prompt=option.finish and hint or ("Выбор · "..index.." / "..#options)
+        ui:fit_text(x,672,prompt,.76,ui.colors.gold,350,40,true)
+        local function next_stop() select_stop(index%#options+1) end
+        local label=option.name..(#options>1 and "  >" or "")
+        ui:button(x,611,350,64,label,next_stop,false,.84)
+        ui:button(x,536,350,64,"Закрепить",function()
+            Routes.pin(sim,option)
+            select_stop(1)
+        end,true,.84)
+    else
+        ui:fit_text(x,587,"Исследуй окрестности, чтобы выбрать остановку.",.78,dim,344,124,true)
+    end
 
     ui:surface(288,275,464,446,"card")
     ui:text(86,451,"Обозначения",1.02,mint)
@@ -334,7 +347,10 @@ function MapView.screen(ui, sim, leave, zoom, set_zoom, locate)
         else frame_marker(ui, 109, y, item[4], 10) end
         ui:fit_text(152, y, item[3], .83, pale, 344, 46)
     end
-    ui:button(2332, 414, 94, 94, "+", set_zoom and zoom<1.12 and function() set_zoom(math.min(1.12,zoom+.12)) end,false,1.35)
+    if hint and (not options[1] or not options[1].finish) then
+        ui:fit_text(x,458,hint,.74,ui.colors.gold,350,39,true)
+    end
+    ui:button(2332, 394, 94, 94, "+", set_zoom and zoom<1.12 and function() set_zoom(math.min(1.12,zoom+.12)) end,false,1.35)
     ui:button(2332, 300, 94, 94, "−", set_zoom and zoom>.76 and function() set_zoom(math.max(.76,zoom-.12)) end,false,1.35)
     ui:button(2228, 174, 304, 78, "Общий вид", locate, false, .98)
 end

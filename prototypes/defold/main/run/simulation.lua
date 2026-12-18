@@ -213,7 +213,13 @@ function Simulation:_reveal()
     self.last_tile = key
     for y = max(0, ty - 4), min(world.h - 1, ty + 4) do
         for x = max(0, tx - 4), min(world.w - 1, tx + 4) do
-            if (x - tx)^2 + (y - ty)^2 <= 4.5^2 then self.explored[y * world.w + x + 1] = true end
+            if (x - tx)^2 + (y - ty)^2 <= 4.5^2 then
+                local id=y*world.w+x+1
+                if not self.explored[id] then
+                    self.explored[id]=true
+                    self.map_revision=(self.map_revision or 0)+1
+                end
+            end
         end
     end
     for _, colony in ipairs(world.colonies) do
@@ -348,6 +354,7 @@ end
 function Simulation:enter_next_stage(prepared_world)
     if not self.stage_transition then return false end
     self.stage_index = self.stage_index + 1
+    self.route_pin=nil
     self.pending_stage_seed = max(1, self.pending_stage_seed)
     self.world = prepared_world and prepared_world.seed_value == self.pending_stage_seed and prepared_world or World.generate(self.pending_stage_seed)
     self.rng = Rng.new(self.pending_stage_seed)
@@ -1029,6 +1036,7 @@ function Simulation:step(dt, x, y, manual)
     self:_update_remains(dt)
     self:_collect(dt)
     self:_update_cysts(dt)
+    if self.route_pin then require("main.run.routes").refresh(self) end
     for _, entries in ipairs({self.damage_markers, self.effects}) do
         for i = #entries, 1, -1 do
             entries[i].life = entries[i].life - dt
@@ -1281,7 +1289,7 @@ function Simulation:claim_reward(index, replace_id, award)
 end
 
 local SAVED_KEYS = {
-    "ecosystem",
+    "ecosystem", "route_pin",
     "family_id", "stock_capacity", "run_loadout", "spore_charge", "combat_stats", "last_damage",
     "cysts", "reward_queue", "reward_options", "pending_inventory", "offer_quality", "claimed_rewards", "player_genome",
     "minibosses_spawned", "minibosses_defeated", "stage_index", "best_stage", "stage_transition", "boss_reward", "boss_breakup",
@@ -1400,6 +1408,7 @@ function Simulation.restore(saved)
     self.previous_player = self.player
     self.explored = {}
     for _, key in ipairs(saved.explored or {}) do self.explored[key] = true end
+    if self.route_pin then require("main.run.routes").refresh(self) end
     self.last_tile = nil
     self:_reveal()
     return self

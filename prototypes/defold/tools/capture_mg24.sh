@@ -11,16 +11,20 @@ cleanup() {
 }
 trap cleanup EXIT
 for scene in map; do
-    for profile in standard wide; do
+    for profile in standard wide taller narrow; do
         width=2460
         if [[ "$profile" == wide ]]; then width=2800; fi
         height=1080
+        mode=normal
+        if [[ "$profile" == wide ]]; then mode=pin; fi
+        if [[ "$profile" == taller ]]; then width=2400; height=1200; mode=event; fi
+        if [[ "$profile" == narrow ]]; then width=2000; mode=event; fi
         name="$scene-$profile"
         log="$out/$name.log"
         mkdir -p "$out/home-$name"
         HOME="$out/home-$name" ALSOFT_DRIVERS=null "$binary" --graphics-adapter=opengl \
             --config=display.window_width="$width" --config=display.window_height="$height" \
-            --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$log" 2>&1 &
+            --config=microgen.route_capture="$mode" --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$log" 2>&1 &
         pid=$!
         marker="MICROGEN MG24 CAPTURE READY scene=$scene"
         for attempt in {1..120}; do
@@ -49,4 +53,4 @@ for scene in map; do
         cleanup
     done
 done
-test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" -eq 2
+test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" -eq 4

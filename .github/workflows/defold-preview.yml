@@ -152,11 +152,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.26'
-          STABLE_UPDATE_CODE: '176'
-          STABLE_UPDATE_ASSET: '897286032'
+          STABLE_UPDATE_VERSION: '1.5.27'
+          STABLE_UPDATE_CODE: '177'
+          STABLE_UPDATE_ASSET: '898746650'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: 3ffcba1662324c2cfa3851db73771c518b7c394668e26f7de1fb8b0aa2f46c0a
+          STABLE_UPDATE_SHA256: 3c97a172105c73a9c42331c2701015468d24c35cb7e577006dc4f0aaa258763c
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
@@ -454,6 +454,7 @@ jobs:
                 grep -Fq "MICROGEN MG24 MAP READY bounds=1 state=1 exploration=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG35 READY" "$log" || ready=0
+                grep -Fq "MICROGEN MG52 ROUTES READY pairs=9 restore=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG45 JOURNAL READY" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0

@@ -37,12 +37,12 @@ local Tissue = require "main.tissue_motion"
 
 local WIDTH, HEIGHT = Interface.width, Interface.height
 local UPDATE_NOTES = {
+    {version="1.5.28",title="Живые маршруты",
+        body="Карта ведёт по разведанным проходам. Закрепи остановку, собери пищу во время цветения и вернись к цели. Амёба стала округлее."},
     {version="1.5.27",title="Полевой журнал",
         body="Открой журнал на паузе. Узнай цель ступени, когда начнётся охота и как уклониться от залпа босса. Изучи открытия семейства."},
     {version="1.5.26",title="Цветение и трофей архитектора",
         body="Циста распускается шестью лепестками. Амёб легче различить по форме и ядрам. Трофей босса расширяет тело и запас семейства."},
-    {version="1.5.25",title="Развитие и активный бой",
-        body="Управляйте приоритетом атак, оглушайте боссов и открывайте цисты. Новые исследования, усиления и автодвижение."},
 }
 
 -- Ограничитель движка, не связанный с частотой обновления дисплея.
@@ -1290,19 +1290,19 @@ function App:pause(from_journal)
     ui:text(1705,258,"ОРГАНИЗМ · ЗЕРНО "..tostring(sim.world.seed_value),.78,ui.colors.dim,nil,true)
 end
 
-function App:map(from_pause)
+function App:map(from_pause,choice)
     self:overlay("map")
     local leave=from_pause and function() self:pause() end or function() self:show_run() end
     self.close_current=leave
     local function set_zoom(value)
         self.map_zoom=value
-        self:map(from_pause)
+        self:map(from_pause,choice)
     end
     local function locate()
         self.map_zoom=1
-        self:map(from_pause)
+        self:map(from_pause,choice)
     end
-    MapView.screen(self.modal,self.sim,leave,self.map_zoom,set_zoom,locate)
+    MapView.screen(self.modal,self.sim,leave,self.map_zoom,set_zoom,locate,function(i) self:map(from_pause,i) end,choice)
 end
 
 function App:build(page,tab,live)
@@ -2429,6 +2429,17 @@ local function prepare_visual_capture(app,scene_name)
             for col=math.max(0,tx-10),math.min(world.w-1,tx+10) do sim.explored[row*world.w+col+1]=true end
         end
         sim.cysts[1].captured=true
+        sim.boss_marker=sim.enemies[1].pos
+        sim.minibosses_defeated,sim.minibosses_spawned=1,1
+        local mode=sys.get_config_string("microgen.route_capture","normal")
+        if mode=="event" or mode=="pin" then
+            local zone=world:biome(sim.player.x,sim.player.y)
+            world.conditions[zone]=0
+            sim.ecosystem.tick=EcoEvents.first(world,zone)
+            local routes=require "main.run.routes"
+            local item=assert(routes.opportunity(sim))
+            if mode=="pin" then routes.pin(sim,item) end
+        end
         app:map()
     elseif scene_name=="mutations" then app:level_up()
     elseif scene_name=="body_menu" then app:body(true)
@@ -3009,6 +3020,17 @@ function init(self)
             app.store.profile.discovered,app.store.profile.synergies=known,combos
             app.close_current()
             require("main.run.field_journal_smoke").test()
+            local current=app.sim
+            app.sim=Simulation.new(147)
+            local nav=app.sim
+            local nest=nav.world.nests[1]
+            nav.explored[require("main.run.map_state").point_index(nav.world,nest.pos)]=true
+            app:map()
+            check_window()
+            assert(press_modal_button("Закрепить") and nav.route_pin)
+            assert(press_modal_button("Снять метку") and not nav.route_pin)
+            app.sim=current
+            require("main.run.routes_smoke").test()
             app:show_run()
         end
         local prior_stock=sim.world.colonies[1].stock

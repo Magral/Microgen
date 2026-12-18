@@ -2,6 +2,7 @@
 local Catalog=require "main.run.catalog"
 local Events=require "main.run.ecology_events"
 local Ecosystem=require "main.run.ecosystem"
+local Routes=require "main.run.routes"
 local Journal={}
 local function card(title,meta,detail,extra,icon)
     return {title=title,meta=meta,detail=detail,extra=extra,art_id=icon,icon=icon and (Catalog.item(icon).icon or icon)}
@@ -12,16 +13,17 @@ function Journal.goal(sim)
     local used=0
     for _,nest in ipairs(sim.world.nests) do if nest.used then used=used+1 end end
     local progress=("Мини-боссы · %d из %d"):format(sim.minibosses_defeated,target)
-    if sim.stage_transition then return card("Ступень пройдена",progress,"Забери награду за победу.") end
+    local goal,title=Routes.objective(sim)
+    if sim.stage_transition then return card(title,progress,"Забери награду за победу.") end
     if sim.boss_spawned then return card(sim:boss_title(),progress,"Найди главную угрозу на карте. Перед боем проверь запас здоровья.") end
-    if sim.minibosses_defeated>=target then return card("Путь к боссу",progress,"Освободи место на арене, чтобы появилась главная угроза.") end
+    if sim.minibosses_defeated>=target then return card(title,progress,"Освободи место на арене, чтобы появилась главная угроза.") end
     if sim.minibosses_spawned>sim.minibosses_defeated then
-        return card("Победи мини-босса",progress,"Ищи метку на карте. Когда цель готовит залп, смещайся вбок.")
+        return card(title,progress,goal and "Ищи метку на карте. Во время залпа смещайся вбок." or "Исследуй окрестности гнёзд. Мини-босс вне разведанной зоны.")
     end
     local need=2*(sim.minibosses_spawned+1)
-    return card(used>=need and "Жди мини-босса" or "Исследуй гнёзда",progress,
-        "Каждые два посещённых гнезда вызывают мини-босса. Подплыви к центру гнезда.",
-        ("Гнёзда · %d из %d"):format(used,need))
+    local detail=used>=need and "Гнёзд достаточно. Освободи место для мини-босса."
+        or (goal and "Подплыви к центру отмеченного гнезда." or "Исследуй туман. Два гнезда вызывают мини-босса.")
+    return card(title,progress,detail,("Гнёзда · %d из %d"):format(used,need))
 end
 
 local function zone_card(sim,i)
@@ -54,7 +56,13 @@ local function nearby(sim)
 end
 
 function Journal.route(sim)
-    return {Journal.goal(sim),nearby(sim),zone_card(sim,1),zone_card(sim,2)}
+    local rows={Journal.goal(sim),nearby(sim),zone_card(sim,1),zone_card(sim,2)}
+    local event,hint=Routes.opportunity(sim)
+    if event then
+        local zone=sim.world:biome(event.pos.x,event.pos.y)
+        rows[zone+2].extra=event.name.." · выбери на карте"
+    elseif hint then rows[2].extra=hint end
+    return rows
 end
 
 local function boss_cards(sim)

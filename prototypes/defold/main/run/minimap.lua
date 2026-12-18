@@ -1,5 +1,8 @@
 local Minimap = {}
 Minimap.__index = Minimap
+local Routes=require "main.run.routes"
+local TRACK=string.char(106,234,216,255)
+local PIN=string.char(255,215,95,255)
 local State=require "main.run.map_state"
 local DynamicTexture=require "visual_core.dynamic_texture"
 local TEXTURE="discovered_map"
@@ -27,6 +30,11 @@ local function raster(sim,pixels)
         end
         pixels[i]=tile
     end
+    local goal,pinned
+    if sim.stage_miniboss_target then
+        goal,pinned=Routes.target(sim)
+        for _,p in ipairs(Routes.path(sim,goal) or {}) do pixels[p.index]=TRACK end
+    end
     for _,colony in ipairs(world.colonies or {}) do
         local at=State.point_index(world,colony.pos)
         if at and colony.visited then pixels[at]=COLONY end
@@ -37,6 +45,8 @@ local function raster(sim,pixels)
     end
     local active=State.point_index(world,State.boss_active(sim))
     if active then pixels[active]=THREAT end
+    local at=goal and State.point_index(world,goal.pos)
+    if at then pixels[at]=pinned and PIN or TRACK end
     local player=State.point_index(world,sim.player)
     if player then pixels[player]=PLAYER end
     return table.concat(pixels)
@@ -61,8 +71,9 @@ function Minimap:update(sim)
     local active=State.point_index(world,State.boss_active(sim))
     -- Смена мира и перемещение маркеров немедленны. Изменения ресурсов
     -- при стоящем игроке проверяются не чаще 4 Гц; одинаковые байты не загружаются.
-    if self.world==world and self.sim==sim and self.player==player and self.active==active
+    if self.pin==sim.route_pin and self.world==world and self.sim==sim and self.player==player and self.active==active
         and self.next_refresh and now<self.next_refresh and now>=(self.last_refresh or 0) then return end
+    self.pin=sim.route_pin
     self.world,self.sim,self.player,self.active=world,sim,player,active
     self.last_refresh,self.next_refresh=now,now+INTERVAL
     local data=raster(sim,self.visible)
