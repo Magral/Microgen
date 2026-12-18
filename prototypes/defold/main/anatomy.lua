@@ -264,6 +264,18 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
             local flash,bend = Attack.stroke(effect)
             tip.flash = flash
             tip.bend = 1 + (limb%2==0 and 1 or -1)*3.2*bend
+        elseif effect.type=="impact" and effect.style=="fist" then
+            local extension=Attack.extension(effect)
+            local flash=Attack.stroke(effect)
+            local limbs=Catalog.tentacle_count(tentacle)
+            for limb=0,limbs-1 do
+                local tip=strike_tip(state,sim,limb,effect.pos,extension,world_radius,cosine,sine)
+                local side=limb%2==0 and 1 or -1
+                tip.bend=side*(1.1+limb*.25)
+                tip.flash=flash*.52
+                tip.x=tip.x+side*.12*math.sin(effect.heading-facing)
+                tip.y=tip.y+side*.12*math.cos(effect.heading-facing)
+            end
         elseif effect.type == "mantle" then
             mantle = math.sin(math.pi * life)
         elseif effect.type == "barrier_block" then

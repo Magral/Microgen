@@ -53,6 +53,7 @@ static int Invoke(lua_State* L, const char* name)
     return 1;
 }
 
+static int Haptic(lua_State* L) { return Invoke(L, "haptic"); }
 static int Status(lua_State* L) { return Invoke(L, "status"); }
 static int Install(lua_State* L) { return Invoke(L, "install"); }
 static int Allow(lua_State* L) { return Invoke(L, "allow"); }
@@ -62,7 +63,8 @@ static dmExtension::Result Initialize(dmExtension::Params* params)
 {
 #if defined(DM_PLATFORM_ANDROID)
     const luaL_reg methods[] = {
-        {"download", Download}, {"status", Status}, {"install", Install}, {"allow", Allow}, {0, 0}
+        {"download", Download}, {"status", Status}, {"install", Install}, {"allow", Allow},
+        {"haptic", Haptic}, {0, 0}
     };
     luaL_register(params->m_L, "microgen_updater", methods);
     lua_pop(params->m_L, 1);

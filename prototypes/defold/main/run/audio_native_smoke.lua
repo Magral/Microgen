@@ -2,6 +2,7 @@
 local Audio=require "main.run.audio"
 local M={}
 local CUES={
+    {"hit","melee","fist"},
     {"miniboss","miniboss"},{"danger","danger"},{"attack_warning","attack_warning"},
     {"hurt","hurt","collision"},{"hurt","hurt_projectile","projectile"},
     {"hurt","hurt_toxin","toxin"},{"level_up","level_up"},{"organ","organ"},
@@ -77,7 +78,7 @@ function M.step(state,dt)
     if state.movement_time<.8 then return false end
     assert(state.finished==#CUES and state.played==#CUES and state.movement_started and state.movement_stopped)
     state.audio:stop()
-    print("MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1")
+    print("MICROGEN MG16 NATIVE AUDIO READY clips=15 completion=15 movement=1")
     return true
 end
 

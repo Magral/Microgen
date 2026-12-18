@@ -7,10 +7,10 @@ import java.security.MessageDigest;
 /** Live regression pinned to the published stable asset; update on next stable release. */
 public final class UpdaterLiveDownloadTest {
     private static final String RELEASE =
-            "https://github.com/Magral/Microgen/releases/download/defold-1.5.27/Microgen-Defold-1.5.27.apk";
-    private static final long ASSET_ID = 898746650L;
-    private static final int SIZE = 10671486;
-    private static final String SHA256 = "3c97a172105c73a9c42331c2701015468d24c35cb7e577006dc4f0aaa258763c";
+            "https://github.com/Magral/Microgen/releases/download/defold-1.5.28/Microgen-Defold-1.5.28.apk";
+    private static final long ASSET_ID = 900974603L;
+    private static final int SIZE = 10687870;
+    private static final String SHA256 = "b956d7866f738232ebb619dae61062851edb1d9bd4da2ce7b7cce411429df67e";
 
     public static void main(String[] args) throws Exception {
         Path file = Files.createTempFile("microgen-live-update", ".apk");

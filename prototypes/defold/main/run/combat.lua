@@ -1,3 +1,4 @@
+local Melee=require "main.run.melee"
 local Attack=require "main.run.organ_attack"
 local Progression=require "main.run.progression"
 local Stagger = require "main.run.boss_stagger"
@@ -86,7 +87,7 @@ function Combat:_enemy_label(enemy)
     return enemy.r > self:body_radius() * 1.08 and "Крупная амёба" or "Враждебная амёба"
 end
 
-function Combat:hit_enemy(enemy, amount, source, maximum_damage)
+function Combat:hit_enemy(enemy, amount, source, maximum_damage, strike)
     if enemy.hp <= 0 or enemy.captured then return 0 end
     source = source or "unknown"
     local build = self.build
@@ -136,7 +137,9 @@ function Combat:hit_enemy(enemy, amount, source, maximum_damage)
     Stats.record_damage(self.combat_stats, source, dealt)
     if acid_bite then self:_acid_bite_refund() end
     if source == "acid" or source == "infection" or source == "trail" then self:_vacuole_charge(enemy) end
-    self:_feedback("hit", enemy.pos, dealt)
+    local style=strike or (source=="devour" and "devour") or (source=="tentacle" and "tentacle")
+    if style then Melee.contact(self,enemy,style,exposed) end
+    self:_feedback("hit", enemy.pos, dealt,style or "")
     enemy.popup_damage = (enemy.popup_damage or 0) + dealt
     if self.elapsed - (enemy.popup_at or -1) >= 0.24 and enemy.popup_damage >= 0.8 then
         self:_effect("damage", enemy.pos, 0, 0.75, { amount = enemy.popup_damage, player = false })
@@ -918,7 +921,6 @@ function Combat:activate_form_ability(x,y)
     return true
 end
 
--- Подшаги рывка проходят штатные проверки рельефа и тел.
 local function bite_contact(self,target,dealt)
     if dealt>0 then
         local angle=V.angle(target.pos.x-self.player.x,target.pos.y-self.player.y)
@@ -927,6 +929,7 @@ local function bite_contact(self,target,dealt)
     end
 end
 
+-- Подшаги рывка проходят штатные проверки рельефа и тел.
 function Combat:_advance_dash(dt)
     local action, ability = self.form_action, self:form_ability()
     local travel = min(dt, max(0, ability.duration - action.age)) * ability.distance / ability.duration
@@ -942,7 +945,7 @@ function Combat:_advance_dash(dt)
                 local rank = self.build:rank("devour")
                 if rank > 0 then
                     local bio = contains(self.build:active_synergies(), "enzyme_bite")
-                    local dealt=self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1) * ability.damage_multiplier, "devour")
+                    local dealt=self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1) * ability.damage_multiplier, "devour",nil,"ram")
                     if bio then self:_apply_enzymes(target,3) end
                     if target.kind ~= "boss" and target.hp > 0 and (ability.refund_window or 0)>0 then
                         target.form_dash_until = self.elapsed + ability.refund_window
@@ -1063,6 +1066,9 @@ function Combat:_tentacle(rank, scale, metabolic, combos)
         end
     end
     local crown_limbs = #crown > 0 and min(count, max(#crown, math.floor(count / 2))) or 0
+    -- Все свободные конечности складываются в один короткий кулак.
+    local fist=#targets==1 and crown_limbs==0 and
+        distance_squared(self.player,targets[1].pos)<=(self:body_radius()+targets[1].r+reach*.28)^2
     local portions, grasp = {}, contains(combos, "acid_grasp")
     for limb = 0, count - 1 do
         local target = targets[limb % #targets + 1]
@@ -1070,11 +1076,13 @@ function Combat:_tentacle(rank, scale, metabolic, combos)
         elseif #ordinary > 0 then target = ordinary[(limb - crown_limbs) % #ordinary + 1] end
         if target.crown_time > 0 then target.crown_limbs[#target.crown_limbs + 1] = limb end
         portions[target.id] = (portions[target.id] or 0) + 1
-        self:_effect("lash", self.player, reach, Attack.release, { ["end"] = target.pos, limb = limb, count = count })
+        if not fist then
+            self:_effect("lash", self.player, reach, Attack.release, { ["end"] = target.pos, limb = limb, count = count })
+        end
         if grasp then target.slow, target.grasp = 1.3, 1.3 end
     end
     for _, target in ipairs(targets) do
-        if portions[target.id] then self:hit_enemy(target, damage(rank, 9, 7) * portions[target.id] / count, "tentacle") end
+        if portions[target.id] then self:hit_enemy(target, damage(rank, 9, 7) * portions[target.id] / count, "tentacle",nil,fist and "fist" or nil) end
     end
     if grasp then self:_effect("acid_grasp", self.player, 30, 0.65, { ["end"] = targets[1].pos }) end
 end
@@ -1112,15 +1120,16 @@ function Combat:_cilia(rank, scale, combos)
     for _, enemy in ipairs(self.enemies) do
         local x, y, distance = V.normal(enemy.pos.x - self.player.x, enemy.pos.y - self.player.y)
         if not enemy.captured and distance <= self:_attack_reach(enemy, reach) and x * math.cos(self.facing) + y * math.sin(self.facing) >= 0.5 then
-            self:hit_enemy(enemy, damage(rank, 10, 6), "cilia")
+            self:hit_enemy(enemy, damage(rank, 10, 6), "cilia",nil,"blade")
             touched = true
         end
     end
     if not touched then return end
     self.cooldowns.cilia = 1.4
-    local radius = self:body_radius() * 3
+    local radius = reach
     local finish = offset(self.player, self.facing, radius)
-    self:_effect("cilia", self.player, radius, 0.4, { ["end"] = finish })
+    self:_effect("blades",self.player,reach,.32,{heading=self.facing,power=math.min(8,rank)/8,
+        evolved=self.build:evolved("cilia")})
     if contains(combos, "barbed_cilia") then
         self:_effect("barbed_cilia", self.player, radius, 0.8, { ["end"] = finish })
         local spike_rank = self.build:rank("spikes")

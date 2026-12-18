@@ -5,10 +5,11 @@ local VOICE_CAP = 6
 local GLOBAL_INTERVAL = 0.4
 local PRIORITY = {"miniboss", "danger", "hurt", "level_up", "organ", "heal", "reward", "nest", "biome"}
 local MENU_CUE = {level_up = true, organ = true, heal = true, reward = true, reward_rare = true}
-local WEIGHT = {attack_warning=100,miniboss=90,danger=80,hurt=70,level_up=60,organ=50,heal=40,reward=30,nest=20,biome=10,absorb=1}
+local WEIGHT = {melee=5,attack_warning=100,miniboss=90,danger=80,hurt=70,level_up=60,organ=50,heal=40,reward=30,nest=20,biome=10,absorb=1}
 local PENDING_KIND = {}
 for _, kind in ipairs(PRIORITY) do PENDING_KIND[kind] = true end
 local CUE = {
+    melee = "/audio#melee",
     miniboss = "/audio#miniboss",
     danger = "/audio#danger",
     hurt = "/audio#hurt",
@@ -26,6 +27,7 @@ local CUE = {
     movement = "/audio#movement",
 }
 local INTERVAL = {
+    melee = .19,
     warning = 1.4, attack_warning = 0.85, hurt = 0.85, reward = 1.2, absorb = 0.65,
     level_up = 0.6, organ = 0.6, heal = 0.7, nest = 1.0, biome = 3.0,
 }
@@ -33,6 +35,7 @@ local INTERVAL = {
 local CLIP_GAIN = {hurt_projectile=.21, hurt_toxin=.28}
 local ABSORB_SPEED={.96,1.02,1.06}
 local GAIN = {
+    melee = .31,
     warning = .28, attack_warning = .38, hurt = .35, reward = .22, absorb = .16,
     level_up = .34, organ = .29, heal = .29, nest = .32, biome = .25,
 }
@@ -137,6 +140,8 @@ local function play(self, kind, now, event)
     chosen.url, chosen.started, chosen.weight = CUE[clip], now, weight
     local speed=1
     if event.note then speed=2^((event.note-12)/12)
+    elseif kind=="melee" then
+        speed=event.source=="blade" and 1.24 or (event.source=="ram" and .76 or .96)
     elseif kind=="absorb" then
         self.absorb_serial=self.absorb_serial%#ABSORB_SPEED+1
         speed=ABSORB_SPEED[self.absorb_serial]
@@ -145,7 +150,8 @@ local function play(self, kind, now, event)
     if kind=="attack_warning" or kind=="miniboss" or kind=="danger" then
         self.duck_until=math.max(self.duck_until,now+.65)
     end
-    self.last[group], self.last_global = now, now
+    self.last[group]=now
+    if kind~="melee" then self.last_global=now end
     return true
 end
 
@@ -165,7 +171,7 @@ function Audio:consume(sim, enabled, paused, dt)
         return
     end
 
-    local absorb, attack_warning
+    local absorb, attack_warning, melee
     for _, event in ipairs(sim.feedback) do
         local kind = event.kind
         if PENDING_KIND[kind] then
@@ -177,6 +183,8 @@ function Audio:consume(sim, enabled, paused, dt)
                 self.pending[kind] = {event = event, time = now}
             end
         elseif kind == "attack_warning" then attack_warning = event
+        elseif kind=="hit" and event.source and event.source~="" then
+            if not melee or event.amount>melee.amount then melee=event end
         elseif kind == "absorb" then absorb = event end
     end
     set_paused(self, not not (paused or sim.paused))
@@ -189,6 +197,7 @@ function Audio:consume(sim, enabled, paused, dt)
         local pending = self.pending[kind]
         if pending and now - pending.time > 1.5 then self.pending[kind] = nil end
     end
+    if melee and not self.paused then play(self,"melee",now,melee) end
     if now - self.last_global < GLOBAL_INTERVAL - 0.000001 then return end
     for _, kind in ipairs(PRIORITY) do
         local pending = self.pending[kind]

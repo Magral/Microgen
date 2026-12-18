@@ -1,3 +1,4 @@
+local Melee=require "main.run.melee"
 local Stagger = require "main.run.boss_stagger"
 local Art = require "main.arena_art"
 local BodyArt = require "main.body_art"
@@ -610,6 +611,12 @@ function Scene:draw_body(sim, actor, is_player, serial)
     local amplitude=is_player and .014 or (self.dense_combat and .005 or .009)
     local breath_x,breath_y=breathing_shape(phase,actor.id or serial or 1,amplitude)
     local impact_x,impact_y=damage_shape(is_player and self.reaction or 0)
+    if not is_player and not actor.captured then
+        local force,dx,dy=Melee.recoil(sim,actor)
+        x,y=x+dx*self.scale,y-dy*self.scale
+        local squash=.16*force
+        impact_x,impact_y=impact_x*(1-squash),impact_y/(1-squash)
+    end
     local stretch = self.scale*radius/source_radius*shrink
     local motion=Tissue.motion(self.motions[actor],self.dt,actor.pos.x,actor.pos.y,genome,is_player and sim.facing or nil)
     self.motions[actor]=motion

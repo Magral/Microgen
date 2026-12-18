@@ -229,6 +229,19 @@ public final class Updater {
         return Arrays.asList(a).containsAll(Arrays.asList(b));
     }
 
+    /** Уважаем системную настройку тактильного отклика, без разрешения VIBRATE. */
+    public static int haptic(final Activity activity) {
+        activity.runOnUiThread(new Runnable() {
+            @Override public void run() {
+                if (activity.hasWindowFocus() && !activity.isFinishing()) {
+                    activity.getWindow().getDecorView().performHapticFeedback(
+                            android.view.HapticFeedbackConstants.KEYBOARD_TAP);
+                }
+            }
+        });
+        return 0;
+    }
+
     public static int status(Activity activity) { return state; }
 
     public static int install(Activity activity) {

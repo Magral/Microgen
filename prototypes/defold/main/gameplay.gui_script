@@ -33,16 +33,17 @@ local Panels = require "main.run.panels"
 local Save = require "main.run.save_store"
 local Scene = require "main.run.scene"
 local Simulation = require "main.run.simulation"
+local Melee = require "main.run.melee"
 local Tissue = require "main.tissue_motion"
 
 local WIDTH, HEIGHT = Interface.width, Interface.height
 local UPDATE_NOTES = {
+    {version="1.5.29",title="Инстинкт хищника",
+        body="Щупальца складываются в кулак вблизи одиночной цели. Реснички бьют хитиновыми лезвиями. Ярость хищника даёт таран."},
     {version="1.5.28",title="Живые маршруты",
         body="Карта ведёт по разведанным проходам. Закрепи остановку, собери пищу во время цветения и вернись к цели. Амёба стала округлее."},
     {version="1.5.27",title="Полевой журнал",
         body="Открой журнал на паузе. Узнай цель ступени, когда начнётся охота и как уклониться от залпа босса. Изучи открытия семейства."},
-    {version="1.5.26",title="Цветение и трофей архитектора",
-        body="Циста распускается шестью лепестками. Амёб легче различить по форме и ядрам. Трофей босса расширяет тело и запас семейства."},
 }
 
 -- Ограничитель движка, не связанный с частотой обновления дисплея.
@@ -1273,9 +1274,11 @@ function App:pause(from_journal)
         function() toggle("audio_enabled") end,false,.82)
     ui:button(1031,275,330,70,self.show_metrics and "FPS · включён" or "FPS · выключен",
         function() toggle("show_metrics") end,false,.82)
-    ui:button(834,174,718,68,"Сохранить и выйти",function()
+    ui:button(637,174,330,68,self.haptics and "Вибрация · вкл." or "Вибрация · выкл.",
+        function() toggle("haptics") end,false,.82)
+    ui:button(1031,174,330,68,"Сохранить и выйти",function()
         if self:save_run() then self.sim=nil;self:show_home() end
-    end,false,.91)
+    end,false,.76)
 
     ui:surface(1705,499,786,768,"card")
     local glow=ui:image("cells","surge",1705,552,520,520)
@@ -2022,7 +2025,7 @@ end
 local function prepare_visual_capture(app,scene_name)
     scene_name=scene_name or "run"
     local journal_scene=({field_pause=0,field_route=1,field_combat=2,field_collection=3,field_synergy=5})[scene_name]
-    local organ_capture=scene_name:match("^arm_") or scene_name:match("^spike_") or scene_name:match("^bite_")
+    local organ_capture=scene_name:match("^arm_") or scene_name:match("^spike_") or scene_name:match("^bite_") or scene_name:match("^melee_")
     local cyst_capture=({cyst_wait=3,cyst_break=3,cyst_rare=1,cyst_epic=2,cyst_legend=3,cyst_legend_peak=3})[scene_name]
     local boss_phase_capture=({boss_phase1=1,boss_phase2=2,boss_phase3=3,boss_weak=2,boss_stun=2})[scene_name]
     local burst=({burst_predator="predator",burst_toxic="toxic",burst_colony="colony"})[scene_name]
@@ -2544,6 +2547,7 @@ function init(self)
         app.native_audio_smoke=require("main.run.audio_native_smoke").new()
     end
     app.audio_enabled=app.store.profile.audio_enabled~=false
+    app.haptics=app.store.profile.haptics==true
     app.show_metrics=app.store.profile.show_metrics~=false
     app.diag=Diagnostics.new()
     app.driver=graphics.get_adapter_info().family or "GPU"
@@ -3871,7 +3875,7 @@ function update(self,dt)
                 assert(counts.organisms==0 and counts.colonies==4 and counts.nests==0 and counts.landmark_nodes==4,
                     "Сцена колоний должна отрисовать четыре варианта без игрока и гнёзд")
                 print("MICROGEN VISUAL CAPTURE READY scene=colonies seed=147 stage=4 level=41 colonies=4")
-            elseif app.capture_scene:match("^arm_") or app.capture_scene:match("^spike_") or app.capture_scene:match("^bite_") then
+            elseif app.capture_scene:match("^arm_") or app.capture_scene:match("^spike_") or app.capture_scene:match("^bite_") or app.capture_scene:match("^melee_") then
                 assert(counts.player==1 and counts.organisms>=2)
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." seed=147 stage=4")
             elseif app.capture_scene:match("^cyst_") then
@@ -4058,7 +4062,9 @@ function update(self,dt)
     if app.screen=="run" then
         local dx,dy=app:drive()
         local rewards_before=#sim.reward_queue
-        sim:step(math.min(.1,dt),dx,dy,not app.cruise)
+        local step=Melee.advance(sim,math.min(.1,dt))
+        sim:step(step,dx,dy,not app.cruise)
+        Melee.haptic(step,sim,app.haptics,app.focused,microgen_updater)
         if #sim.reward_queue>rewards_before then app.deferred_choices=false end
         if app.cruise and (sim.stage_transition or #sim.reward_queue>rewards_before or sim.outcome~="") then
             app:stop_cruise()

@@ -130,7 +130,57 @@ function Effects.draw(scene, sim, fx)
     local alpha = sin(pi * t)^0.65
     local r = fx.r or 22
 
-    if kind == "electric" or kind == "enzymes" or kind == "cilia" then
+    if kind=="blades" then
+        local reach=r*(.86-.32*t*t)
+        local width=28+fx.power*36
+        local n=scene.dense_combat and 4 or 7
+        local tint=fx.evolved and "ffd382" or "92f5df"
+        for i=1,n do
+            local a=fx.heading+((i-.5)/n-.5)*2.09
+            local edge=offset(p,a,reach)
+            scene:draw_combat(scene.effects,"projectile",edge,reach*3.1/n,width,
+                rgb(tint,q),a+pi*.5)
+            if not scene.dense_combat then
+                local root=offset(p,a-.28,reach*.32)
+                filament(scene,"thread_1",root,edge,width*.94,tint,q*.97)
+            end
+        end
+        local sweep=fx.heading-1.04+2.08*clamp(t*2.7)
+        local point_end=offset(p,sweep,reach)
+        filament(scene,"thread_0",offset(p,sweep-.4,reach*.32),point_end,width*1.6,"fffacf",q)
+        if fx.evolved then wave(scene,"membrane",point_end,width*.66,tint,q,sweep) end
+    elseif kind=="impact" then
+        local axis=fx.heading
+        local size=r*(.28+fx.power*.18)
+        local tint=fx.critical and "ffae58" or (fx.evolved and "ffe692" or "9cffe2")
+        if fx.style=="fist" then
+            local hand=mix(p,fx.origin,t*t)
+            local base=mix(fx.origin,hand,.32)
+            filament(scene,"thread_0",base,hand,size*2.4,tint,q)
+            wave(scene,"membrane",hand,size,tint,q,axis,.94)
+            scene:draw_effect(scene.effects,"surge",hand,size*1.28,rgb(tint,.92*q),axis)
+            for i=-1,1 do
+                local knuckle=offset(hand,axis+i*.78,size*.68)
+                speck(scene,knuckle,size*.42,"efffca",q)
+            end
+        elseif fx.style=="ram" then
+            for side=-1,1,2 do
+                local flank=offset(fx.origin,axis+side*pi*.5,r*.86)
+                filament(scene,"thread_0",offset(flank,axis,-r*1.5),flank,r*.44,"ff905f",q)
+                filament(scene,"thread_1",flank,p,r*.62,"ffde86",q)
+            end
+            wave(scene,"ring",p,r*(.58+t),"ffcb84",q,axis,.54)
+        end
+        local rays=fx.critical and 6 or 3
+        if scene.dense_combat then rays=fx.critical and 3 or 1 end
+        for i=1,rays do
+            local a=axis+(i-(rays+1)*.5)*.8
+            local start=offset(p,a,size*(.18+t))
+            local finish=offset(p,a,size*(1.15+t*1.45)*(fx.critical and 1.55 or 1))
+            filament(scene,"thread_0",start,finish,size*.44,tint,q*q)
+        end
+        if fx.critical then wave(scene,"ring",p,size*(1.1+t*2),tint,q,axis) end
+    elseif kind == "electric" or kind == "enzymes" or kind == "cilia" then
         local color = kind == "electric" and "a6e5ef" or kind == "enzymes" and "ebc787" or "b1e8c9"
         if kind == "electric" then
             local frame = bolt_frames[math.floor(t * 20) % #bolt_frames + 1]

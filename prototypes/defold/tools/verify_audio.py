@@ -9,7 +9,7 @@ import wave
 ROOT = Path(__file__).resolve().parents[1]
 AUDIO = ROOT / "main/audio"
 EXPECTED = {
-    "absorb", "attack_warning", "biome", "danger", "heal", "hurt",
+    "melee", "absorb", "attack_warning", "biome", "danger", "heal", "hurt",
     "hurt_projectile", "hurt_toxin", "level_up", "miniboss", "movement",
     "nest", "organ", "reward", "reward_rare",
 }
@@ -56,7 +56,7 @@ def main():
                     f"{name}: скачок на границе клипа")
         print(f"MICROGEN MG16 WAV {name} seconds={duration:.3f} rate={rate} "
               f"peak={peak:.4f} rms_db={db:.2f} sha={digest}")
-    print("MICROGEN MG16 WAV READY clips=15 pcm16=1 clipping=0")
+    print("MICROGEN MG16 WAV READY clips=16 pcm16=1 clipping=0")
 
 
 if __name__ == "__main__":

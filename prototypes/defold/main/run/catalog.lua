@@ -4,14 +4,14 @@ local M = {}
 M.ORGAN_IDS = { "tentacle", "acid", "spikes", "pulse", "division", "trail", "infection", "cilia", "enzymes", "electric", "barrier", "devour", "chemoreceptor_ridge", "osmotic_vacuole", "synaptic_node" }
 
 M.ORGANS = {
-    tentacle = { name = "Щупальца", branch = "predator", desc = "Хлещут ближайших врагов. Каждый ранг добавляет рабочее щупальце. Суммарная сила залпа распределяется между ними.", color = "6ef1cb" },
+    tentacle = { name = "Щупальца", branch = "predator", desc = "Хлещут врагов. Вблизи бьют одиночную цель кулаком-ложноножкой. Каждый ранг добавляет рабочее щупальце. Суммарная сила залпа распределяется между ними.", color = "6ef1cb" },
     acid = { name = "Кислотная оболочка", branch = "toxic", desc = "Растворяет врагов рядом с телом.", color = "c3f56e" },
     spikes = { name = "Шипы", branch = "predator", desc = "Выстреливают веером в ближайшую цель.", color = "f4d394" },
     pulse = { name = "Сокращение мембраны", branch = "predator", desc = "Отталкивает врагов круговой волной.", color = "98caff" },
     division = { name = "Деление", branch = "colony", desc = "Копии кружат вокруг амёбы и атакуют врагов.", color = "e7a7f5", unlock = 8 },
     trail = { name = "Ядовитый след", branch = "toxic", desc = "Оставляет за собой отравленную среду.", color = "9ce57c" },
     infection = { name = "Заражение", branch = "toxic", desc = "Заражает ближайшего врага; инфекция наносит урон со временем.", color = "ffafbf" },
-    cilia = { name = "Ресничный веер", branch = "predator", desc = "Рассекает ткань широким передним веером.", color = "bce9d2" },
+    cilia = { name = "Ресничный веер", branch = "predator", desc = "Хитиновые лезвия рассекают ткань веером перед собой. После эволюции отталкивают цель.", color = "bce9d2" },
     enzymes = { name = "Ферментативные железы", branch = "toxic", desc = "Помечают цель растворяющими ферментами.", color = "f0c575" },
     electric = { name = "Биоразряд", branch = "colony", desc = "Разряд перескакивает между соседними противниками.", color = "9cddf2" },
     barrier = { name = "Сократительный щит", branch = "colony", desc = "Периодически поглощает часть входящего удара.", color = "b6bdec" },
@@ -60,7 +60,7 @@ M.FORM_SPECIALIZATIONS = {
         attack = { sources = { devour = true }, damage_multiplier = 1.10 },
         ability = {
             id = "predator_primordial_rage", name = "Первобытная ярость", cooldown = 55, icon = "devour", color = "ffbd88",
-            desc = "Рывок с тройным усиленным укусом; затем урон пасти повышается на 60% на 5 секунд.",
+            desc = "Таран с утроенным уроном укуса; затем урон пасти повышается на 60% на 5 секунд.",
             distance = 96, duration = 0.24, refund_window = 0, damage_multiplier = 3,
             frenzy_multiplier = 1.60, frenzy_duration = 5,
         },

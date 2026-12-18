@@ -79,6 +79,13 @@ function M.run()
     assert(calls[#calls].url=="/audio#reward_rare" and calls[#calls].speed==.94)
     audio:stop()
     assert(audio.duck_until==0 and audio.absorb_serial==0 and #audio.voices==6)
+    local n=#calls
+    local contacts={{kind="hit",amount=6,source="blade"},{kind="hit",amount=15,source="ram"}}
+    step(.1,contacts)
+    step(.05,contacts)
+    step(.3,contacts,true)
+    step(.3,contacts,false,false)
+    assert(#calls==n+1 and calls[n+1].url=="/audio#melee" and calls[n+1].speed==.76)
     print("MICROGEN MG29 AUDIO POLISH READY variants=3 legendary=1 duck=1 recovery=1")
     print("MICROGEN MG16 AUDIO MIX READY variants=3 voices=6 priority=1 pause=1")
     print("MICROGEN MG16 AUDIO GAIN READY variants=3 reward_menu=1 completion=1")

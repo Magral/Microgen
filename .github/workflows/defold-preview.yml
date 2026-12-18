@@ -152,11 +152,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.27'
-          STABLE_UPDATE_CODE: '177'
-          STABLE_UPDATE_ASSET: '898746650'
+          STABLE_UPDATE_VERSION: '1.5.28'
+          STABLE_UPDATE_CODE: '178'
+          STABLE_UPDATE_ASSET: '900974603'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: 3c97a172105c73a9c42331c2701015468d24c35cb7e577006dc4f0aaa258763c
+          STABLE_UPDATE_SHA256: b956d7866f738232ebb619dae61062851edb1d9bd4da2ce7b7cce411429df67e
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
@@ -458,7 +458,7 @@ jobs:
                 grep -Fq "MICROGEN MG45 JOURNAL READY" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
-                  grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log" || ready=0
+                  grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=15 completion=15 movement=1" "$log" || ready=0
                 fi
                 if (( ready )); then break; fi
                 kill -0 "$pid"
@@ -564,6 +564,7 @@ jobs:
                 test "$(grep -c 'MICROGEN MG33 READY' "$log")" -eq 3
                 test "$(grep -c 'MICROGEN MG34 READY' "$log")" -eq 1
                 test "$(grep -c 'MICROGEN MG36 READY' "$log")" -eq 1
+                test "$(grep -c 'MICROGEN MG57 MELEE READY fist=1 blade=1 ram=1' "$log")" -eq 1
                 test "$(grep -c 'MICROGEN PAIRED RESULT comparison=MG33_' "$log")" -eq 18
                 test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 71
                 test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 22
@@ -592,8 +593,8 @@ jobs:
                 grep -Fq "MICROGEN MG29 AUDIO POLISH READY variants=3 legendary=1 duck=1 recovery=1" "$log"
                 grep -Fq "MICROGEN MG29 LOCAL LABEL READY limit=128 blocked=1" "$log"
                 grep -Fq "MICROGEN MG30 COLONY ENTRY READY approach=1 auto=1 rearm=1 priority=1" "$log"
-                grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=14 completion=14 movement=1" "$log"
-                test "$(grep -c 'MICROGEN MG16 NATIVE CUE READY clip=' "$log")" -eq 14
+                grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=15 completion=15 movement=1" "$log"
+                test "$(grep -c 'MICROGEN MG16 NATIVE CUE READY clip=' "$log")" -eq 15
                 grep -Fq "MICROGEN MG17 TOXIN LIMIT READY forms=3 early=1 single=1 overlap=1 expiry=1 safe=1" "$log"
                 grep -Fq "MICROGEN MG17 REACTOR READY early=1 unevolved=1 toxin=1 projectile=1 armor=1 restore=1 cocoon=1" "$log"
                 grep -Fq "MICROGEN MG17 PREDICTIVE PILOT READY inertia=1 dodge=1 expiry=1 healing=1" "$log"
@@ -1051,7 +1052,7 @@ jobs:
 
       - name: Capture MG36 organ attacks
         if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg36-capture]') }}
-        timeout-minutes: 3
+        timeout-minutes: 7
         working-directory: prototypes/defold
         run: |
           mkdir -p "$RUNNER_TEMP/defold-smoke/mg36"
