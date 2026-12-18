@@ -12,7 +12,9 @@ function M.contact(sim,enemy,kind,critical)
     local heavy=strength[kind]
     local boss=enemy.kind=="boss" or enemy.kind=="miniboss"
     local evolved=sim.build:evolved(organ[kind] or kind)
-    if heavy and (kind=="ram" or evolved) and not boss and enemy.hp>0 and (enemy.crown_time or 0)<=0 and (enemy.grasp or 0)<=0 then
+    -- Не выбиваем из пасти доступную для поглощения добычу.
+    if heavy and (kind=="ram" or evolved) and not boss and (enemy.crown_time or 0)<=0
+        and (enemy.grasp or 0)<=0 and sim:_blocks_body(enemy,sim:body_radius()) then
         local force=heavy*math.min(1,sim:body_radius()/math.max(1,enemy.r))
         local old=enemy.impulse or V.point()
         enemy.impulse=V.point(old.x+x*force,old.y+y*force)

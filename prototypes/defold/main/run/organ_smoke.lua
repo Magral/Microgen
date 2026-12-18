@@ -86,12 +86,16 @@ local function check_melee()
     assert(effect(sim,"impact").critical and not edge.impulse and sim.hitstop==.025)
     sim.enemies,sim.effects={},{}
     local evolved=target(110,0)
+    local food=target(75,0)
+    food.r=sim:body_radius()*.5
+    evolved.r=sim:body_radius()
     sim.build.organs.cilia=8
     sim.build.stats.evolutions.cilia=true
     sim:_cilia(8,1,{})
-    assert(evolved.impulse.x>0 and effect(sim,"blades").evolved)
+    assert(not food.impulse and evolved.impulse.x>0 and effect(sim,"blades").evolved)
     sim.enemies,sim.effects={},{}
     local victim=target(sim:body_radius()+12,0)
+    victim.r=sim:body_radius()
     ram(sim)
     assert(effect(sim,"impact").style=="ram")
     assert(victim.impulse.x>0)
