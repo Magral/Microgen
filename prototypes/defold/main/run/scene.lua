@@ -15,6 +15,8 @@ local GuiPool = require "visual_core.gui_pool"
 local OrganicMotion = require "visual_core.organic_motion"
 local Lifecycle = require "main.run.tissue_lifecycle"
 local Decals = require "main.run.biome_decals"
+local Routes=require "main.run.routes"
+local offset=require("main.run.combat_math").offset
 
 local Scene = {}
 Scene.__index = Scene
@@ -916,6 +918,27 @@ function Scene:render(sim, breakup_time, camera)
             local a=time*1.8+i*2.0944
             local dot={x=p.x+math.cos(a)*76,y=p.y+math.sin(a)*76}
             self:draw_effect(self.fields,"surge",dot,24,vmath.vector4(.46,1,.92,.72))
+        end
+    end
+    local contest=sim.food_contest
+    if contest and contest.status~="collected" and Routes.food_contest(sim) then
+        local pulse=.5+.5*math.sin(time*2.1)
+        local halo=(91+8*pulse)/.44
+        self:draw_combat(self.fields,"corona",contest.pos,halo,halo,
+            vmath.vector4(1,.66,.30,.10+.06*pulse),time*.035)
+        local ring=(60+4*pulse)/.44
+        self:draw_combat(self.fields,"ring",contest.pos,ring,ring,
+            vmath.vector4(1,.83,.47,.23),-time*.08)
+        if contest.status=="active" then
+            self:draw_combat(self.fields,"membrane",contest.pos,47/.44,47/.44,
+                vmath.vector4(.98,.51,.28,.15),0)
+        elseif contest.status=="dormant" and Routes.food_contest(sim) then
+            for index=0,5 do
+                local p=offset(contest.pos,index*TAU/6,38+index%2*13)
+                local icon={x=p.x,y=p.y+math.sin(time*2.4+index)*2}
+                self:draw_atlas(self.objects,"collectibles",index%2==0 and "dna" or "bio",
+                    icon,17,17,vmath.vector4(1,1,1,.86),0)
+            end
         end
     end
     for _,pickup in ipairs(sim.pickups) do

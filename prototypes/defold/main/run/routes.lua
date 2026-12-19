@@ -7,7 +7,8 @@ local names={nest="Гнездо",cyst="Циста",colony="Колония",food=
     boss="Главная угроза",mini="Мини-босс"}
 local function distance2(a,b) return (a.x-b.x)^2+(a.y-b.y)^2 end
 local function marker(kind,obj,index)
-    return {kind=kind,pos=obj.pos,id=index or obj.id,name=names[kind]}
+    return {kind=kind,pos=obj.pos,id=index or obj.id,name=obj.food_contest_route and obj.name or names[kind],
+        food_contest_id=obj.food_contest_id,food_contest_route=obj.food_contest_route}
 end
 local function known(s,p) return State.discovered(s,s.world,p) end
 local function available(s,kind,obj)
@@ -16,6 +17,9 @@ local function available(s,kind,obj)
     if kind=="cyst" then return State.cyst_available(obj) end
     if kind=="colony" then return distance2(s.player,obj.pos)>150^2 end
     if obj.captured then return false end
+    if kind=="food" and obj.food_contest_id then
+        return s.food_contest and obj.food_contest_id==s.food_contest.id and s.food_contest.status~="collected"
+    end
     local zone=s.world:biome(obj.pos.x,obj.pos.y)
     local event=Events.at(s.world,s.ecosystem.tick,zone)
     if kind=="food" then
@@ -62,9 +66,14 @@ local function resolve(s)
     if k=="nest" or k=="colony" then
         local obj=(k=="nest" and s.world.nests or s.world.colonies)[pin.id]
         if available(s,k,obj) then return obj end
+    elseif k=="food" and s.food_contest and pin.id==s.food_contest.route_id then
+        local obj=R.food_contest(s)
+        if available(s,k,obj) then return obj end
     else
         local items=k=="cyst" and s.cysts or k=="food" and s.pickups or k=="remains" and s.remains
-        if not items or (k~="cyst" and (type(pin.finish)~="number" or pin.finish<=s.ecosystem.tick)) then return end
+        local guarded=k=="food" and s.food_contest and s.food_contest.status~="collected"
+        if not items or (k~="cyst" and not guarded
+            and (type(pin.finish)~="number" or pin.finish<=s.ecosystem.tick)) then return end
         for _,obj in ipairs(items) do
             if obj.id==pin.id and available(s,k,obj) then return obj end
         end
@@ -85,6 +94,13 @@ function R.pin(s,item)
         s.route_pin={stage=s.stage_index,kind=item.kind,id=item.id,finish=item.finish}
         R.refresh(s)
     end
+end
+
+function R.food_contest(s)
+    local e=s.food_contest
+    if not e or e.status=="collected" or not known(s,e.pos) then return end
+    local name=e.status=="active" and "Охраняемая пища" or e.status=="cleared" and "Скопление пищи" or "Пищевая точка"
+    return {kind="food",pos=e.pos,id=e.route_id,name=name,food_contest_id=e.id,food_contest_route=true}
 end
 
 -- Координаты Grid начинаются с единицы. В кэше нет ссылок на сохранение.
@@ -158,6 +174,8 @@ function R.options(s)
     local event,hint=R.opportunity(s)
     local options={}
     if event then options[1]=event end
+    local contest=R.food_contest(s)
+    if contest then options[#options+1]=contest end
     local function add(kind,list,indexed)
         for i,obj in ipairs(list) do
             if available(s,kind,obj) then options[#options+1]=marker(kind,obj,indexed and i or nil) end

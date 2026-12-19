@@ -7,6 +7,7 @@ local Stats = require("main.run.combat_stats")
 local Size = require("main.run.size_rules")
 local V = require("main.run.combat_math")
 local Evolution = require("main.run.evolution_rules")
+local FoodContest=require "main.run.food_contest"
 local Combat = {}
 
 local min, max, exp = math.min, math.max, math.exp
@@ -83,6 +84,7 @@ end
 function Combat:_enemy_label(enemy)
     if enemy.kind == "boss" then return enemy.title or "Архицит" end
     if enemy.kind == "miniboss" then return enemy.title or "Минибосс" end
+    if enemy.food_guard then return "Страж пищи" end
     if enemy.kind == "spitter" then return "Плюющая амёба" end
     return enemy.r > self:body_radius() * 1.08 and "Крупная амёба" or "Враждебная амёба"
 end
@@ -718,7 +720,7 @@ function Combat:_update_enemy(i, dt, radius, safe)
     end
     local x, y, distance = V.normal(self.player.x - enemy.pos.x, self.player.y - enemy.pos.y)
     local elite = enemy.kind == "boss" or enemy.kind == "miniboss"
-    if distance > 1600 and not elite and not enemy.resident_id then
+    if distance > 1600 and not elite and not enemy.resident_id and not enemy.food_guard then
         table.remove(self.enemies, i)
         return
     end
@@ -763,6 +765,13 @@ function Combat:_update_enemy(i, dt, radius, safe)
         dx, dy = dx * 0.25 + mx * rules.pull * 1.35, dy * 0.25 + my * rules.pull * 1.35
     elseif distance < pull_range and rules.pull > 0 then
         dx, dy = dx + x * rules.pull, dy + y * rules.pull
+    end
+    if enemy.food_guard then
+        local mode=FoodContest.mode(enemy,self.player)
+        if mode=="return" then
+            dx,dy=V.normal(enemy.guard_pos.x-enemy.pos.x,enemy.guard_pos.y-enemy.pos.y)
+            dx,dy=dx*speed,dy*speed
+        elseif mode=="stay" then dx,dy=0,0 end
     end
     if enemy.impulse then
         local decay = exp(-dt / 0.25)

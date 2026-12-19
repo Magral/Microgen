@@ -58,9 +58,14 @@ end
 function Journal.route(sim)
     local rows={Journal.goal(sim),nearby(sim),zone_card(sim,1),zone_card(sim,2)}
     local event,hint=Routes.opportunity(sim)
+    local contest=Routes.food_contest(sim)
     if event then
         local zone=sim.world:biome(event.pos.x,event.pos.y)
         rows[zone+2].extra=event.name.." · выбери на карте"
+    elseif contest then
+        local zone=sim.world:biome(contest.pos.x,contest.pos.y)
+        rows[zone+2].extra=contest.status=="active" and "Охраняемая пища · вымани стража или обойди"
+            or contest.status=="cleared" and "Скопление пищи · цель на карте" or "Пищевая точка · выбери на карте"
     elseif hint then rows[2].extra=hint end
     return rows
 end

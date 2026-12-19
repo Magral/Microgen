@@ -11,6 +11,7 @@ SCENES = (
     "body_menu", "inventory", "colony_menu", "evolution",
     "ultimate_predator", "ultimate_toxic", "ultimate_colony", "ecology",
     "boss_phase1", "boss_phase2", "boss_phase3", "research", "imprints", "family_goals",
+    "food_guard", "food_lure", "food_bypass",
 )
 PROFILES = {
     "standard": (2460, 1080), "wide": (2800, 1080),
@@ -25,12 +26,14 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify(names, read, evolution_textures, legacy=False, legacy_56=False, legacy_68=False, legacy_76=False):
+def verify(names, read, evolution_textures, legacy=False, legacy_56=False, legacy_68=False, legacy_76=False, legacy_80=False):
     scenes = tuple(scene for scene in SCENES
                    if not ((legacy or legacy_56) and scene.startswith("boss_phase"))
                    and not (legacy and scene == "ecology")
                    and not ((legacy or legacy_56 or legacy_68) and scene in {"research", "imprints"})
-                   and not ((legacy or legacy_56 or legacy_68 or legacy_76) and scene == "family_goals"))
+                   and not ((legacy or legacy_56 or legacy_68 or legacy_76) and scene == "family_goals")
+                   and not ((legacy or legacy_56 or legacy_68 or legacy_76 or legacy_80)
+                            and scene in {"food_guard", "food_lure", "food_bypass"}))
     expected = {f"visual-{scene}-{profile}" for scene in scenes for profile in PROFILES}
     actual = {Path(name).stem for name in names if name.startswith("visual-") and name.endswith(".png")}
     require(actual == expected, f"Неверный набор PNG: отсутствуют {sorted(expected - actual)}, лишние {sorted(actual - expected)}")
@@ -64,6 +67,10 @@ def verify(names, read, evolution_textures, legacy=False, legacy_56=False, legac
                 require("legacy=ready focus=colony pending=2" in log, f"{stem}: нет подтверждения наследия")
             if scene == "family_goals":
                 require("goals=4 progress=2,5,1,3" in log, f"{stem}: нет подтверждения целей семьи")
+            if scene in {"food_guard", "food_lure"}:
+                require("food=6 guard=true" in log, f"{stem}: нет охранника или набора пищи")
+            if scene == "food_bypass":
+                require("food=0 guard=false" in log, f"{stem}: обход активировал encounter")
             if scene == "evolution":
                 match = re.search(r"MICROGEN MENU PROFILE scene=evolution .*?builds=(\d+)\b", log)
                 require(match and int(match.group(1)) == evolution_textures,
@@ -81,15 +88,16 @@ def main():
     history.add_argument("--legacy-56", action="store_true", help="Историческая матрица MG-13 без фаз боссов")
     history.add_argument("--legacy-68", action="store_true", help="Историческая матрица MG-14 без наследия")
     history.add_argument("--legacy-76", action="store_true", help="Историческая матрица MG-15 без целей семейства")
+    history.add_argument("--legacy-80", action="store_true", help="Историческая матрица MG-15 без пищевых encounter")
     args = parser.parse_args()
     if args.source.is_dir():
         verify([entry.name for entry in args.source.iterdir() if entry.is_file()],
-               lambda name: (args.source / name).read_bytes(), args.evolution_textures, args.legacy_52, args.legacy_56, args.legacy_68, args.legacy_76)
+               lambda name: (args.source / name).read_bytes(), args.evolution_textures, args.legacy_52, args.legacy_56, args.legacy_68, args.legacy_76, args.legacy_80)
     else:
         with zipfile.ZipFile(args.source) as archive:
             names = archive.namelist()
             require(len(names) == len(set(names)), "Повторяющиеся имена в архиве")
-            verify(names, archive.read, args.evolution_textures, args.legacy_52, args.legacy_56, args.legacy_68, args.legacy_76)
+            verify(names, archive.read, args.evolution_textures, args.legacy_52, args.legacy_56, args.legacy_68, args.legacy_76, args.legacy_80)
 
 
 if __name__ == "__main__":

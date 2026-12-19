@@ -3396,6 +3396,7 @@ end
 
 function M.run()
     require("main.run.colony_entry").test()
+    require("main.run.food_contest_smoke").run()
     require("main.run.audio_smoke").run()
     validate_lineage()
     validate_rare_encounters()

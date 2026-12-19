@@ -489,6 +489,17 @@ function Effects.draw_enemy_marker(scene, sim, actor, time)
     if kind ~= "prey" and kind ~= "hunter" and kind ~= "spitter" and kind ~= "miniboss" then return end
     if actor.captured or not actor.hp or actor.hp <= 0 or not actor.max_hp then return end
     local scale = max(0.01, scene.scale)
+    if actor.food_guard then
+        local pulse=.5+.5*sin(time*2.4)
+        wave(scene,"corona",actor.pos,actor.r*(1.55+.10*pulse),"ffb56f",.25+.08*pulse,time*.08)
+        wave(scene,"ring",actor.pos,actor.r*1.30,"ffe0a2",.88,0)
+        if sim:_can_be_absorbed(actor) then
+            wave(scene,"ring",actor.pos,max(actor.r*1.17,25/scale),"70ffbb",.76,0)
+        end
+        scene:draw_world_label(point(actor.pos.x,actor.pos.y-actor.r-22/scale),"СТРАЖ ПИЩИ",
+            rgb("ffe0a2",1),.68)
+        return
+    end
     -- Метка использует те же ограничения, что и фактическое поглощение в бою.
     if sim:_can_be_absorbed(actor) then
         local radius = max(actor.r * 1.23, 25 / scale)

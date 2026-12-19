@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       visual_captures:
-        description: 'Создать 80 игровых кадров (20 сцен, 4 профиля)'
+        description: 'Создать 92 игровых кадра (23 сцены, 4 профиля)'
         type: boolean
         default: false
       verify_optics:
@@ -152,11 +152,11 @@ jobs:
       - name: Compare Android upgrade with previous stable APK
         working-directory: ${{ runner.temp }}/defold-preview
         env:
-          STABLE_UPDATE_VERSION: '1.5.28'
-          STABLE_UPDATE_CODE: '178'
-          STABLE_UPDATE_ASSET: '900974603'
+          STABLE_UPDATE_VERSION: '1.5.29'
+          STABLE_UPDATE_CODE: '179'
+          STABLE_UPDATE_ASSET: '902344117'
           GH_TOKEN: ${{ github.token }}
-          STABLE_UPDATE_SHA256: b956d7866f738232ebb619dae61062851edb1d9bd4da2ce7b7cce411429df67e
+          STABLE_UPDATE_SHA256: 8aa1f2e9da2f29b072eb5ce2a1d68cd38a7d447f87df88ccc4246b5e78ad1f5c
         run: |
           sdk_tools=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f -printf '%h\n' | sort -V | tail -n 1)
           stable_name="Microgen-Defold-${STABLE_UPDATE_VERSION}.apk"
@@ -246,9 +246,9 @@ jobs:
           test "${#executables[@]}" -eq 1
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail -c '
             cd "$(dirname "$1")"
-            # Двадцать сцен на четырёх разрешениях, включая три фазы босса.
-            # Всего 80 PNG; балансная проверка остаётся отдельной.
-            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology boss_phase1 boss_phase2 boss_phase3 research imprints family_goals; do
+            # Двадцать три сцены на четырёх разрешениях, включая три фазы босса
+            # и три варианта пищевого encounter. Балансная проверка отдельная.
+            for scene in run organism nests colonies bosses mutations body_menu inventory colony_menu evolution ultimate_predator ultimate_toxic ultimate_colony ecology boss_phase1 boss_phase2 boss_phase3 research imprints family_goals food_guard food_lure food_bypass; do
               for profile in standard wide taller narrow; do
                 case "$profile" in
                   standard) width=1230; height=540 ;;
@@ -275,6 +275,8 @@ jobs:
                   bosses) expected_marker="MICROGEN VISUAL CAPTURE READY scene=bosses seed=147 stage=4 level=41 boss=1 miniboss=1 spitter=1 telegraphs=ready" ;;
                   mutations) expected_marker="MICROGEN VISUAL CAPTURE READY scene=mutations seed=147 stage=4 level=41 cards=3 volume=3" ;;
                   family_goals) expected_marker="MICROGEN VISUAL CAPTURE READY scene=family_goals seed=147 stage=4 level=41 goals=4 progress=2,5,1,3" ;;
+                  food_guard|food_lure) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 food=6 guard=true" ;;
+                  food_bypass) expected_marker="MICROGEN VISUAL CAPTURE READY scene=food_bypass seed=147 stage=4 level=41 food=0 guard=false" ;;
                   research|imprints) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 legacy=ready focus=colony pending=2" ;;
                   body_menu|inventory|colony_menu|evolution) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 menu=ready" ;;
                   ultimate_predator|ultimate_toxic|ultimate_colony) expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 ultimate=ready" ;;
@@ -325,7 +327,7 @@ jobs:
                 printf "Captured %s/%s (%s)\n" "$scene" "$profile" "$dimensions"
               done
             done
-            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 80
+            test "$(find "$2" -maxdepth 1 -type f -name 'visual-*.png' | wc -l)" -eq 92
           ' bash "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
           python3 tools/verify_visual_captures.py "$RUNNER_TEMP/defold-smoke"
 
@@ -345,7 +347,7 @@ jobs:
         timeout-minutes: 4
         working-directory: prototypes/defold
         run: |
-          # Ручная проверка оптики независима от создания 80 кадров.
+          # Ручная проверка оптики независима от создания кадров сцен.
           if ! command -v xvfb-run >/dev/null || ! command -v xdotool >/dev/null \
               || ! command -v scrot >/dev/null || ! command -v convert >/dev/null \
               || ! command -v identify >/dev/null || ! ldconfig -p | grep "libGLU.so.1" >/dev/null; then
@@ -455,6 +457,7 @@ jobs:
                 grep -Fq "MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG35 READY" "$log" || ready=0
                 grep -Fq "MICROGEN MG52 ROUTES READY pairs=9 restore=1" "$log" || ready=0
+                grep -Fq "MICROGEN MG63-68 FOOD CONTEST READY forms=3 seeds=6 cases=18 reward=18 restore=1 legacy_save=1 capacity=600 outcomes=3 movement=2" "$log" || ready=0
                 grep -Fq "MICROGEN MG45 JOURNAL READY" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
@@ -488,6 +491,7 @@ jobs:
               grep -Fq "MICROGEN SYNERGY EFFECT CARDS READY" "$log"
               grep -Fq "MICROGEN SPITTER TELEGRAPH READY" "$log"
               grep -Fq "MICROGEN MG45 JOURNAL READY forms=3 zones=2 restore=1" "$log"
+              grep -Fq "MICROGEN MG63-68 FOOD CONTEST READY forms=3 seeds=6 cases=18 reward=18 restore=1 legacy_save=1 capacity=600 outcomes=3 movement=2" "$log"
               grep -Fq "MICROGEN UPDATE PATH READY" "$log"
               grep -Fq "MICROGEN MG30 RELEASE NOTES READY latest=1 fallback=1 prerelease=0" "$log"
               grep -Fq "MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1" "$log"
@@ -635,12 +639,68 @@ jobs:
               trap - EXIT
               printf "Passed %s profile (%sx%s)\\n" "$profile" "$width" "$height"
             done
+            # Release evidence: реальные сцены встречи в стандартном профиле.
+            for scene in food_guard food_lure food_bypass; do
+              visual_home="$2/home-food-$scene"
+              visual_log="$2/food-$scene.log"
+              visual_root="$2/food-root-$scene.png"
+              visual_image="$2/food-$scene.png"
+              mkdir -p "$visual_home"
+              if [[ "$scene" == food_bypass ]]; then
+                expected_marker="MICROGEN VISUAL CAPTURE READY scene=food_bypass seed=147 stage=4 level=41 food=0 guard=false"
+              else
+                expected_marker="MICROGEN VISUAL CAPTURE READY scene=$scene seed=147 stage=4 level=41 food=6 guard=true"
+              fi
+              HOME="$visual_home" ALSOFT_DRIVERS=null "$1" --graphics-adapter=opengl \
+                --config=display.width=2460 --config=display.height=1080 \
+                --config=display.window_width=1230 --config=display.window_height=540 \
+                --config=microgen.visual_capture=1 --config=microgen.visual_capture_scene="$scene" > "$visual_log" 2>&1 &
+              pid=$!
+              dump_food_visual_failure() {
+                status=$?
+                if (( status != 0 )); then
+                  echo "Food encounter capture log for $scene:"
+                  cat "$visual_log" 2>/dev/null || true
+                fi
+                kill "$pid" 2>/dev/null || true
+              }
+              trap dump_food_visual_failure EXIT
+              ready=0
+              for attempt in {1..100}; do
+                if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
+                if grep -Fq "$expected_marker" "$visual_log"; then ready=1; break; fi
+                kill -0 "$pid"
+                sleep 0.2
+              done
+              test "$ready" -eq 1
+              window_id=$(xdotool search --onlyvisible --name "^Microgen Defold$" | head -n 1)
+              xdotool windowsize --sync "$window_id" 2460 1080
+              sleep 2
+              kill -0 "$pid"
+              if grep -Eq "ERROR:(SCRIPT|GAMESYS|RENDER)|FATAL" "$visual_log"; then exit 1; fi
+              eval "$(xdotool getwindowgeometry --shell "$window_id")"
+              test "$WIDTH" -eq 2460 && test "$HEIGHT" -eq 1080
+              printf -v crop '%sx%s+%s+%s' "$WIDTH" "$HEIGHT" "$X" "$Y"
+              scrot "$visual_root"
+              convert "$visual_root" -crop "$crop" +repage "$visual_image"
+              dimensions=$(identify -format "%wx%h" "$visual_image")
+              test "$dimensions" = "2460x1080"
+              deviation=$(identify -format "%[standard-deviation]" "$visual_image")
+              awk -v value="$deviation" "BEGIN { exit !(value > 0.01) }"
+              printf "MICROGEN FOOD VISUAL IMAGE READY scene=%s pixels=%s sha=%s\n" \
+                "$scene" "$dimensions" "$(sha256sum "$visual_image" | cut -d' ' -f1)" >> "$visual_log"
+              rm -f "$visual_root"
+              kill -KILL "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+              trap - EXIT
+              printf "Captured food encounter %s (%s)\n" "$scene" "$dimensions"
+            done
           MICROGEN_NATIVE_SMOKE
           bash -n "$RUNNER_TEMP/defold-native-smoke.sh"
           xvfb-run -a -s '-screen 0 2800x1200x24' bash -euo pipefail \
             "$RUNNER_TEMP/defold-native-smoke.sh" "${executables[0]}" "$RUNNER_TEMP/defold-smoke"
 
-      # Только по запросу конкретного этапа: два кадра, не вся матрица из 80.
+      # Только по запросу конкретного этапа: два кадра, не вся матрица сцен.
       - name: Capture dense combat acceptance
         if: ${{ !cancelled() && steps.linux_runtime.outcome == 'success' && github.event_name == 'push' && contains(github.event.head_commit.message, '[mg21-capture]') }}
         timeout-minutes: 3

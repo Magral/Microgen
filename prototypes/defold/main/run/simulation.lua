@@ -13,6 +13,7 @@ local Size = require("main.run.size_rules")
 local V = require("main.run.combat_math")
 local Combat = require("main.run.combat")
 local Stats = require("main.run.combat_stats")
+local FoodContest=require "main.run.food_contest"
 
 local Simulation = {}
 Simulation.__index = function(_, key) return Simulation[key] or Combat[key] end
@@ -349,6 +350,7 @@ function Simulation:_populate_stage()
     self:_create_expansions()
     self:_create_cysts()
     for i = 0, 7 do self:_drop(offset(self.player, i * TAU / 8, rng:randf_range(70, 220)), "dna", 3) end
+    FoodContest.setup(self)
 end
 
 function Simulation:enter_next_stage(prepared_world)
@@ -457,6 +459,7 @@ function Simulation:_update_ecology()
             resident.active = true
         end
     end
+    FoodContest.update(self)
 end
 
 function Simulation:_check_nests()
@@ -1289,7 +1292,7 @@ function Simulation:claim_reward(index, replace_id, award)
 end
 
 local SAVED_KEYS = {
-    "ecosystem", "route_pin",
+    "ecosystem", "route_pin", "food_contest",
     "family_id", "stock_capacity", "run_loadout", "spore_charge", "combat_stats", "last_damage",
     "cysts", "reward_queue", "reward_options", "pending_inventory", "offer_quality", "claimed_rewards", "player_genome",
     "minibosses_spawned", "minibosses_defeated", "stage_index", "best_stage", "stage_transition", "boss_reward", "boss_breakup",
@@ -1405,6 +1408,9 @@ function Simulation.restore(saved)
     end
     for _,cyst in ipairs(self.cysts) do cyst.r=29 end
     self.world.colonies, self.world.nests = copy(saved.colonies or self.world.colonies), copy(saved.nests or self.world.nests)
+    -- Checkpoints created before 1.5.30 have no encounter record. Seed the
+    -- optional site for their current stage without changing RNG or entity IDs.
+    if saved.food_contest==nil then FoodContest.setup(self) end
     self.previous_player = self.player
     self.explored = {}
     for _, key in ipairs(saved.explored or {}) do self.explored[key] = true end
