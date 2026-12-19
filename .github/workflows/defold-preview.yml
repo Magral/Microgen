@@ -457,11 +457,11 @@ jobs:
                 grep -Fq "MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG35 READY" "$log" || ready=0
                 grep -Fq "MICROGEN MG52 ROUTES READY pairs=9 restore=1" "$log" || ready=0
-                grep -Fq "MICROGEN MG63-68 FOOD CONTEST READY forms=3 seeds=6 cases=18 reward=18 restore=1 legacy_save=1 capacity=600 outcomes=3 movement=2" "$log" || ready=0
                 grep -Fq "MICROGEN MG45 JOURNAL READY" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
                   grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=15 completion=15 movement=1" "$log" || ready=0
+                  grep -Fq "MICROGEN MG63-68 FOOD CONTEST READY forms=3 seeds=6 cases=18 reward=18 restore=1 legacy_save=1 capacity=600 outcomes=3 movement=2" "$log" || ready=0
                 fi
                 if (( ready )); then break; fi
                 kill -0 "$pid"
@@ -491,7 +491,6 @@ jobs:
               grep -Fq "MICROGEN SYNERGY EFFECT CARDS READY" "$log"
               grep -Fq "MICROGEN SPITTER TELEGRAPH READY" "$log"
               grep -Fq "MICROGEN MG45 JOURNAL READY forms=3 zones=2 restore=1" "$log"
-              grep -Fq "MICROGEN MG63-68 FOOD CONTEST READY forms=3 seeds=6 cases=18 reward=18 restore=1 legacy_save=1 capacity=600 outcomes=3 movement=2" "$log"
               grep -Fq "MICROGEN UPDATE PATH READY" "$log"
               grep -Fq "MICROGEN MG30 RELEASE NOTES READY latest=1 fallback=1 prerelease=0" "$log"
               grep -Fq "MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1" "$log"
@@ -512,6 +511,7 @@ jobs:
               grep -Fq "MICROGEN MG25 EVENTS READY types=3 deterministic=1 restore=1 bounded=1" "$log"
               if [[ "$profile" == standard ]]; then
                 grep -Fq "MICROGEN BALANCE SMOKE READY" "$log"
+                grep -Fq "MICROGEN MG63-68 FOOD CONTEST READY forms=3 seeds=6 cases=18 reward=18 restore=1 legacy_save=1 capacity=600 outcomes=3 movement=2" "$log"
                 grep -Fq "MICROGEN MG12 SIGNATURE READY pairs=6 forms=3" "$log"
                 grep -Fq "MICROGEN MG12 EVOLUTION CHOICE READY" "$log"
                 grep -Fq "MICROGEN MG12 TEMPORARY CHOICE READY" "$log"
