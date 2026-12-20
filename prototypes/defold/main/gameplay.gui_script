@@ -1443,7 +1443,7 @@ function App:skill_tree(tab,selected_id)
             gui.set_color(hitbox,vmath.vector4(1,1,1,0))
             local node_id=node.id
             ui.buttons[#ui.buttons+1]={node=hitbox,skill_node_id=node_id,callback=function()
-                self.skill_tree(tab,node_id)
+                self:skill_tree(tab,node_id)
             end}
         end
     end
