@@ -2925,9 +2925,14 @@ function init(self)
         end
         for _,button in ipairs(ui.buttons) do
             local pos,size=gui.get_position(button.node),gui.get_size(button.node)
+            local label=button.skill_node_id or button.skill_tree_tab_id or "icon button"
+            if button.text then
+                local ok,text=pcall(gui.get_text,button.text)
+                if ok and type(text)=="string" then label=text end
+            end
             assert(pos.x-size.x/2>=0 and pos.x+size.x/2<=WIDTH
                 and pos.y-size.y/2>=0 and pos.y+size.y/2<=HEIGHT,
-                "Button outside window: "..app.screen.." / "..gui.get_text(button.text))
+                "Button outside window: "..app.screen.." / "..label)
         end
     end
     local function has_modal_text(fragment)
