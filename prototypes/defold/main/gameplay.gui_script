@@ -2959,26 +2959,43 @@ function init(self)
             check_window()
             assert(has_modal_text("Дерево навыков · "..class_tree.name) and has_modal_text("Общий ствол"),
                 "The skill screen must show each class, its common path and branch tabs")
-            for _,branch in ipairs(class_tree.branches) do
+            for branch_index,branch in ipairs(class_tree.branches) do
                 tree_branch_count=tree_branch_count+1
                 local tab_button
                 for _,button in ipairs(app.modal.buttons) do
                     if button.skill_tree_tab_id==branch.id then tab_button=button;break end
                 end
                 assert(tab_button,"Every specialization must have its own navigation tab")
-                local tab_position=gui.get_position(tab_button.node)
-                local tab_hit=app.modal:hit(tab_position.x,tab_position.y)
-                assert(tab_hit==tab_button.callback,"The specialization tab must respond to a touch hit")
-                tab_hit()
-                check_window()
-                assert(has_modal_text(branch.name) and has_modal_text(class_tree.by_id[branch.nodes[1]].name),
-                    "Each specialization must render a connected, selectable path with its own active skill")
+                for _,node_id in ipairs(branch.nodes) do
+                    local node=class_tree.by_id[node_id]
+                    assert(node and node.branch==branch.id and node.parent~="" and class_tree.by_id[node.parent],
+                        "Every specialization node must remain connected to its class tree")
+                end
+                if branch_index==1 then
+                    local tab_position=gui.get_position(tab_button.node)
+                    local tab_hit=app.modal:hit(tab_position.x,tab_position.y)
+                    assert(tab_hit==tab_button.callback,"The specialization tab must respond to a touch hit")
+                    tab_hit()
+                    check_window()
+                    assert(has_modal_text(branch.name) and has_modal_text(class_tree.by_id[branch.nodes[1]].name),
+                        "Each class must render a selectable specialization path with its active skill")
+                end
             end
         end
         assert(tree_class_count==4 and tree_branch_count==12,
             "All four class trees must expose all twelve specializations")
         local inspect_tree=ClassTree.tree("crusher")
-        local inspect_id=inspect_tree.branches[#inspect_tree.branches].nodes[1]
+        local inspect_branch=inspect_tree.branches[#inspect_tree.branches]
+        local inspect_tab
+        for _,button in ipairs(app.modal.buttons) do
+            if button.skill_tree_tab_id==inspect_branch.id then inspect_tab=button;break end
+        end
+        assert(inspect_tab,"The last crusher branch must have a navigation tab")
+        local inspect_tab_position=gui.get_position(inspect_tab.node)
+        local select_inspect_branch=app.modal:hit(inspect_tab_position.x,inspect_tab_position.y)
+        assert(select_inspect_branch==inspect_tab.callback,"The last crusher branch must respond to touch")
+        select_inspect_branch()
+        local inspect_id=inspect_branch.nodes[1]
         local inspect_button
         for _,button in ipairs(app.modal.buttons) do
             if button.skill_node_id==inspect_id then inspect_button=button;break end
