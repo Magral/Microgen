@@ -2918,6 +2918,25 @@ function init(self)
         assert(tap_count==1,"Releasing outside the pressed button must cancel its action")
         print("MICROGEN POINTER TAP READY")
     end
+    local function check_window()
+        local ui=app.modal
+        if ui.panel_width then
+            assert(gui.get_size(ui.nodes[2]).x>=2139,"Narrow panel: "..app.screen)
+        end
+        for _,button in ipairs(ui.buttons) do
+            local pos,size=gui.get_position(button.node),gui.get_size(button.node)
+            assert(pos.x-size.x/2>=0 and pos.x+size.x/2<=WIDTH
+                and pos.y-size.y/2>=0 and pos.y+size.y/2<=HEIGHT,
+                "Button outside window: "..app.screen.." / "..gui.get_text(button.text))
+        end
+    end
+    local function has_modal_text(fragment)
+        for _,node in ipairs(app.modal.nodes) do
+            local ok,label=pcall(gui.get_text,node)
+            if ok and type(label)=="string" and label:find(fragment,1,true) then return true end
+        end
+        return false
+    end
     if smoke then
         require("main.run.progression_smoke")()
         require("main.run.mobility_smoke")(app)
@@ -3131,25 +3150,6 @@ function init(self)
         print("MICROGEN MG24 MAP READY bounds=1 state=1 exploration=1")
         print("MICROGEN MG23 DECALS READY variants=3 size=64")
         print("MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1")
-        local function check_window()
-            local ui=app.modal
-            if ui.panel_width then
-                assert(gui.get_size(ui.nodes[2]).x>=2139,"Narrow panel: "..app.screen)
-            end
-            for _,button in ipairs(ui.buttons) do
-                local pos,size=gui.get_position(button.node),gui.get_size(button.node)
-                assert(pos.x-size.x/2>=0 and pos.x+size.x/2<=WIDTH
-                    and pos.y-size.y/2>=0 and pos.y+size.y/2<=HEIGHT,
-                    "Button outside window: "..app.screen.." / "..gui.get_text(button.text))
-            end
-        end
-        local function has_modal_text(fragment)
-            for _,node in ipairs(app.modal.nodes) do
-                local ok,label=pcall(gui.get_text,node)
-                if ok and type(label)=="string" and label:find(fragment,1,true) then return true end
-            end
-            return false
-        end
         local function press_modal_button(label)
             for _,button in ipairs(app.modal.buttons) do
                 if gui.get_text(button.text)==label and button.callback then
