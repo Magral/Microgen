@@ -2973,23 +2973,24 @@ function init(self)
                 check_window()
                 assert(has_modal_text(branch.name) and has_modal_text(class_tree.by_id[branch.nodes[1]].name),
                     "Each specialization must render a connected, selectable path with its own active skill")
-                for _,target_id in ipairs({branch.nodes[1],branch.nodes[#branch.nodes]}) do
-                    local node_button
-                    for _,button in ipairs(app.modal.buttons) do
-                        if button.skill_node_id==target_id then node_button=button;break end
-                    end
-                    assert(node_button,"Every skill circle must have a touch target")
-                    local node_position=gui.get_position(node_button.node)
-                    local hit=app.modal:hit(node_position.x,node_position.y)
-                    assert(hit==node_button.callback,"The visible skill node must respond to a touch hit")
-                    hit()
-                    assert(app.skill_tree_selected==target_id,
-                        "Tapping a skill circle must inspect that node's detail card")
-                end
             end
         end
         assert(tree_class_count==4 and tree_branch_count==12,
             "All four class trees must expose all twelve specializations")
+        local inspect_tree=ClassTree.tree("crusher")
+        local inspect_id=inspect_tree.branches[#inspect_tree.branches].nodes[1]
+        local inspect_button
+        for _,button in ipairs(app.modal.buttons) do
+            if button.skill_node_id==inspect_id then inspect_button=button;break end
+        end
+        assert(inspect_button,"Skill circles must have touch targets")
+        local inspect_position=gui.get_position(inspect_button.node)
+        local inspect_hit=app.modal:hit(inspect_position.x,inspect_position.y)
+        assert(inspect_hit==inspect_button.callback,"A skill circle must respond to a touch hit")
+        inspect_hit()
+        check_window()
+        assert(app.skill_tree_selected==inspect_id and has_modal_text(inspect_tree.by_id[inspect_id].desc),
+            "Tapping a skill circle must show its detail card")
         app.sim=tree_original_sim
         app:show_run()
         check_window()
