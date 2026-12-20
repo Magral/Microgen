@@ -35,8 +35,8 @@ return function()
         assert(sim:buy_skill(choice_a))
         assert(not Tree.is_available(sim,choice_b),"Mutually exclusive options cannot both be bought")
         local restored=assert(Simulation.restore(sim:snapshot()))
-        assert(restored.skill_branch==branch.id and restored.skill_rank(branch.nodes[1])==1
-            and restored.skill_rank(branch.nodes[5])==1 and restored.skill_rank(choice_a)==1
+        assert(restored.skill_branch==branch.id and restored:skill_rank(branch.nodes[1])==1
+            and restored:skill_rank(branch.nodes[5])==1 and restored:skill_rank(choice_a)==1
             and restored.skill_points==1,"Tree ranks, actions and spent points must survive a checkpoint")
     end
 
