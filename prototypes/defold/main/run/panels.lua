@@ -370,7 +370,8 @@ function Panels.legacy(app,section,page,leave)
         rows[#rows+1]={title="Наследственный опыт",icon="metabolism",meta=string.format("ЖИЗНЕЙ %d · ФОРМ %d/%d",total,forms,#Legacy.FORM_IDS),
             detail="Вакуоли: 3 жизни. Оболочка: 6 жизней и 2 формы.",extra=legacy.branch_preference=="" and "Ветвь по форме" or "Свободный выбор ветви",
             label="По форме",action=function() edit("select_lineage_branch","") end}
-        Panels.list(ui,"Линии наследия","Учитываются завершённые жизни от 60 с · без обязательных усилений",rows,1,open_page,root)
+        local summary=string.format("ЖИЗНЕЙ %d · ФОРМ %d/%d · от 60 с",total,forms,#Legacy.FORM_IDS)
+        Panels.list(ui,"Линии наследия",summary,rows,1,open_page,root)
         return
     elseif section=="form" then
         for _,id in ipairs(legacy.forms) do
