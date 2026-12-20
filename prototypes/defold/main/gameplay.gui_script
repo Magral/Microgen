@@ -422,18 +422,18 @@ function App:new_family(slot)
     if #self.store.profile.families.items>=HOME_SLOTS then return self:show_families() end
     self:overlay("new_family")
     local ui=self.modal
-    local left=ui:panel("Новое семейство","Выбери стартовую форму и боевой орган.",function() self:show_home() end,1960)
+    local left=ui:panel("Новое семейство","Выбери стартовую форму и боевой орган.",function() self:show_home() end,2140)
     ui:text(left+33,842,"Форма задаёт тело и мягкое предпочтение органов.",.83,ui.colors.dim)
     for i,id in ipairs(Legacy.FORM_IDS) do
         local data=Legacy.FORMS[id]
-        local x=270+(i-1)*640
+        local x=390+(i-1)*560
         local accent=id=="predator" and Interface.color("f5b47c")
             or id=="toxic" and Interface.color("a6e274")
             or id=="colony" and Interface.color("c59ae9") or Interface.color("efa66d")
-        ui:surface(x,526,523,590,"panel")
-        ui:surface(x,526,511,578,"card")
-        ui:box(x,796,451,5,accent)
-        local glow=ui:image("cells","surge",x,646,342,342)
+        ui:surface(x,526,420,590,"panel")
+        ui:surface(x,526,408,578,"card")
+        ui:box(x,796,350,5,accent)
+        local glow=ui:image("cells","surge",x,646,270,270)
         gui.set_color(glow,vmath.vector4(accent.x,accent.y,accent.z,.16))
         local recipe=family_recipe(nil,id)
         local build=Build.new()
@@ -441,13 +441,13 @@ function App:new_family(slot)
         local preview={player={x=0,y=0},player_genome=recipe,build=build,facing=0,elapsed=0,
             enemies={},pickups={},remains={},effects={},hp=100,max_hp=100,
             body_radius=function() return 120 end,body_color=function() return Genome.colors(recipe)[1] end}
-        portrait(ui,x,645,120,recipe,preview)
-        ui:surface(x,439,350,42,"button")
+        portrait(ui,x,645,104,recipe,preview)
+        ui:surface(x,439,300,42,"button")
         ui:text(x,439,string.upper(data.name).." ФОРМА",.72,accent,nil,true)
-        ui:organ_image(data.organ,x-176,377,64,64,Catalog.item(data.organ).icon or data.organ)
-        ui:fit_text(x-130,377,"СТАРТОВЫЙ ОРГАН · "..name(data.organ),.76,ui.colors.pale,304,48)
-        ui:fit_text(x-228,324,data.desc,.76,ui.colors.dim,452,74)
-        ui:button(x,270,455,76,"Выбрать форму",function()
+        ui:organ_image(data.organ,x-142,377,54,54,Catalog.item(data.organ).icon or data.organ)
+        ui:fit_text(x-108,377,"СТАРТОВЫЙ ОРГАН · "..name(data.organ),.72,ui.colors.pale,245,48)
+        ui:fit_text(x-184,324,data.desc,.72,ui.colors.dim,348,74)
+        ui:button(x,270,360,76,"Выбрать форму",function()
             local generated_name="Семейство "..self.store.profile.families.next_id
             if not self.store:create_family(generated_name,id,slot) then return self:notice(self.store.last_error) end
             self.home_slot=nil
