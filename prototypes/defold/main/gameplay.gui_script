@@ -3288,8 +3288,8 @@ function init(self)
         app.store.profile.legacy.lineage={predator=4,toxic=2,colony=0}
         app.store.profile.legacy=Legacy.normalize(app.store.profile)
         Panels.legacy(app,"lineage",1);check_window()
-        assert(has_modal_text("Линии наследия") and has_modal_text("Хищная линия")
-            and has_modal_text("ЖИЗНЕЙ 6 · ФОРМ 2/3"),"Lineage panel must display actual experience")
+        assert(has_modal_text("Линии наследия") and has_modal_text("Гончая линия")
+            and has_modal_text("ЖИЗНЕЙ 6 · ФОРМ 2/4"),"Lineage panel must display actual experience")
         Panels.legacy(app,"trait",1);check_window()
         local traits=Legacy.normalize(app.store.profile).traits
         local found=false
