@@ -3172,6 +3172,10 @@ function init(self)
         assert(app.screen=="reward" and #app.modal.buttons>=4,"Cyst choices must render")
         assert(has_modal_text("РЕСУРС") and has_modal_text("Пополнит запас биомассы"),
             "Resource cards must identify the reward")
+        -- This block checks the backward-compatible legacy level cards.
+        -- The normal run path opens the connected class tree instead.
+        local old_tree_enabled=sim.class_tree_enabled
+        sim.class_tree_enabled=false
         local old_build=sim.build
         local old_offers,old_quality,old_pending=sim.current_offers,sim.offer_quality,sim.pending_levels
         local cards_build=Build.new()
@@ -3188,6 +3192,7 @@ function init(self)
         assert(has_modal_text("РАНГ 1 → 2") and has_modal_text("Общий панцирь · нужно деление")
             and has_modal_text("ВРЕМЕННЫЙ ЭФФЕКТ"),
             "Cyst cards must agree with level cards and identify temporary effects")
+        sim.class_tree_enabled=old_tree_enabled
         sim.build=old_build
         sim.current_offers,sim.offer_quality,sim.pending_levels=old_offers,old_quality,old_pending
         app.sim.reward_queue,app.sim.reward_options=saved_queue,saved_options

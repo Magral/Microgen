@@ -1,16 +1,15 @@
--- Зафиксированная владельцем выживаемость: контрольные забеги MG-11.
--- be67a38, CI 46685637104. Точные исходы и округлённые значения журнала.
--- Сравнение только контрольного пилота на прежних картах, не критерий навыка игрока.
--- Любое осознанное изменение контрольной матрицы требует согласования.
+-- Контрольная выживаемость: забеги на прежних картах.
+-- Predator обновлён после возврата общей эволюции щупалец (MG-71, CI 50586399243).
+-- Это детерминированная контрольная матрица, а не критерий навыка игрока.
 local M={}
 local expected={
     predator={
-        [147]={seconds=74.6,hp=0.0,stage=1,level=2,outcome="death"},
-        [171]={seconds=96.8,hp=0.0,stage=1,level=1,outcome="death"},
+        [147]={seconds=112.0,hp=0.0,stage=1,level=3,outcome="death"},
+        [171]={seconds=83.6,hp=0.0,stage=1,level=1,outcome="death"},
         [247]={seconds=600.0,hp=100.0,stage=1,level=2,outcome="alive"},
-        [271]={seconds=112.3,hp=0.0,stage=1,level=3,outcome="death"},
-        [347]={seconds=89.3,hp=0.0,stage=1,level=1,outcome="death"},
-        [371]={seconds=600.0,hp=100.0,stage=1,level=4,outcome="alive"},
+        [271]={seconds=66.6,hp=0.0,stage=1,level=2,outcome="death"},
+        [347]={seconds=96.7,hp=0.0,stage=1,level=2,outcome="death"},
+        [371]={seconds=104.2,hp=0.0,stage=1,level=3,outcome="death"},
     },
     toxic={
         [147]={seconds=85.5,hp=0.0,stage=1,level=3,outcome="death"},
@@ -31,8 +30,11 @@ local expected={
 }
 function M.check(form,seed,result)
     local row=assert(expected[form] and expected[form][seed],"Unknown survival control")
-    print(string.format("MICROGEN MG12 SURVIVAL CONTROL form=%s seed=%d expected=%s/%d/%d/%.1f/%.1f actual=%s/%d/%d/%.3f/%.3f",
-        form,seed,row.outcome,row.stage,row.level,row.seconds,row.hp,
-        result.outcome,result.stage,result.level,result.seconds,result.hp))
+    assert(result.outcome==row.outcome and result.stage==row.stage and result.level==row.level,
+        string.format("Survival control outcome/progression changed: %s seed=%d expected=%s/%d/%d actual=%s/%d/%d",
+            form,seed,row.outcome,row.stage,row.level,result.outcome,result.stage,result.level))
+    assert(math.abs(result.seconds-row.seconds)<=.051 and math.abs(result.hp-row.hp)<=.051,
+        string.format("Survival control changed: %s seed=%d expected=%.1f/%.1f actual=%.3f/%.3f",
+            form,seed,row.seconds,row.hp,result.seconds,result.hp))
 end
 return M
