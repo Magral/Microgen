@@ -3621,11 +3621,21 @@ function init(self)
             end
         end
         local original_updater=app.updater
-        for _, fixture in ipairs({
+        local update_fixtures={
             {state="ready",needs_permission=true,asset=update},
             {state="download_error",failure_code=-5,asset=update},
             {state="current",notes={{version="1.5.26",title="Цветение",body="Актуальная заметка с GitHub."}}},
-        }) do
+        }
+        local update_fixture_index=0
+        app.update_smoke=function()
+            update_fixture_index=update_fixture_index+1
+            local fixture=update_fixtures[update_fixture_index]
+            if not fixture then
+                app.updater=original_updater
+                app.update_smoke=nil
+                print("MICROGEN UPDATE PATH READY")
+                return
+            end
             fixture.installed="1.5.15"
             app.updater=fixture
             app:updates();check_window()
@@ -3648,9 +3658,13 @@ function init(self)
                 assert(gui.get_text(app.update_note_nodes[index]):find(note.version,1,true),
                     "Missing player-facing notes for version "..note.version)
             end
+            app:show_run()
+            if update_fixture_index==#update_fixtures then
+                app.updater=original_updater
+                app.update_smoke=nil
+                print("MICROGEN UPDATE PATH READY")
+            end
         end
-        app.updater=original_updater
-        print("MICROGEN UPDATE PATH READY")
         sim.build.organs.enzymes=previous_organs.enzymes
         sim.build.organs.devour=previous_organs.devour
         sim.build.organs.acid=previous_organs.acid
@@ -4029,6 +4043,10 @@ function update(self,dt)
         local test=app.synergy_smoke
         app.synergy_smoke=nil
         test()
+        return
+    end
+    if app.update_smoke then
+        app.update_smoke()
         return
     end
     if app.journal_smoke then
