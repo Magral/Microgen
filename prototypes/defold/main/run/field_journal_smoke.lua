@@ -23,7 +23,7 @@ function M.test()
         sim.minibosses_defeated=sim:stage_miniboss_target()
         sim.boss_spawned=true
         assert(Journal.goal(sim).title==sim:boss_title())
-        world.conditions[1]=i-1
+        world.conditions[1]=(i-1)%3
         local first=Events.first(world,1)
         for tick=0,first+48 do
             local event,start,finish=Events.window(world,tick,1)

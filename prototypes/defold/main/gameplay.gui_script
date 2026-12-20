@@ -4036,7 +4036,10 @@ function update(self,dt)
     if app.smoke_runner then
         local runner=app.smoke_runner
         local ok,err=coroutine.resume(runner)
-        if not ok then error(err) end
+        if not ok then
+            app.smoke_runner=nil
+            error(err)
+        end
         if coroutine.status(runner)=="dead" then app.smoke_runner=nil end
         return
     end
