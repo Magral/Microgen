@@ -2934,6 +2934,7 @@ function init(self)
                 and pos.y-size.y/2>=0 and pos.y+size.y/2<=HEIGHT,
                 "Button outside window: "..app.screen.." / "..label)
         end
+        if app.smoke_runner and coroutine.running()==app.smoke_runner then coroutine.yield() end
     end
     local function has_modal_text(fragment)
         for _,node in ipairs(app.modal.nodes) do
@@ -2943,6 +2944,7 @@ function init(self)
         return false
     end
     if smoke then
+        app.smoke_runner=coroutine.create(function()
         require("main.run.progression_smoke")()
         require("main.run.mobility_smoke")(app)
         require("main.run.stagger_smoke")()
@@ -3400,16 +3402,11 @@ function init(self)
         assert(division_summary:find("✓ Активна",1,true)
             and division_summary:find(Catalog.SYNERGIES.metabolic_colony.desc,1,true),
             "Active organ synergies must retain their effect explanation")
-        -- Defold frees removed GUI nodes after a frame flush. Keep this final
-        -- panel check for the next update instead of building another tree in init.
-        app.synergy_smoke=function()
-            app:build(1,"synergies",true)
-            check_window()
-            app:synergy_detail(synergy_rows[1],function() app:body(true) end)
-            check_window()
-            print("MICROGEN SYNERGY EFFECT CARDS READY")
-            app:show_run()
-        end
+        app:build(1,"synergies",true)
+        check_window()
+        app:synergy_detail(synergy_rows[1],function() app:body(true) end)
+        check_window()
+        print("MICROGEN SYNERGY EFFECT CARDS READY")
         local organ_probe=Build.new()
         organ_probe.organs.tentacle=2
         local offer_effect=Inspector.offer_effect(organ_probe,"tentacle",2,1,1)
@@ -3621,21 +3618,11 @@ function init(self)
             end
         end
         local original_updater=app.updater
-        local update_fixtures={
+        for _,fixture in ipairs({
             {state="ready",needs_permission=true,asset=update},
             {state="download_error",failure_code=-5,asset=update},
             {state="current",notes={{version="1.5.26",title="Цветение",body="Актуальная заметка с GitHub."}}},
-        }
-        local update_fixture_index=0
-        app.update_smoke=function()
-            update_fixture_index=update_fixture_index+1
-            local fixture=update_fixtures[update_fixture_index]
-            if not fixture then
-                app.updater=original_updater
-                app.update_smoke=nil
-                print("MICROGEN UPDATE PATH READY")
-                return
-            end
+        }) do
             fixture.installed="1.5.15"
             app.updater=fixture
             app:updates();check_window()
@@ -3658,13 +3645,9 @@ function init(self)
                 assert(gui.get_text(app.update_note_nodes[index]):find(note.version,1,true),
                     "Missing player-facing notes for version "..note.version)
             end
-            app:show_run()
-            if update_fixture_index==#update_fixtures then
-                app.updater=original_updater
-                app.update_smoke=nil
-                print("MICROGEN UPDATE PATH READY")
-            end
         end
+        app.updater=original_updater
+        print("MICROGEN UPDATE PATH READY")
         sim.build.organs.enzymes=previous_organs.enzymes
         sim.build.organs.devour=previous_organs.devour
         sim.build.organs.acid=previous_organs.acid
@@ -3674,16 +3657,17 @@ function init(self)
         sim.build.organs.synaptic_node=previous_organs.synaptic_node
         sim.build.organs.barrier=previous_organs.barrier
         sim.build.organs.division=previous_organs.division
-        app:body(false)
+        app:body(false);check_window()
         app:build(1,"stats",false);check_window()
-        app:body(false)
+        app:body(false);check_window()
         assert(app.screen=="preparation")
-        app:show_run()
+        app:show_run();coroutine.yield()
         print("MICROGEN ORGANISM PANEL READY")
         local prior_barrier,prior_cooldown=sim.build.organs.barrier,sim.cooldowns.barrier
         sim.build.organs.barrier=1
         sim.cooldowns.barrier=0
         app:draw_hud()
+        coroutine.yield()
         assert(app.hud_has_barrier and gui.get_text(app.shield_metric):find("Щит готов",1,true))
         local vitals_position,vitals_size=gui.get_position(app.vitals),gui.get_size(app.vitals)
         assert(vitals_size.x==VITALS_WIDTH and vitals_size.y==VITALS_HEIGHT,"Размер панели HUD должен соответствовать компактному макету")
@@ -3691,16 +3675,20 @@ function init(self)
             "Gameplay vitals panel must touch the left scene edge")
         sim.cooldowns.barrier=4
         app:draw_hud()
+        coroutine.yield()
         assert(math.abs(gui.get_size(app.shield).x-VITALS_METER/2)<.01 and gui.get_text(app.shield_metric):find("4.0",1,true))
         sim.build.organs.barrier=nil
         app:draw_hud()
+        coroutine.yield()
         assert(not app.hud_has_barrier and gui.get_size(app.vitals).y==VITALS_HEIGHT-60)
         sim.build.organs.barrier,sim.cooldowns.barrier=prior_barrier,prior_cooldown
         app:draw_hud()
+        coroutine.yield()
         local previous_sound_biome,previous_elapsed=sim.sound_biome,sim.elapsed
         local current_biome=sim.world:biome(sim.player.x,sim.player.y)
         sim.sound_biome=current_biome==1 and 2 or 1
         app:draw_hud()
+        coroutine.yield()
         assert(app.biome_notice_text and app.biome_notice_until
             and gui.get_text(app.biome_notice_text):find("НОВАЯ СРЕДА",1,true)
             and gui.get_text(app.biome_notice_text):find(sim.world:biome_name(sim.sound_biome),1,true),
@@ -3708,35 +3696,42 @@ function init(self)
         local biome_hud_nodes=#app.hud.nodes
         sim.sound_biome=current_biome
         app:draw_hud()
+        coroutine.yield()
         assert(#app.hud.nodes==biome_hud_nodes,
             "Repeated biome crossings must reuse the existing HUD announcement nodes")
         sim.sound_biome=current_biome==1 and 2 or 1
         app:draw_hud()
+        coroutine.yield()
         assert(#app.hud.nodes==biome_hud_nodes,
             "Repeated biome crossings must not grow the HUD node pool")
         sim.elapsed=previous_elapsed+3.1
         app:draw_hud()
+        coroutine.yield()
         assert(not app.biome_notice_until,"Biome transition announcement must expire after three seconds")
         sim.elapsed,sim.sound_biome=previous_elapsed,previous_sound_biome
         app:draw_hud()
+        coroutine.yield()
         print("MICROGEN BIOME TRANSITION HUD READY")
         app.scene:render(sim)
         app:map()
+        check_window()
         assert(app.screen=="map")
-        app:show_run()
+        app:show_run();coroutine.yield()
         local labels=app.scene.labels
         local tint=vmath.vector4(1,.5,.5,1)
         app.scene:draw_number(sim.player,"6",tint,1)
         app.scene:draw_number(sim.player,"Враждебная амёба · споры",tint,1)
         assert(labels.count==2 and labels.slots[1].enabled and labels.slots[2].enabled)
         app:notice("Враждебная амёба · споры")
+        coroutine.yield()
         app:level_up()
+        check_window()
         assert(labels.layer=="world_labels" and labels.count==0
             and not labels.slots[1].enabled and not labels.slots[2].enabled
             and gui.get_text(app.toast)=="")
         app.scene:draw_number(sim.player,"+0.2",tint,1)
         assert(labels.count==0)
-        app:show_run()
+        app:show_run();coroutine.yield()
         app.scene:draw_number(sim.player,"6",tint,1)
         assert(labels.count==1 and labels.slots[1].enabled)
         app:overlay("smoke_list")
@@ -3756,6 +3751,7 @@ function init(self)
         local prior_barrier_rank=sim.build.organs.barrier
         sim.build.organs.barrier=1
         app:replacement("enzymes",2,function() return false end,function() end)
+        check_window()
         assert(app.screen=="replace" and #app.modal.buttons>=2)
         print("MICROGEN REPLACEMENT CARDS READY")
         sim.build.organs.barrier=prior_barrier_rank
@@ -3774,10 +3770,11 @@ function init(self)
         local prior_outcome=sim.outcome
         sim.outcome="death"
         app:finish()
+        check_window()
         assert(app.screen=="finish" and #app.modal.buttons>=1)
         print("MICROGEN LEGACY SCREEN READY")
         sim.outcome=prior_outcome
-        app:level_up()
+        app:level_up();check_window()
 
         local fracture_sim=Simulation.new(47)
         fracture_sim.enemies={}
@@ -3948,9 +3945,11 @@ function init(self)
         local metrics_enabled=app.show_metrics
         app.show_metrics=true
         app:show_run()
+        coroutine.yield()
         assert(gui.get_text(app.metrics)~="","FPS line must be visible immediately")
         app.show_metrics=metrics_enabled
         app:show_run()
+        coroutine.yield()
         print("MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1")
         local crowd={}
         for i=1,30 do
@@ -4001,20 +4000,21 @@ function init(self)
 
         local pause_nodes,map_nodes,hud_nodes
         for cycle=1,4 do
-            app:pause()
+            app:pause();check_window()
             if cycle==1 then pause_nodes=#app.modal.nodes
             else assert(#app.modal.nodes==pause_nodes,"Pause screen node count must remain stable") end
-            app:map(true)
+            app:map(true);check_window()
             if cycle==1 then map_nodes=#app.modal.nodes
             else assert(#app.modal.nodes==map_nodes,"Map screen node count must remain stable") end
-            app:pause()
+            app:pause();check_window()
             assert(#app.modal.nodes==pause_nodes,"Returning from map must not accumulate pause nodes")
-            app:show_run()
+            app:show_run();coroutine.yield()
             if cycle==1 then hud_nodes=#app.hud.nodes
             else assert(#app.hud.nodes==hud_nodes,"Run HUD node count must remain stable") end
         end
         assert(app.screen=="run" and #app.modal.nodes==0)
         print("MICROGEN GUI LIFECYCLE READY cycles=4 pause_map_run=1 stable_nodes=1")
+        end)
     end
 end
 
@@ -4033,26 +4033,22 @@ function update(self,dt)
         return
     end
     local app=self.app
+    if app.smoke_runner then
+        local runner=app.smoke_runner
+        local ok,err=coroutine.resume(runner)
+        if not ok then error(err) end
+        if coroutine.status(runner)=="dead" then app.smoke_runner=nil end
+        return
+    end
     if app.cyst_smoke then
         if not app.cyst_smoke_frame then app.cyst_smoke_frame=true;return end
-        app.cyst_smoke()
+        app.smoke_runner=coroutine.create(app.cyst_smoke)
         app.cyst_smoke=nil
         return
     end
-    if app.synergy_smoke then
-        local test=app.synergy_smoke
-        app.synergy_smoke=nil
-        test()
-        return
-    end
-    if app.update_smoke then
-        app.update_smoke()
-        return
-    end
     if app.journal_smoke then
-        local test=app.journal_smoke
+        app.smoke_runner=coroutine.create(app.journal_smoke)
         app.journal_smoke=nil
-        test()
         return
     end
     if app.native_audio_smoke then
