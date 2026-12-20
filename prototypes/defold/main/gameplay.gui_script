@@ -1330,7 +1330,7 @@ function App:skill_tree(tab,selected_id)
     for i,entry in ipairs(tabs) do
         local tab_id=entry.id
         local tab_button=ui:button(390+(i-1)*390,842,370,66,entry.name,function()
-            self.skill_tree(tab_id,nil)
+            self:skill_tree(tab_id,nil)
         end,entry.id==tab,.74)
         tab_button.skill_tree_tab_id=tab_id
     end
