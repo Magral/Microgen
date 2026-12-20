@@ -20,9 +20,9 @@ M.TRAITS = {
 M.RESEARCH = {
     fibers = {name="Сократительные волокна", branch="structure", cost=4, requires={"colony"}, effect="Со следующей жизни скорость +5% от базовой.", visual="Упругие волокна."},
     enzymes = {name="Память ферментов", branch="memory", cost=4, requires={"receptive"}, effect="Со следующей жизни урон +8% от базового.", visual="Ферментные гранулы."},
-    toxic = {name = "Железистая форма", branch = "structure", cost = 4, requires = {}, effect = "Открывает железистый старт с кислотой и сигнатурную осмотическую вакуоль.", visual = "Мягкое складчатое тело и железы."},
-    colony = {name = "Колониальная форма", branch = "structure", cost = 8, requires = {}, effect = "Открывает деление, сигнатурный синаптический узел и колониальный старт одной покупкой.", visual = "Доли и живые перемычки."},
-    crusher = {name = "Крушитель", branch = "structure", cost = 8, requires = {}, effect = "Открывает отдельный класс ближнего боя и связанное дерево трёх специализаций.", visual = "Тяжёлые сократительные волокна и ударные лопасти."},
+    toxic = {name = "Железистая форма", branch = "structure", cost = 4, requires = {}, effect = "Железистый старт с кислотой и осмотической вакуолью.", visual = "Мягкое складчатое тело и железы."},
+    colony = {name = "Колониальная форма", branch = "structure", cost = 8, requires = {}, effect = "Старт Колонии · деление · синаптический узел.", visual = "Доли и живые перемычки."},
+    crusher = {name = "Крушитель", branch = "structure", cost = 8, requires = {}, effect = "Старт ближнего боя с тремя ветками навыков.", visual = "Тяжёлые сократительные волокна и ударные лопасти."},
     elastic = {name = "Эластичная ткань", branch = "adaptation", cost = 4, requires = {}, effect = "Открывает наследственный признак скорости.", visual = "Мягкие вытянутые доли."},
     sensory = {name = "Чувствительная мембрана", branch = "adaptation", cost = 4, requires = {}, effect = "Открывает наследственные рецепторы.", visual = "Рецепторные выступы."},
     folds = {name = "Пищеварительные складки", branch = "adaptation", cost = 6, requires = {"sensory"}, effect = "Открывает наследственный признак усвоения.", visual = "Складки пищеварительной ткани."},
