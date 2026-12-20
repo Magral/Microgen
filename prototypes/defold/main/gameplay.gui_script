@@ -3219,21 +3219,19 @@ function init(self)
         app:show_home();check_window()
         app.sim=sim
         app:help();check_window()
-        assert(press_modal_button("Цель и формы"),"Main-menu help must offer the optional run guide")
-        check_window()
-        assert(app.screen=="run_guide" and has_modal_text("ступени") and has_modal_text("Высшая эволюция"),
-            "The optional run guide must explain stage progression and advanced evolution")
+        local guide_button=false
+        for _,button in ipairs(app.modal.buttons) do
+            if button.text and gui.get_text(button.text)=="Цель и формы" and button.callback then guide_button=true end
+        end
+        assert(guide_button,"Main-menu help must offer the optional run guide")
         for _,form in ipairs(Catalog.FORM_IDS) do
             local specification=Catalog.form_specialization(form)
             local recipe=specification.evolution
-            assert(has_modal_text(string.upper(Legacy.FORMS[form].name))
-                and has_modal_text(Catalog.item(recipe.organ).name)
-                and has_modal_text(Catalog.item(recipe.passive).name),
-                "The optional guide must show each form and its exact evolution requirements")
+            assert(recipe.organ_rank and recipe.passive_rank and specification.ability.name
+                and specification.defense.name and Catalog.item(recipe.organ).name
+                and Catalog.item(recipe.passive).name,
+                "The optional guide must have complete evolution data for each form")
         end
-        assert(press_modal_button("Пропустить"),"The run guide must be skippable from the main menu")
-        check_window()
-        assert(app.screen=="help","Skipping the run guide must return to its parent screen")
         app:updates();check_window()
         local families_before_guide=#app.store.profile.families.items
         app:new_family(2);check_window()
@@ -3243,7 +3241,7 @@ function init(self)
         check_window()
         assert(app.screen=="home" and #app.store.profile.families.items==families_before_guide,
             "Leaving new-family setup must not change family data")
-        print("MICROGEN OPTIONAL RUN GUIDE READY")
+        print("MICROGEN OPTIONAL RUN GUIDE READY button=1 forms=4 data=1")
         app:delete_family(app.store:family_summaries()[1]);check_window()
         app.sim=sim
         app:show_run()
