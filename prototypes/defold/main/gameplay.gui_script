@@ -2944,7 +2944,6 @@ function init(self)
         return false
     end
     if smoke then
-        app.smoke_runner=coroutine.create(function()
         require("main.run.progression_smoke")()
         require("main.run.mobility_smoke")(app)
         require("main.run.stagger_smoke")()
@@ -3022,6 +3021,7 @@ function init(self)
         require("main.run.balance_smoke").run()
     end
     if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
+        app.smoke_runner=coroutine.create(function()
         local organ_art=require("main.run.organ_art")
         organ_art.test(app.modal)
         print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.total_count.." deterministic=1")
