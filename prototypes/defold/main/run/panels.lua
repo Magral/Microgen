@@ -230,14 +230,14 @@ local function research_tree(app,back)
         local left=compact and x-157 or x-330
         local icon_x=compact and x-120 or x-279
         local text_x=compact and x-84 or x-228
-        local text_width=compact and 172 or 398
+        local text_width=compact and 190 or 398
         ui:surface(x,y,card_width,160,"panel")
         ui:surface(x,y,card_width-8,152,"card")
         ui:box(x-card_width/2+5,y,5,118,accent)
         if icon then ui:image("icons","icon_"..icon,icon_x,y+33,compact and 48 or 62,compact and 48 or 62)
         else ui:image("collectibles","dna",icon_x,y+33,compact and 48 or 62,compact and 48 or 62) end
         ui:fit_text(text_x,y+45,item.name,compact and .70 or .91,ui.colors.pale,text_width,50)
-        ui:fit_text(text_x,y+6,item.effect,compact and .55 or .67,ui.colors.dim,text_width,42)
+        ui:fit_text(text_x,y+6,item.effect,compact and .55 or .67,ui.colors.dim,text_width,compact and 50 or 42)
         local status
         if known then status="ОТКРЫТО"..(legacy.knowledge[item.branch]>0 and (" · ЗНАНИЕ "..legacy.knowledge[item.branch]) or "")
         elseif #progress.requires>0 then
