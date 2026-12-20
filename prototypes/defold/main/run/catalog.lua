@@ -299,7 +299,9 @@ for _, form in ipairs(M.FORM_IDS) do
     evolution.form=form
     evolution.behavior=form_behaviors[form]
     evolution.desc=form_behaviors[form]
-    M.EVOLUTIONS[evolution.organ]=evolution
+    -- Крушитель использует щупальца как основу класса, но это не должно
+    -- перезаписывать обычную эволюцию органа для остальных форм.
+    if not M.EVOLUTIONS[evolution.organ] then M.EVOLUTIONS[evolution.organ]=evolution end
 end
 
 M.QUALITY_MULTIPLIERS = { 1.0, 1.12, 1.25, 1.45 }
