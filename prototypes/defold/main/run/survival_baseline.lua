@@ -32,7 +32,8 @@ local expected={
 function M.check(form,seed,result)
     local row=assert(expected[form] and expected[form][seed],"Unknown survival control")
     assert(result.outcome==row.outcome and result.stage==row.stage and result.level==row.level,
-        "Survival control outcome/progression changed: "..form.." seed="..seed)
+        string.format("Survival control outcome/progression changed: %s seed=%d expected=%s/%d/%d actual=%s/%d/%d",
+            form,seed,row.outcome,row.stage,row.level,result.outcome,result.stage,result.level))
     assert(math.abs(result.seconds-row.seconds)<=.051 and math.abs(result.hp-row.hp)<=.051,
         string.format("Survival control changed: %s seed=%d expected=%.1f/%.1f actual=%.3f/%.3f",
             form,seed,row.seconds,row.hp,result.seconds,result.hp))
