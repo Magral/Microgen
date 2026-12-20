@@ -3400,11 +3400,16 @@ function init(self)
         assert(division_summary:find("✓ Активна",1,true)
             and division_summary:find(Catalog.SYNERGIES.metabolic_colony.desc,1,true),
             "Active organ synergies must retain their effect explanation")
-        app:build(1,"synergies",true)
-        check_window()
-        app:synergy_detail(synergy_rows[1],function() app:body(true) end)
-        check_window()
-        print("MICROGEN SYNERGY EFFECT CARDS READY")
+        -- Defold frees removed GUI nodes after a frame flush. Keep this final
+        -- panel check for the next update instead of building another tree in init.
+        app.synergy_smoke=function()
+            app:build(1,"synergies",true)
+            check_window()
+            app:synergy_detail(synergy_rows[1],function() app:body(true) end)
+            check_window()
+            print("MICROGEN SYNERGY EFFECT CARDS READY")
+            app:show_run()
+        end
         local organ_probe=Build.new()
         organ_probe.organs.tentacle=2
         local offer_effect=Inspector.offer_effect(organ_probe,"tentacle",2,1,1)
@@ -4018,6 +4023,12 @@ function update(self,dt)
         if not app.cyst_smoke_frame then app.cyst_smoke_frame=true;return end
         app.cyst_smoke()
         app.cyst_smoke=nil
+        return
+    end
+    if app.synergy_smoke then
+        local test=app.synergy_smoke
+        app.synergy_smoke=nil
+        test()
         return
     end
     if app.journal_smoke then
