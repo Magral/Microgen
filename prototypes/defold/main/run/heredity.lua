@@ -4,7 +4,7 @@ local catalog = require "main.run.catalog"
 local M = {}
 
 M.TRAITS = {"elastic", "sensory", "folds", "receptive", "streamlined", "dense"}
-local FORM_FAMILIES = {predator = 1, toxic = 0, colony = 4}
+local FORM_FAMILIES = {predator = 1, toxic = 0, colony = 4, crusher = 1}
 
 function M.normalize(source)
     if type(source) ~= "table" or not next(source) then return {} end

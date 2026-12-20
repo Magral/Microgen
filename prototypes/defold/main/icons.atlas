@@ -16,6 +16,22 @@ images { image: "/main/art/icon_speed.png" }
 images { image: "/main/art/icon_spikes.png" }
 images { image: "/main/art/icon_tentacle.png" }
 images { image: "/main/art/icon_trail.png" }
+images { image: "/main/art/icon_class_hound_common.png" }
+images { image: "/main/art/icon_class_hound_venom.png" }
+images { image: "/main/art/icon_class_hound_bleed.png" }
+images { image: "/main/art/icon_class_hound_breach.png" }
+images { image: "/main/art/icon_class_iron_common.png" }
+images { image: "/main/art/icon_class_iron_infection.png" }
+images { image: "/main/art/icon_class_iron_chain.png" }
+images { image: "/main/art/icon_class_iron_catalyst.png" }
+images { image: "/main/art/icon_class_colony_common.png" }
+images { image: "/main/art/icon_class_colony_swarm.png" }
+images { image: "/main/art/icon_class_colony_focus.png" }
+images { image: "/main/art/icon_class_colony_brood.png" }
+images { image: "/main/art/icon_class_crusher_common.png" }
+images { image: "/main/art/icon_class_crusher_flurry.png" }
+images { image: "/main/art/icon_class_crusher_colossus.png" }
+images { image: "/main/art/icon_class_crusher_pulse.png" }
 margin: 2
 extrude_borders: 2
 inner_padding: 0

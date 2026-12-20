@@ -32,7 +32,7 @@ M.ADAPTATIONS = {
     magnet = { name = "Рецепторы", desc = "Притягивают ДНК, биомассу и ткань с растущего радиуса. Само поглощение идёт при касании.", color = "e7a7f5" },
 }
 
-M.FORM_IDS = { "predator", "toxic", "colony" }
+M.FORM_IDS = { "predator", "toxic", "colony", "crusher" }
 M.SIGNATURE_ORGAN_IDS = { "chemoreceptor_ridge", "osmotic_vacuole", "synaptic_node" }
 
 -- Данные формы хранятся отдельно от боевой реализации. Следующие этапы подключат
@@ -126,6 +126,29 @@ M.FORM_SPECIALIZATIONS = {
             id = "collective_mind", name = "Коллективный разум",
             organ = "synaptic_node", organ_rank = 6, passive = "armor", passive_rank = 3,
             maximum_reduction = 0.12,
+        },
+    },
+    crusher = {
+        research="crusher", branch="crusher", signature_organ="",
+        attack={sources={tentacle=true,cilia=true,pulse=true},damage_multiplier=1.12},
+        ability={
+            id="crusher_groundbreaker",name="Сокрушительный удар",cooldown=42,icon="tentacle",color="efa66d",
+            desc="Удар сотрясает ближнюю зону. Ветка специализации меняет его силу и контроль.",
+            radius=190,
+        },
+        defense={
+            id="crusher_tendon_guard",name="Сократительный заслон",cooldown=72,icon="barrier",color="e8b47e",
+            desc="На 3 секунды плотные волокна снижают входящий урон; повторное уклонение не лечит организм.",
+            duration=3,damage_reduction=.24,active_key="crusher_guard_active",
+        },
+        passive={
+            id="crusher_bracing",name="Опорные волокна",
+            desc="Сопротивление урону +3%: Крушитель держит ближний бой без щита и лечения.",
+            damage_reduction=.03,
+        },
+        evolution={
+            id="crusher_mastery",name="Сердце Крушителя",organ="tentacle",organ_rank=6,
+            passive="catalysis",passive_rank=1,form="crusher",
         },
     },
 }
@@ -269,6 +292,7 @@ local form_behaviors = {
     predator = "Вершинный хищник открывает «Первобытную ярость» и «Инстинкт выживания».",
     toxic = "Живой реактор открывает «Токсический катаклизм» и «Осмотический кокон».",
     colony = "Коллективный разум открывает «Великий рой» и «Живой бастион».",
+    crusher = "Выбранная ветка Крушителя меняет ближние атаки и открывает удар по области.",
 }
 for _, form in ipairs(M.FORM_IDS) do
     local evolution=M.FORM_SPECIALIZATIONS[form].evolution

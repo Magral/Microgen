@@ -9,6 +9,7 @@ uniform fs_uniforms
     mediump vec4 anatomy_ranks;
     mediump vec4 anatomy_glands;
     mediump vec4 anatomy_action;
+    mediump vec4 anatomy_hunt;
     mediump vec4 anatomy_barrier;
     mediump vec4 anatomy_mouth;
     mediump vec4 anatomy_body;
@@ -379,11 +380,14 @@ void main()
             * (1.0-smoothstep(upper+0.01,upper+0.064,p.x))*fade;
         float front_lip=line_mask(p.x-upper,0.024+0.022*aperture,feather)*fade;
         float rear_lip=line_mask(p.x-lower,0.024+0.025*aperture,feather)*fade;
+        float hunt_charge=clamp(max(anatomy_hunt.x,anatomy_hunt.y),0.0,1.0);
+        vec3 lip_pigment=mix(anatomy_lip.rgb,vec3(1.0,0.045,0.018),hunt_charge);
         result=layer(result,anatomy_body.rgb*0.55,chamber*0.72);
         result=layer(result,vec3(0.026,0.033,0.044),throat*0.94);
-        result=layer(result,anatomy_lip.rgb,(front_lip*0.58+rear_lip*0.46)*(0.76+aperture*0.24));
+        result=layer(result,lip_pigment,(front_lip*0.58+rear_lip*0.46)*(0.76+aperture*0.24));
+        result=layer(result,vec3(1.0,0.045,0.018),(front_lip*0.42+rear_lip*0.30)*hunt_charge*0.72);
         float teeth = smoothstep(0.6,0.94,cos(across*(18.0+min(5.0,anatomy_ranks.z))));
-        result=layer(result,mix(anatomy_lip.rgb,vec3(0.94,0.88,0.61),0.68),
+        result=layer(result,mix(lip_pigment,vec3(1.0,0.78,0.55),0.68),
             teeth*throat*line_mask(p.x-upper+0.026,0.022,feather)*step(1.0,anatomy_ranks.z)*aperture);
     }
 

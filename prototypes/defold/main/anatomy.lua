@@ -10,7 +10,7 @@ local Anatomy = {}
 local TAU = 2 * math.pi
 local OVERLAY_DIAMETER = 4.2
 local properties = {}
-for _, name in ipairs({"ranks", "glands", "action", "barrier", "mouth", "body", "edge", "lip", "growth", "appendages", "process", "ultimate",
+for _, name in ipairs({"ranks", "glands", "action", "barrier", "mouth", "body", "edge", "lip", "growth", "appendages", "process", "ultimate", "hunt",
     "shape_12", "shape_34", "shape_56", "shape_78", "shape_rest"}) do
     properties[name] = hash("anatomy_" .. name)
 end
@@ -251,7 +251,7 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
         state.edge_color=blend(state.body_color,WHITE,.38)
     end
     local body,edge=state.body_color,state.edge_color
-    local bite = math.max(Attack.jaw_gap((1-unit(sim.bite_flash or 0))/Attack.bite_decay), front_feeding(sim.enemies, facing, "engulf"),
+    local bite = math.max(Attack.jaw_gap((1-unit(sim.bite_flash or 0))/Attack.bite_decay), unit(sim.hound_charge or 0), front_feeding(sim.enemies, facing, "engulf"),
         front_feeding(sim.pickups, facing, "progress"), front_feeding(sim.remains, facing, "progress"))
     local mantle, block = 0, 0
     for limb in pairs(state.lashes) do state.lashes[limb] = nil end
@@ -363,6 +363,7 @@ function Anatomy.update(state, sim, x, y, radius, _, pose, visual_time)
     set(node, "ranks", build:rank("armor"), spikes, devour, build:rank("pulse"))
     set(node, "glands", acid, enzymes, infection, barrier)
     set(node, "action", time, bite, -phase, mantle)
+    set(node, "hunt", sim.hound_charge or 0, sim.hound_hit_flash or 0, 0, 0)
     set(node, "barrier", block, build:rank("trail"), build:rank("division"), sim.spore_charge or 0)
     set(node, "body", body[1], body[2], body[3], distress)
     set(node, "edge", edge[1], edge[2], edge[3], -wound_seed)

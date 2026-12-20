@@ -91,7 +91,7 @@ local function entries(section)
         local detail=data.summary or ""
         if section=="synergies" then detail=title(data.needs[1]).." + "..title(data.needs[2])
         elseif section=="evolutions" then
-            local form=data.form and ({predator="Хищная",toxic="Железистая",colony="Колониальная"})[data.form]
+            local form=data.form and ({predator="Гончая",toxic="Железистая",colony="Колониальная"})[data.form]
             detail=(form and (form.." · ") or "")..title(id).." 6/6 + "..title(data.passive).." 3/3"
         elseif section=="organs" or section=="adaptations" then
             detail=data.signature and (tostring(Catalog.cell_cost(id)).." яч. · гибридный орган") or Catalog.effect_text(id,1)
@@ -170,7 +170,8 @@ function Panels.catalog(app,section,page,leave,selected)
 end
 
 local RESEARCH_NODES = {
-    {"toxic",470,610,"acid"}, {"colony",470,420,"division"}, {"fibers",470,230,"speed"},
+    {"toxic",300,590,"acid"}, {"colony",640,590,"division"},
+    {"crusher",300,380,"tentacle"}, {"fibers",640,380,"speed"},
     {"elastic",1230,610,"speed"}, {"sensory",1230,420,"magnet"}, {"folds",1230,230,"devour"},
     {"memory",1990,610,nil}, {"receptive",1990,420,"magnet"}, {"enzymes",1990,230,"catalysis"},
 }
@@ -224,13 +225,19 @@ local function research_tree(app,back)
         local branch=columns[item.branch=="structure" and 1 or item.branch=="adaptation" and 2 or 3]
         local focused=legacy.focus==id
         local accent=known and ui.colors.mint or (progress.ready or focused) and ui.colors.gold or branch.color
-        ui:surface(x,y,690,160,"panel")
-        ui:surface(x,y,682,152,"card")
-        ui:box(x-335,y,5,118,accent)
-        if icon then ui:image("icons","icon_"..icon,x-279,y+33,62,62)
-        else ui:image("collectibles","dna",x-279,y+33,62,62) end
-        ui:fit_text(x-228,y+45,item.name,.91,ui.colors.pale,398,50)
-        ui:fit_text(x-228,y+6,item.effect,.67,ui.colors.dim,398,42)
+        local compact=item.branch=="structure"
+        local card_width=compact and 330 or 690
+        local left=compact and x-157 or x-330
+        local icon_x=compact and x-120 or x-279
+        local text_x=compact and x-84 or x-228
+        local text_width=compact and 172 or 398
+        ui:surface(x,y,card_width,160,"panel")
+        ui:surface(x,y,card_width-8,152,"card")
+        ui:box(x-card_width/2+5,y,5,118,accent)
+        if icon then ui:image("icons","icon_"..icon,icon_x,y+33,compact and 48 or 62,compact and 48 or 62)
+        else ui:image("collectibles","dna",icon_x,y+33,compact and 48 or 62,compact and 48 or 62) end
+        ui:fit_text(text_x,y+45,item.name,compact and .70 or .91,ui.colors.pale,text_width,50)
+        ui:fit_text(text_x,y+6,item.effect,compact and .55 or .67,ui.colors.dim,text_width,42)
         local status
         if known then status="ОТКРЫТО"..(legacy.knowledge[item.branch]>0 and (" · ЗНАНИЕ "..legacy.knowledge[item.branch]) or "")
         elseif #progress.requires>0 then
@@ -239,7 +246,7 @@ local function research_tree(app,back)
             status="НУЖНО · "..table.concat(names,", ")
         elseif not progress.ready then status="НЕ ХВАТАЕТ · "..progress.remaining.." ЯДЕР"
         else status="ГОТОВО К ИССЛЕДОВАНИЮ" end
-        ui:fit_text(x-330,y-47,status,.67,accent,340,34)
+        ui:fit_text(compact and x-157 or x-330,y-47,status,compact and .52 or .67,accent,compact and 160 or 340,34)
         local action=known and nil or progress.ready and function()
             if app.store:research(id) then research_tree(app,back) else app:notice(app.store.last_error or "Исследование недоступно") end
         end or nil
@@ -251,7 +258,7 @@ local function research_tree(app,back)
                 else app:notice(app.store.last_error) end
             end
         end
-        ui:button(x+177,y-49,300,48,label,action,not known,.70)
+        ui:button(compact and x+82 or x+177,y-49,compact and 150 or 300,48,label,action,not known,compact and .56 or .70)
     end
     local links={{"Форма","form"},{"Признаки","trait"},{"Отпечатки","imprint"},
         {"Линии наследия","lineage"},{"Улучшения за ядра","upgrades"},{"Цели семьи","goals"}}
@@ -360,7 +367,7 @@ function Panels.legacy(app,section,page,leave)
                 extra=chosen==id and "Текущая ветвь" or nil,color=chosen==id and ui.colors.mint or ui.colors.dim,
                 label=total>=3 and "Выбрать" or nil,action=total>=3 and function() edit("select_lineage_branch",id) end or nil}
         end
-        rows[#rows+1]={title="Наследственный опыт",icon="metabolism",meta=string.format("ЖИЗНЕЙ %d · ФОРМ %d/3",total,forms),
+        rows[#rows+1]={title="Наследственный опыт",icon="metabolism",meta=string.format("ЖИЗНЕЙ %d · ФОРМ %d/%d",total,forms,#Legacy.FORM_IDS),
             detail="Вакуоли: 3 жизни. Оболочка: 6 жизней и 2 формы.",extra=legacy.branch_preference=="" and "Ветвь по форме" or "Свободный выбор ветви",
             label="По форме",action=function() edit("select_lineage_branch","") end}
         Panels.list(ui,"Линии наследия","Учитываются завершённые жизни от 60 с · без обязательных усилений",rows,1,open_page,root)

@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2560" height="1600" viewBox="0 0 2560 1600">
+<title>Дерево навыков Колония-Матка — планшетный макет</title>
+<desc>Концепт связанного дерева Microgen для 12-дюймового планшета: КОЛОНИЯ-МАТКА · спутники, три специализации, тематические иконки и панель выбранного умения.</desc>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#07151d"/><stop offset="1" stop-color="#0c202a"/></linearGradient>
+  <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#132c37"/><stop offset="1" stop-color="#0d2029"/></linearGradient>
+  <linearGradient id="selected" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1d3c42"/><stop offset="1" stop-color="#14272f"/></linearGradient>
+  <radialGradient id="glow"><stop stop-color="#f25352" stop-opacity=".35"/><stop offset="1" stop-color="#f25352" stop-opacity="0"/></radialGradient>
+  <filter id="softshadow" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>
+  <clipPath id="round" clipPathUnits="objectBoundingBox"><circle cx=".5" cy=".5" r=".49"/></clipPath>
+  <clipPath id="iconShared" clipPathUnits="userSpaceOnUse"><circle cx="434" cy="815" r="43"/></clipPath>
+  <clipPath id="iconPoison" clipPathUnits="userSpaceOnUse"><circle cx="980" cy="595" r="47"/></clipPath>
+  <clipPath id="iconBleed" clipPathUnits="userSpaceOnUse"><circle cx="980" cy="815" r="47"/></clipPath>
+  <clipPath id="iconBreach" clipPathUnits="userSpaceOnUse"><circle cx="980" cy="1035" r="47"/></clipPath>
+  <clipPath id="iconSelected" clipPathUnits="userSpaceOnUse"><circle cx="2196" cy="382" r="67"/></clipPath>
+  <style>
+    text{font-family:'DejaVu Sans',Arial,sans-serif;fill:#edf5f2}
+    .dim{fill:#9db7bc}.muted{fill:#76939a}.tiny{font-size:14px}.small{font-size:18px}.body{font-size:22px}.label{font-size:20px;font-weight:700;letter-spacing:.3px}.title{font-size:34px;font-weight:700;letter-spacing:1px}.section{font-size:16px;font-weight:700;letter-spacing:1.6px}
+    .card{fill:url(#panel);stroke:#28434d;stroke-width:2}.line{fill:none;stroke:#58767e;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.linecore{fill:none;stroke:#c55052;stroke-width:5;stroke-linecap:round;stroke-linejoin:round}.linepoison{fill:none;stroke:#8bdc7a;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.linebleed{fill:none;stroke:#ee8290;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.linebreach{fill:none;stroke:#e8b56e;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+    .core{fill:#112630;stroke:#f16e62;stroke-width:4}.active{fill:#10252e;stroke-width:4}.passive{fill:#10252e;stroke-width:3}.nodeText{font-size:17px;font-weight:700}.nodeRank{font-size:15px;fill:#bdd0d1}.passName{font-size:16px;font-weight:700}.passRank{font-size:14px;fill:#a8c1c3}
+  </style>
+</defs>
+<rect width="2560" height="1600" fill="url(#bg)"/>
+<circle cx="742" cy="830" r="560" fill="#d84443" opacity=".055" filter="url(#softshadow)"/>
+
+<!-- Header -->
+<rect x="0" y="0" width="2560" height="132" fill="#081821"/>
+<path d="M0 131H2560" stroke="#253e48" stroke-width="2"/>
+<circle cx="72" cy="64" r="34" fill="#112832" stroke="#4cc9b2" stroke-width="3"/>
+<path d="M53 69C61 47 83 44 92 62C84 80 67 83 53 69Z" fill="none" stroke="#74e3cf" stroke-width="4"/>
+<circle cx="76" cy="62" r="5" fill="#74e3cf"/>
+<text x="124" y="57" class="small" font-weight="700" letter-spacing="1.7">MICROGEN</text>
+<text x="124" y="88" class="tiny dim">ЭВОЛЮЦИЯ ОРГАНИЗМА</text>
+<path d="M355 36V96" stroke="#28434d" stroke-width="2"/>
+<text x="395" y="59" class="title">ДЕРЕВО НАВЫКОВ</text>
+<text x="397" y="91" class="small dim">КОЛОНИЯ-МАТКА · связанное развитие</text>
+<rect x="1940" y="31" width="252" height="68" rx="20" fill="#142a34" stroke="#34525b" stroke-width="2"/>
+<text x="1970" y="59" class="tiny dim" letter-spacing="1">УРОВЕНЬ</text><text x="2160" y="77" text-anchor="end" font-size="29" font-weight="700">28</text>
+<rect x="2212" y="31" width="286" height="68" rx="20" fill="#1e332e" stroke="#527866" stroke-width="2"/>
+<circle cx="2248" cy="65" r="12" fill="#9fe49b"/><text x="2276" y="59" class="tiny dim" letter-spacing="1">ОЧКИ НАВЫКА</text><text x="2464" y="78" text-anchor="end" font-size="29" font-weight="700" fill="#a8ee9f">12</text>
+
+<!-- Main tree canvas -->
+<rect x="54" y="166" width="1806" height="1378" rx="30" class="card"/>
+<text x="94" y="216" class="section dim">ОБЗОР ДЕРЕВА</text>
+<text x="94" y="258" font-size="28" font-weight="700">28 УЗЛОВ В ЭТОМ ФРАГМЕНТЕ</text>
+<text x="94" y="291" class="small dim">Связи показывают путь прокачки · нажми на узел, чтобы открыть его свойства</text>
+<rect x="1460" y="191" width="353" height="58" rx="18" fill="#0c2028" stroke="#34515a" stroke-width="2"/>
+<text x="1485" y="227" class="small" font-weight="700">УЗЛОВ НА ЭКРАНЕ</text>
+<circle cx="1714" cy="220" r="10" fill="#9fe49b"/><text x="1790" y="227" text-anchor="end" class="small">28/122</text>
+
+<!-- Shared pursuit spine -->
+<path d="M196 815 C290 815 320 815 392 815 C470 815 498 815 572 815 C650 815 676 815 756 815" class="linecore"/>
+<path d="M756 815 C826 815 858 660 927 440" class="linepoison"/>
+<path d="M756 815 C830 815 852 815 927 815" class="linebleed"/>
+<path d="M756 815 C826 815 858 970 927 1190" class="linebreach"/>
+
+<!-- General nodes -->
+<circle cx="196" cy="815" r="48" class="core"/>
+<path d="M166 824C177 792 206 784 228 801M170 837C190 813 211 813 234 822M192 784L205 794L218 783" fill="none" stroke="#ff9b83" stroke-width="5" stroke-linecap="round"/>
+<text x="196" y="891" class="nodeText" text-anchor="middle">МАТКА</text><text x="196" y="915" class="nodeRank" text-anchor="middle">Пассив · 0/5</text>
+
+<!-- Core small passives -->
+<path d="M252 778C278 735 300 684 328 660M252 852C278 895 300 946 328 970M496 778C527 735 548 684 574 660M496 852C527 895 548 946 574 970" class="line"/>
+<circle cx="332" cy="660" r="27" class="passive" stroke="#82b3bb"/><path d="M320 664L332 646L344 664M322 668H342" fill="none" stroke="#a8e3de" stroke-width="3" stroke-linecap="round"/>
+<text x="332" y="710" class="passName" text-anchor="middle">ФЕРОМОН</text><text x="332" y="732" class="passRank" text-anchor="middle">+2% радиуса · 0/3</text>
+<circle cx="332" cy="970" r="27" class="passive" stroke="#82b3bb"/><path d="M319 969H345M332 957V981M323 960L341 978M341 960L323 978" stroke="#a8e3de" stroke-width="2.5" stroke-linecap="round"/>
+<text x="332" y="1020" class="passName" text-anchor="middle">МАТЕРИНСКИЙ РИТМ</text><text x="332" y="1042" class="passRank" text-anchor="middle">+2% скорости спутников · 0/3</text>
+
+<circle cx="434" cy="815" r="54" fill="#152d36" stroke="#ff786b" stroke-width="4"/>
+<image x="389" y="770" width="90" height="90" href="class_icon_r1_c0.png" preserveAspectRatio="xMidYMid slice" clip-path="url(#iconShared)"/>
+<circle cx="434" cy="815" r="54" fill="none" stroke="#ff786b" stroke-width="4"/>
+<text x="434" y="891" class="nodeText" text-anchor="middle">САТЕЛЛИТЫ</text><text x="434" y="915" class="nodeRank" text-anchor="middle">Выводок · 0/1</text>
+
+<circle cx="578" cy="660" r="27" class="passive" stroke="#82b3bb"/><path d="M565 661L578 648L591 661L578 674Z" fill="none" stroke="#a8e3de" stroke-width="3"/><text x="578" y="710" class="passName" text-anchor="middle">СИНХРОНИЗАЦИЯ</text><text x="578" y="732" class="passRank" text-anchor="middle">+2% точности приказа · 0/3</text>
+<circle cx="578" cy="970" r="27" class="passive" stroke="#82b3bb"/><path d="M566 970C572 958 584 958 590 970C584 982 572 982 566 970Z" fill="none" stroke="#a8e3de" stroke-width="3"/><text x="578" y="1020" class="passName" text-anchor="middle">ВЕРНОСТЬ</text><text x="578" y="1042" class="passRank" text-anchor="middle">дольше держит цель · 0/3</text>
+
+<circle cx="696" cy="815" r="62" class="core"/>
+<path d="M664 807C681 784 710 784 728 807C710 833 682 836 664 807Z" fill="none" stroke="#ff9b83" stroke-width="5"/><path d="M674 810L684 823M692 806L697 828M710 807L706 823" stroke="#ffdccd" stroke-width="4" stroke-linecap="round"/>
+<text x="696" y="899" class="nodeText" text-anchor="middle">ПРИКАЗ МАТКИ</text><text x="696" y="923" class="nodeRank" text-anchor="middle">Активный · 0/5</text>
+<circle cx="696" cy="815" r="70" fill="none" stroke="#f58576" stroke-width="2" opacity=".45"/>
+
+<!-- branch header markers -->
+<rect x="938" y="255" width="212" height="52" rx="16" fill="#193323" stroke="#4d8d54" stroke-width="2"/><circle cx="964" cy="281" r="8" fill="#9ae47c"/><text x="986" y="288" class="section" font-size="14" fill="#b7f09c">РОЙ · 31 УЗЕЛ</text>
+<rect x="938" y="620" width="212" height="52" rx="16" fill="#351f2a" stroke="#9b5365" stroke-width="2"/><circle cx="964" cy="646" r="8" fill="#f28b9a"/><text x="986" y="653" class="section" font-size="14" fill="#ffb5bd">СИНАПС · 31 УЗЕЛ</text>
+<rect x="938" y="985" width="212" height="52" rx="16" fill="#352b1e" stroke="#9d7642" stroke-width="2"/><circle cx="964" cy="1011" r="8" fill="#efbd72"/><text x="986" y="1018" class="section" font-size="14" fill="#f7d39a">ВЫВОДОК · 32 УЗЛА</text>
+
+<!-- Poison specialization -->
+<g transform="translate(0,-155)">
+<path d="M986 595C1060 595 1085 500 1162 474M986 595C1070 595 1092 595 1162 595M986 595C1060 595 1085 687 1162 716M1244 474C1320 447 1368 463 1434 520M1244 595H1434M1244 716C1320 743 1368 727 1434 670" class="linepoison"/>
+<circle cx="980" cy="595" r="57" class="active" stroke="#91df78"/>
+<image x="933" y="548" width="94" height="94" href="class_icon_r1_c1.png" preserveAspectRatio="xMidYMid slice" clip-path="url(#iconPoison)"/>
+<circle cx="980" cy="595" r="57" fill="none" stroke="#91df78" stroke-width="4"/>
+<text x="980" y="671" class="nodeText" text-anchor="middle">ОХОТНИЧИЙ РОЙ</text><text x="980" y="694" class="nodeRank" text-anchor="middle">Активный · 2/5</text>
+<g stroke="#91df78">
+ <circle cx="1202" cy="474" r="40" class="passive"/><path d="M1187 478C1191 456 1212 450 1220 469C1212 486 1199 492 1187 478Z" fill="none" stroke="#b6f59d" stroke-width="3"/>
+ <circle cx="1202" cy="595" r="40" class="passive"/><circle cx="1202" cy="595" r="15" fill="none" stroke="#b6f59d" stroke-width="3"/><circle cx="1202" cy="595" r="5" fill="#b6f59d"/>
+ <circle cx="1202" cy="716" r="40" class="passive"/><path d="M1187 716H1217M1202 701V731M1191 705L1213 727M1213 705L1191 727" stroke="#b6f59d" stroke-width="3"/>
+</g>
+<text x="1202" y="532" class="passName" text-anchor="middle">ЧИСЛЕННОСТЬ</text><text x="1202" y="553" class="passRank" text-anchor="middle">0/3</text>
+<text x="1202" y="653" class="passName" text-anchor="middle">БЫСТРЫЕ КЛЕТКИ</text><text x="1202" y="674" class="passRank" text-anchor="middle">0/3</text>
+<text x="1202" y="774" class="passName" text-anchor="middle">ПОВТОРНЫЙ НАЛЁТ</text><text x="1202" y="795" class="passRank" text-anchor="middle">0/3</text>
+<g stroke="#91df78">
+ <circle cx="1472" cy="520" r="34" class="passive"/><path d="M1458 522C1465 509 1479 509 1486 522M1458 532C1465 519 1479 519 1486 532" fill="none" stroke="#b6f59d" stroke-width="3"/>
+ <circle cx="1472" cy="670" r="34" class="passive"/><path d="M1459 674L1470 655L1484 674M1463 679H1481" fill="none" stroke="#b6f59d" stroke-width="3"/>
+</g>
+<text x="1472" y="574" class="passRank" text-anchor="middle">0/3 · СКОРОСТЬ</text><text x="1472" y="725" class="passRank" text-anchor="middle">0/3 · РАЗДЕЛЕНИЕ</text>
+<circle cx="1690" cy="595" r="54" fill="#162f27" stroke="#aff08e" stroke-width="4"/>
+<path d="M1670 605C1677 577 1702 570 1712 591C1703 611 1685 618 1670 605Z" fill="none" stroke="#c7ff9f" stroke-width="4"/><path d="M1679 605H1704" stroke="#c7ff9f" stroke-width="3"/>
+<text x="1690" y="671" class="nodeText" text-anchor="middle">ВИХРЬ СИМБИОНТОВ</text><text x="1690" y="694" class="nodeRank" text-anchor="middle">Ульта · 0/1</text>
+</g>
+
+<!-- Bleed specialization -->
+<path d="M986 815C1060 815 1085 720 1162 694M986 815H1162M986 815C1060 815 1085 907 1162 936M1244 694C1320 667 1368 683 1434 740M1244 815H1434M1244 936C1320 963 1368 947 1434 890" class="linebleed"/>
+<circle cx="980" cy="815" r="57" class="active" stroke="#ef8492"/>
+<image x="933" y="768" width="94" height="94" href="class_icon_r1_c2.png" preserveAspectRatio="xMidYMid slice" clip-path="url(#iconBleed)"/>
+<circle cx="980" cy="815" r="57" fill="none" stroke="#ef8492" stroke-width="4"/>
+<text x="980" y="891" class="nodeText" text-anchor="middle">ФОКУС ЦЕЛИ</text><text x="980" y="914" class="nodeRank" text-anchor="middle">Активный · 0/5</text>
+<g stroke="#ef8492">
+ <circle cx="1202" cy="694" r="40" class="passive"/><path d="M1187 702C1191 680 1211 675 1220 692C1212 709 1199 716 1187 702Z" fill="none" stroke="#ffc0c3" stroke-width="3"/>
+ <circle cx="1202" cy="815" r="40" class="passive"/><path d="M1202 795C1213 809 1217 816 1211 827C1205 837 1189 830 1192 818C1194 811 1198 802 1202 795Z" fill="none" stroke="#ffc0c3" stroke-width="3"/>
+ <circle cx="1202" cy="936" r="40" class="passive"/><path d="M1187 936H1217M1202 921V951" stroke="#ffc0c3" stroke-width="3"/>
+</g>
+<text x="1202" y="752" class="passName" text-anchor="middle">СИГНАЛ</text><text x="1202" y="773" class="passRank" text-anchor="middle">0/3</text>
+<text x="1202" y="873" class="passName" text-anchor="middle">ФОКУС</text><text x="1202" y="894" class="passRank" text-anchor="middle">0/3</text>
+<text x="1202" y="994" class="passName" text-anchor="middle">КОМАНДА</text><text x="1202" y="1015" class="passRank" text-anchor="middle">0/3</text>
+<g stroke="#ef8492">
+ <circle cx="1472" cy="740" r="34" class="passive"/><path d="M1458 740L1468 729L1475 740L1486 726M1458 752L1469 741L1476 752" fill="none" stroke="#ffc0c3" stroke-width="3"/>
+ <circle cx="1472" cy="890" r="34" class="passive"/><path d="M1458 890C1466 880 1478 880 1486 890C1478 900 1466 900 1458 890Z" fill="none" stroke="#ffc0c3" stroke-width="3"/>
+</g>
+<text x="1472" y="794" class="passRank" text-anchor="middle">0/3 · МАРКИРОВКА</text><text x="1472" y="945" class="passRank" text-anchor="middle">0/3 · СВЯЗЬ</text>
+<circle cx="1690" cy="815" r="54" fill="#321c29" stroke="#ffabb5" stroke-width="4"/>
+<path d="M1669 810C1680 795 1702 795 1711 810C1700 829 1680 832 1669 810Z" fill="none" stroke="#ffd5d7" stroke-width="4"/><path d="M1676 812L1686 824M1692 808L1697 826M1704 810L1700 824" stroke="#ffd5d7" stroke-width="3"/>
+<text x="1690" y="891" class="nodeText" text-anchor="middle">ЕДИНЫЙ ПРИКАЗ</text><text x="1690" y="914" class="nodeRank" text-anchor="middle">Ульта · 0/1</text>
+
+<!-- Breach specialization -->
+<g transform="translate(0,155)">
+<path d="M986 1035C1060 1035 1085 940 1162 914M986 1035H1162M986 1035C1060 1035 1085 1127 1162 1156M1244 914C1320 887 1368 903 1434 960M1244 1035H1434M1244 1156C1320 1183 1368 1167 1434 1110" class="linebreach"/>
+<circle cx="980" cy="1035" r="57" class="active" stroke="#e9b46b"/>
+<image x="933" y="988" width="94" height="94" href="class_icon_r1_c3.png" preserveAspectRatio="xMidYMid slice" clip-path="url(#iconBreach)"/>
+<circle cx="980" cy="1035" r="57" fill="none" stroke="#e9b46b" stroke-width="4"/>
+<text x="980" y="1111" class="nodeText" text-anchor="middle">ПОЖИРАЮЩИЙ ВЫВОДОК</text><text x="980" y="1134" class="nodeRank" text-anchor="middle">Активный · 0/5</text>
+<g stroke="#e9b46b">
+ <circle cx="1202" cy="914" r="40" class="passive"/><path d="M1188 921L1196 907L1202 914L1210 900L1217 910" fill="none" stroke="#ffdfaa" stroke-width="3"/>
+ <circle cx="1202" cy="1035" r="40" class="passive"/><path d="M1188 1035H1216M1202 1021V1049M1192 1025L1212 1045" stroke="#ffdfaa" stroke-width="3"/>
+ <circle cx="1202" cy="1156" r="40" class="passive"/><path d="M1187 1164L1201 1140L1217 1163M1193 1167H1212" fill="none" stroke="#ffdfaa" stroke-width="3"/>
+</g>
+<text x="1202" y="972" class="passName" text-anchor="middle">ЗАЦЕП</text><text x="1202" y="993" class="passRank" text-anchor="middle">0/3</text>
+<text x="1202" y="1093" class="passName" text-anchor="middle">ЗАПАС ЗАРРОЙА</text><text x="1202" y="1114" class="passRank" text-anchor="middle">0/3</text>
+<text x="1202" y="1214" class="passName" text-anchor="middle">ПОЖЕРТВОВАНИЕ</text><text x="1202" y="1235" class="passRank" text-anchor="middle">0/3</text>
+<g stroke="#e9b46b">
+ <circle cx="1472" cy="960" r="34" class="passive"/><path d="M1458 950L1470 962L1484 946M1458 971L1470 959L1484 973" fill="none" stroke="#ffdfaa" stroke-width="3"/>
+ <circle cx="1472" cy="1110" r="34" class="passive"/><path d="M1458 1110H1486M1472 1096V1124" stroke="#ffdfaa" stroke-width="3"/>
+</g>
+<text x="1472" y="1014" class="passRank" text-anchor="middle">0/3 · ЗАПАС</text><text x="1472" y="1165" class="passRank" text-anchor="middle">0/3 · ЗАЛП</text>
+<circle cx="1690" cy="1035" r="54" fill="#312719" stroke="#f1c57d" stroke-width="4"/>
+<path d="M1667 1032L1681 1017L1690 1027L1700 1013L1715 1030L1701 1044L1692 1037L1680 1052Z" fill="none" stroke="#ffe0ac" stroke-width="4" stroke-linejoin="round"/>
+<text x="1690" y="1111" class="nodeText" text-anchor="middle">ЖЕРТВЕННОЕ ЦВЕТЕНИЕ</text><text x="1690" y="1134" class="nodeRank" text-anchor="middle">Ульта · 0/1</text>
+</g>
+
+<!-- zoom controls -->
+<rect x="96" y="1430" width="373" height="70" rx="22" fill="#0b1c24" stroke="#2b4853" stroke-width="2"/>
+<circle cx="137" cy="1465" r="22" fill="#142d37" stroke="#52717a" stroke-width="2"/><text x="137" y="1474" text-anchor="middle" font-size="28" font-weight="700">−</text>
+<text x="179" y="1472" class="small">МАСШТАБ 100%</text><circle cx="414" cy="1465" r="22" fill="#142d37" stroke="#52717a" stroke-width="2"/><text x="414" y="1474" text-anchor="middle" font-size="26" font-weight="700">+</text>
+<text x="1794" y="1472" text-anchor="end" class="small dim">ПРОКРУТКА · ВСЕ 122 УЗЛА СВЯЗАНЫ</text>
+
+<!-- Node detail panel -->
+<rect x="1886" y="166" width="620" height="1378" rx="30" class="card"/>
+<text x="1934" y="216" class="section dim">ВЫБРАННЫЙ УЗЕЛ</text>
+<rect x="1930" y="251" width="532" height="322" rx="25" fill="url(#selected)" stroke="#3a5b58" stroke-width="2"/>
+<circle cx="2196" cy="382" r="119" fill="url(#glow)"/>
+<circle cx="2196" cy="382" r="79" fill="#182f27" stroke="#adf08d" stroke-width="4"/>
+<image x="2129" y="315" width="134" height="134" href="class_icon_r1_c1.png" preserveAspectRatio="xMidYMid slice" clip-path="url(#iconSelected)"/>
+<circle cx="2196" cy="382" r="79" fill="none" stroke="#adf08d" stroke-width="4"/>
+<text x="2196" y="499" text-anchor="middle" class="section" fill="#bdf3a7">АКТИВНЫЙ НАВЫК</text>
+<text x="2196" y="536" text-anchor="middle" font-size="28" font-weight="700">ОХОТНИЧИЙ РОЙ</text>
+
+<text x="1938" y="627" class="small dim">РАНГ</text><text x="2458" y="627" text-anchor="end" class="body" font-weight="700">2 / 5</text>
+<rect x="1938" y="650" width="520" height="10" rx="5" fill="#203c42"/><rect x="1938" y="650" width="208" height="10" rx="5" fill="#9be583"/>
+<text x="1938" y="711" class="section dim">ЧТО ДАЁТ</text>
+<text x="1938" y="752" class="body">Матка выпускает спутников в погоню.</text><text x="1938" y="786" class="body">Они атакуют одну выбранную цель</text><text x="1938" y="820" class="body">и возвращаются после удара.</text>
+<rect x="1938" y="860" width="520" height="2" fill="#2a4650"/>
+<text x="1938" y="914" class="section dim">СЛЕДУЮЩИЙ РАНГ</text>
+<circle cx="1955" cy="958" r="7" fill="#9be583"/><text x="1978" y="966" class="body">+1 спутник в атакующем рое</text>
+<circle cx="1955" cy="1004" r="7" fill="#9be583"/><text x="1978" y="1012" class="body">+3% скорости возврата</text>
+<rect x="1938" y="1060" width="520" height="97" rx="22" fill="#17352c" stroke="#668d66" stroke-width="2"/>
+<circle cx="1978" cy="1108" r="12" fill="#a0e98f"/><text x="2010" y="1101" class="tiny dim" letter-spacing="1">СТОИМОСТЬ</text><text x="2010" y="1130" class="body" font-weight="700">1 очко навыка</text>
+<rect x="1938" y="1187" width="520" height="91" rx="24" fill="#cf6254"/>
+<path d="M1994 1232H2036M2025 1218L2039 1232L2025 1246" fill="none" stroke="#fff1e9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="2080" y="1242" font-size="23" font-weight="700">УЛУЧШИТЬ · 1 ОЧКО</text>
+<text x="2198" y="1344" text-anchor="middle" class="small dim">Нажми другой узел, чтобы сменить описание</text>
+<rect x="1938" y="1400" width="520" height="2" fill="#2a4650"/>
+<text x="1938" y="1450" class="tiny dim">СПЕЦИАЛИЗАЦИЯ ВЫБРАНА</text><text x="2458" y="1450" text-anchor="end" class="small" fill="#a4ed8c">РОЙ</text>
+</svg>

@@ -5,7 +5,7 @@ local V=require "main.run.combat_math"
 local Journal=require "main.run.field_journal"
 
 local M={}
-local FORMS={"predator","toxic","colony"}
+local FORMS={"predator","toxic","colony","crusher"}
 local SEEDS={147,177,247,271,331,347}
 
 local function same_rng(a,b)

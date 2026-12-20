@@ -33,6 +33,7 @@ local Panels = require "main.run.panels"
 local Save = require "main.run.save_store"
 local Scene = require "main.run.scene"
 local Simulation = require "main.run.simulation"
+local ClassTree = require "main.run.class_tree"
 local Melee = require "main.run.melee"
 local Tissue = require "main.tissue_motion"
 
@@ -425,9 +426,10 @@ function App:new_family(slot)
     ui:text(left+33,842,"Форма задаёт тело и мягкое предпочтение органов.",.83,ui.colors.dim)
     for i,id in ipairs(Legacy.FORM_IDS) do
         local data=Legacy.FORMS[id]
-        local x=1230+(i-2)*529
+        local x=270+(i-1)*640
         local accent=id=="predator" and Interface.color("f5b47c")
-            or id=="toxic" and Interface.color("a6e274") or Interface.color("8ad8ef")
+            or id=="toxic" and Interface.color("a6e274")
+            or id=="colony" and Interface.color("c59ae9") or Interface.color("efa66d")
         ui:surface(x,526,523,590,"panel")
         ui:surface(x,526,511,578,"card")
         ui:box(x,796,451,5,accent)
@@ -499,7 +501,7 @@ function App:run_guide(return_to)
         "На каждой ступени посети гнёзда, победи местных мини-боссов, затем уничтожь главную угрозу. После залпа уязвимое ядро босса открыто для атаки.",
         .85,ui.colors.pale,ui.panel_width-66,64)
     for index,form in ipairs(Catalog.FORM_IDS) do
-        local x=1230+(index-2)*590
+        local x=280+(index-1)*633
         local form_data=Legacy.FORMS[form]
         local specialization=Catalog.form_specialization(form)
         local sources={}
@@ -511,7 +513,7 @@ function App:run_guide(return_to)
         ui:surface(x,493,565,530,"panel")
         ui:surface(x,493,553,518,"card")
         ui:box(x,727,495,4,Interface.color(form=="predator" and "f5b47c"
-            or form=="toxic" and "a6e274" or "8ad8ef"))
+            or form=="toxic" and "a6e274" or form=="colony" and "c59ae9" or "efa66d"))
         ui:text(x,690,string.upper(form_data.name),.80,ui.colors.pale,nil,true)
         ui:fit_text(x,628,("Основные атаки · %s +%d%%"):format(table.concat(sources,", "),bonus),
             .70,ui.colors.mint,500,64)
@@ -957,7 +959,7 @@ function App:start(seed)
         end
         seed = seed or math.floor(socket.gettime()*1000)%2147483647
         local loadout = Legacy.loadout(profile)
-        self.sim = Simulation.new(seed,profile.unlocked,Progression.for_birth(profile),loadout.branch,loadout)
+        self.sim = Simulation.new(seed,profile.unlocked,Progression.for_birth(profile),loadout.branch,loadout,nil,true)
         self.sim.family_id = self.store:family_id()
         self.sim.best_stage = profile.best_stage or 0
         local equipment = Equipment.from_profile(profile)
@@ -970,7 +972,8 @@ function App:start(seed)
     self:save_run()
     local ability=self.sim:form_ability()
     local defense=self.sim:form_defense()
-    self:notice(ability.id and (ability.name.." · "..defense.name..". "..ability.desc)
+    self:notice(ability.id and (ability.name..(defense.id and (" · "..defense.name) or "")..". "..ability.desc)
+        or self.sim.class_tree_enabled and "Набирай опыт: каждый уровень даёт очко. Открой дерево и выбери связанную специализацию."
         or "Развивай сигнатурный орган до VI ранга и соответствующую адаптацию до III, чтобы открыть две способности.")
     print("MICROGEN RUN READY " .. tostring(self.sim.world.seed_value))
 end
@@ -1067,6 +1070,11 @@ function App:show_run()
         self.development_origin=nil
         self:body(true)
     end)
+    self.skill_tree_button=ui:button(right-442,top-340,230,74,"Навыки",function()
+        self.skill_tree_return="run"
+        self:skill_tree()
+    end,true,.86)
+    self.skill_tree_label=self.skill_tree_button.text
     ui:button(control_x,bottom+47,288,75,"Ⅱ  Пауза",function() self:pause() end)
     self.ability_button,self.defense_button,self.regen_button=nil,nil,nil
     local defense=self.sim:form_defense()
@@ -1110,6 +1118,9 @@ function App:draw_hud()
     gui.set_text(self.level,"Здоровье  "..Progression.health_text(sim)..
         (Stagger.suppressed(sim) and " · Регенерация 0" or sim.world:current_at(sim.player) and " · Поток +45%" or ""))
     gui.set_text(self.area,("Уровень %d · ДНК %.0f%%"):format(sim.level,xp*100))
+    if self.skill_tree_label then
+        gui.set_text(self.skill_tree_label,("Навыки · %d"):format(sim.skill_points or 0))
+    end
     local elapsed=sim.elapsed
     gui.set_text(self.biomass,("Биомасса %d · ×%.1f · %d:%02d"):format(
         sim.build.biomass,sim:body_radius()/22,math.floor(elapsed/60),math.floor(elapsed)%60))
@@ -1270,6 +1281,10 @@ function App:pause(from_journal)
         self:body(true)
     end,false,.93)
     ui:button(1031,368,330,70,"Карта",function() self:map(true) end,false,.93)
+    ui:button(834,368,330,70,"Дерево · "..tostring(sim.skill_points or 0),function()
+        self.skill_tree_return="pause"
+        self:skill_tree()
+    end,true,.82)
     ui:button(637,275,330,70,self.audio_enabled and "Звук · включён" or "Звук · выключен",
         function() toggle("audio_enabled") end,false,.82)
     ui:button(1031,275,330,70,self.show_metrics and "FPS · включён" or "FPS · выключен",
@@ -1291,6 +1306,174 @@ function App:pause(from_journal)
     portrait(ui,1705,560,152,recipe,preview,true)
     ui:button(1705,174,650,68,"Полевой журнал",function() self:field_journal() end,false,.94)
     ui:text(1705,258,"ОРГАНИЗМ · ЗЕРНО "..tostring(sim.world.seed_value),.78,ui.colors.dim,nil,true)
+end
+
+function App:skill_tree(tab,selected_id)
+    local sim=self.sim
+    if not sim then return self:show_home() end
+    tab=tab or self.skill_tree_tab or "common"
+    self.skill_tree_tab=tab
+    local form=sim.run_loadout.form or "predator"
+    local tree=ClassTree.tree(form)
+    local back=function()
+        if self.skill_tree_return=="pause" then self:pause() else self:show_run() end
+    end
+    self:overlay("skill_tree")
+    self.close_current=back
+    local ui=self.modal
+    ui:panel("Дерево навыков · "..tree.name,
+        ("Связанные навыки · узлов %d/%d · очков %d"):format(#tree.nodes,ClassTree.NODE_COUNT,sim.skill_points or 0),
+        back,2260)
+
+    local tabs={{id="common",name="Общий ствол",icon="catalysis"}}
+    for _,branch in ipairs(tree.branches) do tabs[#tabs+1]={id=branch.id,name=branch.name,icon=branch.icon} end
+    for i,entry in ipairs(tabs) do
+        local tab_id=entry.id
+        local tab_button=ui:button(390+(i-1)*390,842,370,66,entry.name,function()
+            self.skill_tree(tab_id,nil)
+        end,entry.id==tab,.74)
+        tab_button.skill_tree_tab_id=tab_id
+    end
+
+    local visible={}
+    if tab=="common" then
+        for _,node in ipairs(tree.nodes) do if node.branch=="" then visible[#visible+1]=node end end
+        for _,branch in ipairs(tree.branches) do
+            for _,node in ipairs(tree.nodes) do
+                if node.branch==branch.id and node.kind=="active" then visible[#visible+1]=node;break end
+            end
+        end
+    else
+        visible[#visible+1]=tree.nodes[1]
+        for _,node in ipairs(tree.nodes) do if node.branch==tab then visible[#visible+1]=node end end
+    end
+    local positions={}
+    if tab=="common" then
+        for i,node in ipairs(visible) do
+            if node.branch=="" then
+                local n=node.index
+                local x,y
+                if n==1 then x,y=250,640
+                elseif n<=7 then x,y=450+(n-2)*200,420
+                elseif n==8 then x,y=1450,220
+                else x,y=1450-(n-8)*200,220 end
+                positions[node.id]={x=x,y=y}
+            else
+                local branch_index=1
+                for j,branch in ipairs(tree.branches) do if branch.id==node.branch then branch_index=j end end
+                positions[node.id]={x=1640,y=720-(branch_index-1)*200}
+            end
+        end
+    else
+        local branch_index=1
+        for i,branch in ipairs(tree.branches) do if branch.id==tab then branch_index=i end end
+        for _,node in ipairs(visible) do
+            if node.branch=="" then
+                positions[node.id]={x=175,y=650}
+            else
+                local local_index=node.index-(11+(branch_index-1)*37)
+                local main={{370,650},{550,650},{700,760},{700,540},{870,650},
+                    {1040,650},{1170,760},{1170,540},{1340,650},{1520,650}}
+                if local_index>=1 and local_index<=10 then
+                    positions[node.id]={x=main[local_index][1],y=main[local_index][2]}
+                else
+                    if local_index>=11 and local_index<=37 then
+                        local index=local_index-11
+                        local group=math.floor(index/9)
+                        local slot=index%9
+                        local xs={{250,390,530},{720,860,1000},{1330,1470,1610}}
+                        local row=math.floor(slot/3)
+                        local col=slot%3
+                        if row%2==1 then col=2-col end
+                        positions[node.id]={x=xs[group+1][col+1],y=470-row*110}
+                    end
+                end
+            end
+        end
+    end
+
+    local function color_for(node)
+        local rank=ClassTree.rank(sim,node.id)
+        if rank>0 then return Interface.color(tree.color) end
+        local allowed=ClassTree.is_available(sim,node.id)
+        return allowed and ui.colors.mint or Interface.color("47636b")
+    end
+    for _,node in ipairs(visible) do
+        local at=positions[node.id]
+        if at and node.parent~="" then
+            local parent=positions[node.parent]
+            if parent then
+                local dx,dy=at.x-parent.x,at.y-parent.y
+                local length=math.sqrt(dx*dx+dy*dy)
+                local link=ui:box((at.x+parent.x)/2,(at.y+parent.y)/2,length,4,
+                    ClassTree.rank(sim,node.parent)>0 and Interface.color("4e8d82") or Interface.color("29464f"))
+                gui.set_rotation(link,vmath.vector3(0,0,-math.deg(math.atan2(dy,dx))))
+            end
+        end
+    end
+
+    local selected=selected_id and tree.by_id[selected_id]
+        or (self.skill_tree_selected and tree.by_id[self.skill_tree_selected])
+        or visible[1] or tree.nodes[1]
+    local is_visible=false
+    for _,node in ipairs(visible) do if node.id==selected.id then is_visible=true;break end end
+    if not is_visible then selected=visible[1] or tree.nodes[1] end
+    self.skill_tree_selected=selected.id
+    for _,node in ipairs(visible) do
+        local at=positions[node.id]
+        if at then
+            local rank=ClassTree.rank(sim,node.id)
+            local large=node.kind=="active" or node.kind=="ultimate" or node.kind=="key"
+            local diameter=large and 70 or 52
+            local circle=ui:remember(gui.new_pie_node(
+                vmath.vector3(ui:layout_x(at.x),ui:layout_y(at.y),0),
+                vmath.vector3(diameter*(ui.horizontal_scale or 1),diameter*(ui.vertical_scale or 1),0)))
+            gui.set_color(circle,node.id==selected.id and Interface.color("f1d28c") or color_for(node))
+            gui.set_fill_angle(circle,360)
+            gui.set_inner_radius(circle,large and 25 or 18)
+            gui.set_perimeter_vertices(circle,48)
+            local icon=ui:image("icons","icon_"..node.icon,at.x,at.y,large and 40 or 29,large and 40 or 29)
+            gui.set_color(icon,rank>0 and Interface.color("ffffff") or Interface.color("c2d4d1"))
+            ui:fit_text(at.x,at.y-diameter*.62,node.name,large and .52 or .46,ui.colors.pale,large and 166 or 136,34,true)
+            ui:fit_text(at.x,at.y+diameter*.62,("%d/%d"):format(rank,node.max_rank),.50,
+                rank>0 and ui.colors.mint or ui.colors.dim,80,25,true)
+            local hitbox=ui:remember(gui.new_box_node(
+                vmath.vector3(ui:layout_x(at.x),ui:layout_y(at.y),-1),
+                vmath.vector3(100*(ui.horizontal_scale or 1),100*(ui.vertical_scale or 1),0)))
+            gui.set_color(hitbox,vmath.vector4(1,1,1,0))
+            local node_id=node.id
+            ui.buttons[#ui.buttons+1]={node=hitbox,skill_node_id=node_id,callback=function()
+                self.skill_tree(tab,node_id)
+            end}
+        end
+    end
+
+    ui:surface(2020,517,430,700,"card")
+    local icon=self.modal:image("icons","icon_"..selected.icon,2020,785,94,94)
+    gui.set_color(icon,Interface.color(tree.color))
+    ui:fit_text(2020,700,selected.name,1.02,ui.colors.pale,370,76,true)
+    ui:fit_text(2020,645,selected.kind=="passive" and "ПАССИВНЫЙ НАВЫК"
+        or selected.kind=="ultimate" and "КЛЮЧЕВОЙ АКТИВНЫЙ НАВЫК"
+        or selected.kind=="key" and "КЛЮЧЕВАЯ ПАССИВКА"
+        or selected.kind=="upgrade" and "УЛУЧШЕНИЕ НАВЫКА"
+        or selected.kind=="choice" and "ВАРИАНТ НАВЫКА" or "АКТИВНЫЙ НАВЫК",
+        .66,ui.colors.gold,370,32,true)
+    ui:fit_text(2020,548,selected.desc, .76,ui.colors.pale,370,132,true)
+    ui:fit_text(2020,442,("Ранг · %d / %d"):format(ClassTree.rank(sim,selected.id),selected.max_rank),
+        .78,ui.colors.mint,370,42,true)
+    local available,reason=ClassTree.is_available(sim,selected.id)
+    local price=ClassTree.rank(sim,selected.id)>=selected.max_rank and "Полный ранг"
+        or available and "Вложить 1 очко навыка" or reason
+    ui:button(2020,340,350,68,price,available and function()
+        if sim:buy_skill(selected.id) then
+            self:save_run()
+            self:skill_tree(tab,selected.id)
+        else self:notice("Узел пока недоступен") end
+    end or nil,available,.74)
+    ui:fit_text(2020,269,("В запасе · %d очков"):format(sim.skill_points or 0),
+        .68,ui.colors.dim,370,34,true)
+    ui:fit_text(2020,220,"Нажми на узел, чтобы посмотреть эффект и условие открытия.",
+        .63,ui.colors.dim,370,52,true)
 end
 
 function App:map(from_pause,choice)
@@ -1642,25 +1825,26 @@ local function mutation_card(sim, item, ui)
 end
 
 function App:level_up()
-    local ui,sim=self.modal,self.sim
+    local sim=self.sim
+    if sim.class_tree_enabled then
+        self.skill_tree_return=self.screen=="pause" and "pause" or "run"
+        return self:skill_tree()
+    end
+    local ui=self.modal
     self:overlay("level")
     self.deferred_choices=false
     self.close_current=function() self:defer_choices() end
-    ui:panel("Мутация · уровень "..sim.level,"Выбери одно улучшение · Биомасса "..sim.build.biomass,self.close_current,2070,"mutation")
-    local choices=sim:prepare_offers()
+    ui:panel("Мутация · уровень "..sim.level,"Выбери одно улучшение · Биомасса "..sim.build.biomass,
+        self.close_current,2070,"mutation")
     local shaped={}
-    for _,entry in ipairs(choices or {}) do
+    for _,entry in ipairs(sim:prepare_offers() or {}) do
         local id=type(entry)=="string" and entry or entry.id
-        if id then
-            shaped[#shaped+1]=mutation_card(sim,{id=id,grade=(sim.offer_quality or {})[id] or 0},ui)
-        end
+        if id then shaped[#shaped+1]=mutation_card(sim,{id=id,grade=(sim.offer_quality or {})[id] or 0},ui) end
     end
     recommend_choices(sim,shaped)
     Panels.offer_cards(ui,shaped,505,function(item)
         local before=Copy(sim.build:active_synergies())
-        local function apply(old)
-            return sim:choose_mutation(item.id,old,function(...) return self:award(...) end)
-        end
+        local function apply(old) return sim:choose_mutation(item.id,old,function(...) return self:award(...) end) end
         if not apply() then self:replacement(item.id,item.grade,apply,function() self:level_up() end)
         else self:accepted(before) end
     end)
@@ -1761,10 +1945,22 @@ function App:reward(skip_animation)
         ui:button(1230,208,440,70,"Раскрыть сразу",function() self:reward(true) end,true)
         return
     end
+    if sim.class_tree_enabled and reward[1].kind=="skill_points" then
+        local amount=reward[1].amount or 1
+        if not sim:claim_reward(1) then self:notice("Не удалось начислить очки навыка");return self:show_run() end
+        if not self:save_run() then return self:show_run() end
+        self:notice(("Циста · +%d очк. навыка"):format(amount))
+        return self:open_pending()
+    end
     self.reveal=nil
     self:overlay("reward")
     self.close_current=function() self:defer_choices() end
-    ui:panel(caption,encounter and "Симбиоз · выбери одну награду" or "Выбери одну награду",self.close_current,2070)
+    local skill_point_reward=sim.reward_options[1] and sim.reward_options[1].kind=="skill_points"
+    local reward_caption=skill_point_reward
+        and ("Циста добавит %d очк. навыка"):format(sim.reward_options[1].amount or 1)
+        or encounter and (sim.class_tree_enabled and "Симбиоз · очки дерева навыков" or "Симбиоз · выбери одну награду")
+        or (sim.class_tree_enabled and "Очки для дерева навыков" or "Выбери одну награду")
+    ui:panel(caption,reward_caption,self.close_current,2070)
     local shaped={}
     for index,raw in ipairs(reward) do
         local item=Copy(raw)
@@ -1780,6 +1976,11 @@ function App:reward(skip_animation)
                 or rank>=3 and "Повышение качества" or ("Ранг %d → %d"):format(rank,rank+1)
         elseif item.kind=="biomass" then
             item.meta,item.action,item.extra="РЕСУРС","Получить","Пополнит запас биомассы"
+        elseif item.kind=="skill_points" then
+            item.title=("Очки навыка · +%d"):format(item.amount or 1)
+            item.meta,item.action,item.extra="ПРОГРЕСС ДЕРЕВА","Получить","Добавляет очки в общий запас класса"
+            item.detail=("Циста ранга %d · вложи очки в выбранную цепочку навыков."):format(tier)
+            item.icon="catalysis"
         end
         shaped[#shaped+1]=item
     end
@@ -2722,6 +2923,53 @@ function init(self)
         require("main.run.mobility_smoke")(app)
         require("main.run.stagger_smoke")()
         require("main.run.organ_smoke").run()
+        require("main.run.class_tree_smoke")()
+        local tree_original_sim=app.sim
+        local tree_class_count,tree_branch_count=0,0
+        for _,class_id in ipairs({"predator","toxic","colony","crusher"}) do
+            tree_class_count=tree_class_count+1
+            local class_tree=ClassTree.tree(class_id)
+            app.sim=Simulation.new(751+#class_id,nil,nil,class_id,
+                {form=class_id,branch=class_id,seed=751+#class_id},nil,true)
+            app:skill_tree("common")
+            check_window()
+            assert(has_modal_text("Дерево навыков · "..class_tree.name) and has_modal_text("Общий ствол"),
+                "The skill screen must show each class, its common path and branch tabs")
+            for _,branch in ipairs(class_tree.branches) do
+                tree_branch_count=tree_branch_count+1
+                local tab_button
+                for _,button in ipairs(app.modal.buttons) do
+                    if button.skill_tree_tab_id==branch.id then tab_button=button;break end
+                end
+                assert(tab_button,"Every specialization must have its own navigation tab")
+                local tab_position=gui.get_position(tab_button.node)
+                local tab_hit=app.modal:hit(tab_position.x,tab_position.y)
+                assert(tab_hit==tab_button.callback,"The specialization tab must respond to a touch hit")
+                tab_hit()
+                check_window()
+                assert(has_modal_text(branch.name) and has_modal_text(class_tree.by_id[branch.nodes[1]].name),
+                    "Each specialization must render a connected, selectable path with its own active skill")
+                for _,target_id in ipairs({branch.nodes[1],branch.nodes[#branch.nodes]}) do
+                    local node_button
+                    for _,button in ipairs(app.modal.buttons) do
+                        if button.skill_node_id==target_id then node_button=button;break end
+                    end
+                    assert(node_button,"Every skill circle must have a touch target")
+                    local node_position=gui.get_position(node_button.node)
+                    local hit=app.modal:hit(node_position.x,node_position.y)
+                    assert(hit==node_button.callback,"The visible skill node must respond to a touch hit")
+                    hit()
+                    assert(app.skill_tree_selected==target_id,
+                        "Tapping a skill circle must inspect that node's detail card")
+                end
+            end
+        end
+        assert(tree_class_count==4 and tree_branch_count==12,
+            "All four class trees must expose all twelve specializations")
+        app.sim=tree_original_sim
+        app:show_run()
+        check_window()
+        print("MICROGEN MG71 UI READY connected=1 classes=4 branches=12 inspect=1 tablet=1")
     end
     if smoke and sys.get_config_string("microgen.smoke_food","0")=="1" then
         require("main.run.food_contest_smoke").run()
@@ -2750,6 +2998,10 @@ function init(self)
             local candidate=Build.new()
             candidate.form=form
             local signature=Catalog.signature_organ(form)
+            if signature=="" then
+                assert(Catalog.form_specialization(form).evolution.organ=="tentacle",
+                    "A class without a signature organ must use its actual melee organ")
+            else
             options={{id="biomass",kind="biomass"},{id=signature},{id="regen"}}
             assert(Recommendations.mark(candidate,form,options)==options[2],
                 "Each form must recognize its signature organ")
@@ -2759,6 +3011,7 @@ function init(self)
             candidate.organs[signature]=recipe.organ_rank
             candidate.adaptations[recipe.passive]=recipe.passive_rank
             assert(Recommendations.mark(candidate,form,options)==options[1],"Available form evolution must be recommended")
+            end
         end
         local hybrid=Build.new()
         hybrid.organs={barrier=1}
@@ -4116,12 +4369,13 @@ function update(self,dt)
         if sim.outcome and sim.outcome~="" then app:finish()
         elseif sim.stage_transition then
             if app.breakup_time>=1.35 then app.breakup_time=nil;app:stage_transition() end
-        elseif not app.deferred_choices and (#sim.reward_queue>0 or #sim.pending_inventory>0 or sim.pending_levels>0) then
+        elseif not app.deferred_choices and (#sim.reward_queue>0 or #sim.pending_inventory>0
+            or (not sim.class_tree_enabled and sim.pending_levels>0)) then
             app:open_pending()
         elseif entered then
             app:complete_colony_entry(entered)
         end
-        local pending=#sim.reward_queue+#sim.pending_inventory+sim.pending_levels
+        local pending=#sim.reward_queue+#sim.pending_inventory+(sim.class_tree_enabled and 0 or sim.pending_levels)
         if pending>0 and app.screen=="run" then
             if not app.reward_button then
                 app.reward_button=app.hud:button(app.reward_x,app.reward_y,288,81,"",function() app:open_pending() end,true)

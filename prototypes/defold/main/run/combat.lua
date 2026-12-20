@@ -89,12 +89,40 @@ function Combat:_enemy_label(enemy)
     return enemy.r > self:body_radius() * 1.08 and "Крупная амёба" or "Враждебная амёба"
 end
 
+local function spread_infection(sim,source,radius,limit,duration)
+    local candidates={}
+    for _,other in ipairs(sim.enemies) do
+        if other.id~=source.id and other.hp>0 and not other.captured
+            and distance_squared(other.pos,source.pos)<=radius*radius then
+            candidates[#candidates+1]={enemy=other,distance=distance_squared(other.pos,source.pos)}
+        end
+    end
+    table.sort(candidates,function(a,b)
+        if a.distance==b.distance then return a.enemy.id<b.enemy.id end
+        return a.distance<b.distance
+    end)
+    for i=1,min(limit,#candidates) do
+        local target=candidates[i].enemy
+        target.infect=max(target.infect or 0,duration)
+        sim:_effect("infection",source.pos,target.r,.56,{["end"]=target.pos,color="ff9dad"})
+    end
+end
+
 function Combat:hit_enemy(enemy, amount, source, maximum_damage, strike)
     if enemy.hp <= 0 or enemy.captured then return 0 end
     source = source or "unknown"
     local build = self.build
+    local form=self.run_loadout.form
     local acid_bite = source=="devour" and contains(build:active_synergies(),"acid_bite") and self:_player_poisoned(enemy)
     local raw = max(0, amount) * (1 + build:passive("catalysis")) * build:power(source)
+    raw=raw*(1+self:skill_effect("damage"))
+    local form_specialization=Catalog.form_specialization(form)
+    if self.class_tree_enabled and self.skill_branch~=""
+        and self:skill_rank(form.."_"..self.skill_branch.."_ultimate")>0
+        and form_specialization.attack and form_specialization.attack.sources[source] then
+        raw=raw*1.20
+    end
+    if strike then raw=raw*(1+self:skill_effect("impact")) end
     -- Каждая форма усиливает именно свой базовый атакующий механизм.
     local form_attack = Catalog.form_specialization(self.run_loadout.form).attack
     local form_attack_multiplier = 1
@@ -109,6 +137,18 @@ function Combat:hit_enemy(enemy, amount, source, maximum_damage, strike)
         end
     elseif source == "division" and (self.cooldowns.colony_swarm_active or 0) > 0 then
         raw = raw * (Catalog.FORM_SPECIALIZATIONS.colony.ability.clone_damage_multiplier or 1)
+    end
+    if form=="crusher" and self.skill_branch=="flurry" and source=="tentacle"
+        and self:skill_rank("crusher_flurry_signature")>0 then
+        self.crusher_combo_count=(self.crusher_combo_count or 0)+1
+        local chance=min(.30,.08+self:skill_effect("crit"))
+        local interval=max(2,math.floor(1/chance+.5))
+        if self.crusher_combo_count>=interval then
+            raw=raw*1.6
+            strike="ram"
+            self.crusher_combo_count=0
+            self:_effect("impact",enemy.pos,enemy.r,.24,{critical=true,color="ffd280"})
+        end
     end
     local exposed = (enemy.boss_exposed or 0) > 0
     local ratio = enemy.r / self:body_radius()
@@ -132,6 +172,80 @@ function Combat:hit_enemy(enemy, amount, source, maximum_damage, strike)
     enemy.tissue_budget = max(0, budget - dealt / budget_multiplier)
     enemy.hp = enemy.hp - dealt
     if dealt <= 0 then return 0 end
+    if form=="toxic" and self.skill_branch=="infection"
+        and self:skill_rank("toxic_infection_signature")>0
+        and (source=="acid" or source=="enzymes") then
+        enemy.infect=max(enemy.infect or 0,2.4+self:skill_effect("duration")*8)
+    end
+    if form=="toxic" and self.skill_branch=="infection"
+        and self:skill_rank("toxic_infection_signature")>0 and (enemy.infect or 0)>0
+        and enemy.hp>0 and (enemy.infection_emit_at or 0)<=self.elapsed then
+        enemy.infection_emit_at=self.elapsed+1.0
+        local radius=150*(1+self:skill_effect("radius"))
+        local targets=min(5,1+math.floor(self:skill_effect("spread")*10))
+        spread_infection(self,enemy,radius,targets,1.8+self:skill_effect("duration")*5)
+    end
+    if form=="toxic" and self.skill_branch=="catalyst"
+        and self:skill_rank("toxic_catalyst_signature")>0
+        and source=="electric" and (enemy.infect or 0)>0 and not self._skill_reaction_active then
+        self._skill_reaction_active=true
+        enemy.catalyst_reaction=true
+        local radius=100*(1+self:skill_effect("radius"))
+        self:_effect("electric",enemy.pos,radius,.65,{color="8edfff"})
+        local candidates={}
+        for _,other in ipairs(self.enemies) do
+            local d=distance_squared(other.pos,enemy.pos)
+            if other.id~=enemy.id and other.hp>0 and not other.captured and d<=radius*radius then
+                candidates[#candidates+1]={enemy=other,distance=d}
+            end
+        end
+        table.sort(candidates,function(a,b)
+            if a.distance==b.distance then return a.enemy.id<b.enemy.id end
+            return a.distance<b.distance
+        end)
+        local reaction_targets=min(6,3+math.floor(self:skill_effect("spread")*10))
+        for i=1,min(reaction_targets,#candidates) do
+            local other=candidates[i].enemy
+            other.infect=max(other.infect or 0,1.8)
+            self:hit_enemy(other,dealt*.30,"electric")
+        end
+        enemy.catalyst_reaction=nil
+        self._skill_reaction_active=nil
+    end
+    if form=="toxic" and self.skill_branch=="chain"
+        and self:skill_rank("toxic_chain_signature")>0 and source=="electric"
+        and not self._skill_chain_active then
+        self._skill_chain_active=true
+        local remaining=min(5,1+math.floor(self:skill_effect("chain")))
+        local arc_radius=190*(1+math.min(.50,self:skill_effect("range")))
+        local origin=enemy
+        local visited={[enemy.id]=true}
+        for _=1,remaining do
+            local next_target,next_distance
+            for _,candidate in ipairs(self.enemies) do
+                if candidate.hp>0 and not candidate.captured and not visited[candidate.id] then
+                    local d=distance_squared(candidate.pos,origin.pos)
+                    if d<=arc_radius*arc_radius and (not next_distance or d<next_distance) then
+                        next_target,next_distance=candidate,d
+                    end
+                end
+            end
+            if not next_target then break end
+            visited[next_target.id]=true
+            self:_effect("electric",origin.pos,72,.42,{["end"]=next_target.pos})
+            self:hit_enemy(next_target,dealt*.48*(1+min(.40,self:skill_effect("chain_damage"))),"electric")
+            origin=next_target
+        end
+        self._skill_chain_active=nil
+    end
+    if form=="toxic" and self.skill_branch=="infection"
+        and self:skill_rank("toxic_infection_signature")>0 and enemy.hp<=0
+        and not enemy.infection_spread_triggered then
+        enemy.infection_spread_triggered=true
+        local radius=150*(1+self:skill_effect("radius"))
+        local spread=min(5,2+math.floor(self:skill_effect("spread")*10))
+        spread_infection(self,enemy,radius,spread,2.4+self:skill_effect("duration")*8)
+    end
     if enemy.hp > 0 and piercing and ratio >= 0.9 and not enemy.fractured and (weak or enemy.hp <= enemy.max_hp * 0.48) then
         self:_fracture_membrane(enemy)
     end
@@ -140,7 +254,7 @@ function Combat:hit_enemy(enemy, amount, source, maximum_damage, strike)
     if acid_bite then self:_acid_bite_refund() end
     if source == "acid" or source == "infection" or source == "trail" then self:_vacuole_charge(enemy) end
     local style=strike or (source=="devour" and "devour") or (source=="tentacle" and "tentacle")
-    if style then Melee.contact(self,enemy,style,exposed) end
+    if style then Melee.contact(self,enemy,style,exposed or strike=="ram") end
     self:_feedback("hit", enemy.pos, dealt,style or "")
     enemy.popup_damage = (enemy.popup_damage or 0) + dealt
     if self.elapsed - (enemy.popup_at or -1) >= 0.24 and enemy.popup_damage >= 0.8 then
@@ -215,7 +329,14 @@ end
 function Combat:active_clone_count()
     local rank = self.build:rank("division")
     if rank <= 0 then return 0 end
-    return min(6, Catalog.clone_count(rank) + self.build:specialization_bonus("division", "clone_bonus"))
+    local bonus=self.run_loadout.form=="colony" and self.skill_branch=="swarm"
+        and self:skill_rank("colony_swarm_signature")>0 and min(1,math.floor(self:skill_effect("targets"))) or 0
+    local tree_swarm=self.class_tree_enabled and (self.cooldowns.colony_swarm_active or 0)>0
+    if tree_swarm then
+        bonus=bonus+2
+    end
+    local limit=tree_swarm and 8 or 6
+    return min(limit, Catalog.clone_count(rank) + self.build:specialization_bonus("division", "clone_bonus") + bonus)
 end
 
 -- Сигнатурные органы принадлежат сборке, а не выбранной форме.
@@ -295,23 +416,59 @@ function Combat:synaptic_parameters()
 end
 
 function Combat:_synaptic_hit(enemy,amount,index)
-    if self.build:rank("synaptic_node")<=0 then return self:hit_enemy(enemy,amount,"division") end
-    local radius,cap=self:synaptic_parameters()
-    if distance_squared(self.player,enemy.pos)>radius^2 then return self:hit_enemy(enemy,amount,"division") end
-    local cfg=Catalog.SIGNATURE_ORGANS.synaptic_node
-    local sync=enemy.synaptic
-    if type(sync)~="table" or (sync.until_time or 0)<=self.elapsed then
-        sync={start=self.elapsed,until_time=self.elapsed+cfg.coordination_window,seen={},count=0}
-        enemy.synaptic=sync
+    local colony_branch=self.run_loadout.form=="colony" and self.skill_branch
+    if colony_branch=="focus" and self:skill_rank("colony_focus_signature")>0 then
+        local focused
+        for _,candidate in ipairs(self.enemies) do
+            if candidate.id==self.colony_focus_target_id and candidate.hp>0 and not candidate.captured
+                and (self.colony_focus_until or 0)>self.elapsed then focused=candidate;break end
+        end
+        if not focused then
+            self.colony_focus_target_id=enemy.id
+            self.colony_focus_until=self.elapsed+4
+            focused=enemy
+            self:_effect("electric",self.player,34,.38,{["end"]=enemy.pos,color="c59ae9"})
+        end
+        if focused.id==enemy.id then amount=amount*(1+min(.40,.12+self:skill_effect("focus"))) end
     end
-    local key=tostring(index)
-    local fresh=not sync.seen[key] and self.elapsed<=sync.start+cfg.coordination_window
-    local count=sync.count+(fresh and 1 or 0)
-    local bonus=min(cap,max(0,count-1)*cfg.bonus_per_clone)
-    local dealt=self:hit_enemy(enemy,amount*(1+bonus),"division")
-    if dealt>0 and fresh then
-        sync.seen[key],sync.count=true,count
-        if count==2 then sync.until_time=self.elapsed+cfg.followup_window end
+    local dealt
+    if self.build:rank("synaptic_node")<=0 then
+        dealt=self:hit_enemy(enemy,amount,"division")
+    else
+        local radius,cap=self:synaptic_parameters()
+        if distance_squared(self.player,enemy.pos)>radius^2 then
+            dealt=self:hit_enemy(enemy,amount,"division")
+        else
+            local cfg=Catalog.SIGNATURE_ORGANS.synaptic_node
+            local sync=enemy.synaptic
+            if type(sync)~="table" or (sync.until_time or 0)<=self.elapsed then
+                sync={start=self.elapsed,until_time=self.elapsed+cfg.coordination_window,seen={},count=0}
+                enemy.synaptic=sync
+            end
+            local key=tostring(index)
+            local fresh=not sync.seen[key] and self.elapsed<=sync.start+cfg.coordination_window
+            local count=sync.count+(fresh and 1 or 0)
+            local bonus=min(cap,max(0,count-1)*cfg.bonus_per_clone)
+            dealt=self:hit_enemy(enemy,amount*(1+bonus),"division")
+            if dealt>0 and fresh then
+                sync.seen[key],sync.count=true,count
+                if count==2 then sync.until_time=self.elapsed+cfg.followup_window end
+            end
+        end
+    end
+    if dealt>0 and colony_branch=="swarm" and self:skill_rank("colony_swarm_signature")>0
+        and index==1 and (self.cooldowns.colony_swarm_echo or 0)<=0 then
+        local target=self:_nearest(190,function(other) return other.id~=enemy.id and not other.captured end)
+        if target then
+            self.cooldowns.colony_swarm_echo=.65
+            self:hit_enemy(target,dealt*.30,"division")
+            self:_effect("division",enemy.pos,40,.38,{["end"]=target.pos,color="c59ae9"})
+        end
+    end
+    if dealt>0 and colony_branch=="brood" and (self.cooldowns.colony_brood_active or 0)>0
+        and (self.cooldowns.colony_brood_heal or 0)<=0 then
+        self.cooldowns.colony_brood_heal=1.1
+        self:heal_player(min(self.max_hp*.012*(1+min(.35,self:skill_effect("healing"))),dealt*.08))
     end
     return dealt
 end
@@ -350,10 +507,13 @@ function Combat:damage_reduction(source)
             per_clone=cap/passive.maximum_clones
         end
         bonus=min(cap,min(passive.maximum_clones,self:active_clone_count())*per_clone)
+    elseif passive.id=="crusher_bracing" then
+        bonus=passive.damage_reduction or 0
     end
     if self.build:rank("synaptic_node")>0 and self:active_clone_count()>0 then
         bonus=bonus+self.build:specialization_bonus("synaptic_node","passive_protection_bonus")
     end
+    bonus=bonus+self:skill_effect("damage_reduction")
     local passive_reduction = min(0.60, self.build:passive("armor") + bonus)
     -- Поздний Живой реактор устойчив к чужим токсинам, но не к снарядам.
     -- Относительное снижение оставшегося урона; общий предел брони прежний.
@@ -366,13 +526,35 @@ function Combat:damage_reduction(source)
     if (self.cooldowns.toxic_cocoon_active or 0) > 0 then
         return max(passive_reduction, Catalog.FORM_SPECIALIZATIONS.toxic.defense.damage_reduction)
     end
+    if (self.cooldowns.crusher_guard_active or 0)>0 then
+        return max(passive_reduction,Catalog.FORM_SPECIALIZATIONS.crusher.defense.damage_reduction)
+    end
     return passive_reduction
 end
 
 function Combat:form_defense()
     local specialization=Catalog.form_specialization(self.run_loadout.form)
-    if not self:form_evolution() then return {} end
     local defense=V.copy(specialization.defense or {})
+    if self.class_tree_enabled then
+        local form,branch=self.run_loadout.form,self.skill_branch or ""
+        if branch=="" or self:skill_rank(form.."_"..branch.."_secondary")<=0 then return {} end
+        local names={predator={venom="Споровый выдох",bleed="Кровавый росчерк",breach="Пробивной рывок"},
+            toxic={infection="Споровое облако",chain="Перепрыгивающая дуга",catalyst="Каталитическая вспышка"},
+            colony={swarm="Роевой залп",focus="Синаптический сигнал",brood="Питающий выводок"},
+            crusher={flurry="Каскад ударов",colossus="Сокрушительный замах",pulse="Кольцевой импульс"}}
+        local descriptions={predator={venom="Разносит яд от ближайшей цели по сгрудившимся врагам.",bleed="Наносит ближайшей цели глубокую кровоточащую рану.",breach="Резко сближается и проламывает цель перед собой."},
+            toxic={infection="Создаёт видимое облако и заражает врагов вокруг.",chain="Пускает разряд по ближайшим целям.",catalyst="Поджигает заражённых врагов и распространяет реакцию."},
+            colony={swarm="Сателлиты совершают быстрый совместный залп.",focus="Отмечает цель, по которой сателлиты усиливают попадания.",brood="Выводок цепляется к врагу и возвращает часть нанесённого урона."},
+            crusher={flurry="Бьёт ближайшую цель короткой серией щупалец.",colossus="Тяжёлый замах проламывает панцирь и прерывает цель.",pulse="Разбивает ближнюю зону импульсом и замедляет врагов."}}
+        defense.id=form.."_secondary"
+        defense.name=names[form] and names[form][branch] or "Классовый приём"
+        defense.desc=descriptions[form] and descriptions[form][branch] or "Второй активный приём специализации."
+        defense.cooldown=30*Progression.architect_factor(self.upgrades)*(1-math.min(.20,self:skill_effect("cooldown")))
+        defense.icon=specialization.ability.icon
+        defense.color=specialization.ability.color
+        return defense
+    end
+    if not self:form_evolution() then return {} end
     if defense.cooldown then defense.cooldown=defense.cooldown*Progression.architect_factor(self.upgrades) end
     return defense
 end
@@ -384,11 +566,102 @@ function Combat:form_defense_ready()
     return (self.cooldowns.special_defense or 0)<=0
 end
 
+function Combat:_activate_class_secondary(form,branch)
+    local target=self:_nearest(260,function(enemy) return enemy.hp>0 and not enemy.captured end,true)
+    local rank=self:skill_rank(form.."_"..branch.."_secondary")
+    if form=="predator" and branch=="venom" then
+        if target then
+            target.hound_venom_time=max(target.hound_venom_time or 0,3.2+self:skill_effect("duration")*8)
+            local spread=min(5,math.floor(self:skill_effect("spread")*10))
+            for _,other in ipairs(self.enemies) do
+                if spread<=0 then break end
+                if other.id~=target.id and other.hp>0 and not other.captured
+                    and distance_squared(other.pos,target.pos)<=180*180 then
+                    other.hound_venom_time=max(other.hound_venom_time or 0,target.hound_venom_time*.72)
+                    self:_effect("infection",target.pos,other.r,.56,{["end"]=other.pos,color="ff9dad"})
+                    spread=spread-1
+                end
+            end
+        end
+    elseif form=="predator" and branch=="bleed" then
+        if target then target.hound_bleed_time=max(target.hound_bleed_time or 0,3.8+self:skill_effect("duration")*8) end
+    elseif form=="predator" and branch=="breach" then
+        if target then
+            target.fractured=true;target.hound_fracture=true
+            target.hound_breach_time=max(target.hound_breach_time or 0,4)
+            self:hit_enemy(target,Catalog.scaled_damage(10+rank*7,rank),"devour",nil,"ram")
+        end
+    elseif form=="toxic" and branch=="infection" then
+        local radius=170*(1+self:skill_effect("radius"))
+        self:_field(self.player,radius,5,3.2,"spore")
+        local count=min(6,2+math.floor(self:skill_effect("spread")*10))
+        for _,enemy in ipairs(self.enemies) do
+            if count<=0 then break end
+            if enemy.hp>0 and not enemy.captured and distance_squared(enemy.pos,self.player)<=radius*radius then
+                enemy.infect=max(enemy.infect or 0,3.2+self:skill_effect("duration")*8)
+                self:_effect("infection",self.player,enemy.r,.56,{["end"]=enemy.pos,color="ff9dad"})
+                count=count-1
+            end
+        end
+    elseif form=="toxic" and branch=="chain" then
+        self:_electric(max(1,self.build:rank("electric")),self:ability_scale(),self.build:active_synergies())
+    elseif form=="toxic" and branch=="catalyst" then
+        local count=min(5,1+math.floor(self:skill_effect("spread")*10))
+        for _,enemy in ipairs(self.enemies) do
+            if count<=0 then break end
+            if enemy.hp>0 and not enemy.captured and (enemy.infect or 0)>0
+                and distance_squared(enemy.pos,self.player)<=230^2 then
+                self:hit_enemy(enemy,Catalog.scaled_damage(8+rank*4,rank),"electric")
+                count=count-1
+            end
+        end
+        self:_effect("electric",self.player,230,.65,{color="8edfff"})
+    elseif form=="colony" and branch=="swarm" then
+        self.cooldowns.colony_swarm_active=6*(1+self:skill_effect("duration"))
+        self:_effect("pulse",self.player,self:body_radius()*2.5,.75,{color="c59ae9"})
+    elseif form=="colony" and branch=="focus" then
+        if target then
+            self.colony_focus_target_id=target.id
+            self.colony_focus_until=self.elapsed+4*(1+self:skill_effect("duration"))
+            self:_effect("electric",self.player,40,.5,{["end"]=target.pos,color="c59ae9"})
+        end
+    elseif form=="colony" and branch=="brood" then
+        self.cooldowns.colony_brood_active=5*(1+self:skill_effect("duration"))
+        if target then
+            self:hit_enemy(target,Catalog.scaled_damage(10+rank*5,rank),"division")
+            self:_effect("infection",self.player,target.r,.65,{["end"]=target.pos,color="c59ae9"})
+        end
+    elseif form=="crusher" and branch=="flurry" then
+        if target then for _=1,3 do self:hit_enemy(target,Catalog.scaled_damage(5+rank*3,rank),"tentacle",nil,"blade") end end
+    elseif form=="crusher" and branch=="colossus" then
+        if target then
+            target.fractured=true
+            self:hit_enemy(target,Catalog.scaled_damage(14+rank*9,rank),"tentacle",nil,"ram")
+            target.crusher_fracture_time=max(target.crusher_fracture_time or 0,2.4*(1+self:skill_effect("stagger")))
+        end
+    elseif form=="crusher" and branch=="pulse" then
+        local radius=210*(1+self:skill_effect("radius"))
+        self:_effect("pulse",self.player,radius,.58,{color="efa66d"})
+        for _,enemy in ipairs(self.enemies) do
+            if enemy.hp>0 and not enemy.captured and distance_squared(enemy.pos,self.player)<=radius*radius then
+                self:hit_enemy(enemy,Catalog.scaled_damage(7+rank*4,rank),"pulse",nil,"ram")
+                enemy.slow=max(enemy.slow or 0,1.4*(1+min(.40,self:skill_effect("slow"))))
+            end
+        end
+    end
+end
+
 function Combat:activate_form_defense()
     if not self:form_defense_ready() then return false end
     local critical=self.hp<=self.max_hp*.25
     local defense=self:form_defense()
     local form=self.run_loadout.form
+    if self.class_tree_enabled then
+        self:_activate_class_secondary(form,self.skill_branch)
+        self.cooldowns.special_defense=defense.cooldown
+        self:_feedback("synergy",self.player)
+        return true
+    end
     if form=="predator" then
         self:heal_player(self.max_hp*defense.heal_fraction)
         self.cooldowns.predator_escape_active=defense.duration
@@ -408,6 +681,9 @@ function Combat:activate_form_defense()
         self.cooldowns.colony_bastion_active=defense.duration
         self.colony_bastion_hp=self.max_hp*defense.capacity_fraction
         self:_effect("barrier_block",self.player,self:body_radius()*2.8,.9)
+    elseif form=="crusher" then
+        self.cooldowns.crusher_guard_active=defense.duration
+        self:_effect("barrier_block",self.player,self:body_radius()*1.8,.65)
     else
         return false
     end
@@ -662,8 +938,31 @@ function Combat:_update_enemy_status(enemy, dt, radius)
     end
     if enemy.infect > 0 then
         enemy.infect = enemy.infect - dt
-        local rank = build:rank("infection")
+        local rank = math.max(build:rank("infection"),
+            self.run_loadout.form=="toxic" and self.skill_branch=="infection"
+                and self:skill_rank("toxic_infection_signature") or 0)
         self:hit_enemy(enemy, Catalog.scaled_damage(4 + rank * 3, rank) * dt, "infection")
+    end
+    if (enemy.hound_venom_time or 0)>0 then
+        enemy.hound_venom_time=max(0,enemy.hound_venom_time-dt)
+        self:hit_enemy(enemy,4*dt,"infection")
+    end
+    if (enemy.hound_bleed_time or 0)>0 then
+        enemy.hound_bleed_time=max(0,enemy.hound_bleed_time-dt)
+        self:hit_enemy(enemy,5*dt,"devour")
+    end
+    if (enemy.hound_breach_time or 0)>0 then
+        enemy.hound_breach_time=max(0,enemy.hound_breach_time-dt)
+        if enemy.hound_breach_time<=0 and enemy.hound_fracture then
+            enemy.hound_fracture=nil
+            enemy.fractured=nil
+        end
+    end
+    if (enemy.crusher_fracture_time or 0)>0 then
+        enemy.crusher_fracture_time=max(0,enemy.crusher_fracture_time-dt)
+        if enemy.crusher_fracture_time<=0 and not enemy.hound_fracture then
+            enemy.fractured=nil
+        end
     end
     if enemy.kind ~= "miniboss" and contains(enemy.traits, "regen") and not Stagger.active(enemy) then
         -- Главный босс не должен полностью нивелировать стабильный урон колонии.
@@ -826,6 +1125,7 @@ local function damage(rank, base, scale)
 end
 
 function Combat:_attack_reach(enemy, reach)
+    reach=reach*(1+self:skill_effect("reach")+self:skill_effect("range"))
     if enemy.kind == "boss" or enemy.r >= self:body_radius() * 1.6 then return reach + enemy.r * 0.78 end
     return reach
 end
@@ -843,13 +1143,55 @@ function Combat:_nearest(radius, accept, directed)
 end
 
 function Combat:form_evolution()
-    local evolution=Catalog.form_specialization(self.run_loadout.form).evolution
+    local form=self.run_loadout.form
+    local specialization=Catalog.form_specialization(form)
+    local evolution=specialization.evolution
+    if self.class_tree_enabled then
+        local branch=self.skill_branch
+        return branch~="" and self:skill_rank(form.."_"..branch.."_signature")>0 and evolution or nil
+    end
     return evolution and self.build:evolved(evolution.organ) and evolution or nil
 end
 
 function Combat:form_ability()
     local specialization=Catalog.form_specialization(self.run_loadout.form)
     local evo=self:form_evolution()
+    if evo and specialization.ability and self.class_tree_enabled then
+        local ability=V.copy(specialization.ability)
+        local names={
+            predator={venom="Разрыв с отравлением",bleed="Кровавый наскок",breach="Пробивной разгон"},
+            toxic={infection="Эпидемический выброс",chain="Цепной биоразряд",catalyst="Каталитическая вспышка"},
+            colony={swarm="Волна выводка",focus="Синаптический фокус",brood="Пожирающий выводок"},
+            crusher={flurry="Серия рассечения",colossus="Колоссальный пролом",pulse="Сдвиг течения"},
+        }
+        ability.name=names[self.run_loadout.form] and names[self.run_loadout.form][self.skill_branch] or ability.name
+        ability.cooldown=ability.cooldown*Progression.architect_factor(self.upgrades)
+            *(1-math.min(.20,self:skill_effect("cooldown")))
+        if self.run_loadout.form~="predator" and ability.duration then
+            ability.duration=ability.duration*(1+math.min(.50,self:skill_effect("duration")))
+        end
+        if self.run_loadout.form=="colony" and self.skill_branch=="focus" then
+            ability.desc="Отмечает ближайшую цель. Сателлиты сходятся на ней и усиливают согласованные удары."
+        elseif self.run_loadout.form=="colony" and self.skill_branch=="brood" then
+            ability.desc="Выводок цепляется за добычу и возвращает небольшую долю нанесённого урона здоровьем."
+        elseif self.run_loadout.form=="toxic" and self.skill_branch=="infection" then
+            ability.desc="Кислотный выброс оставляет споровое облако и заражает врагов в его радиусе."
+        elseif self.run_loadout.form=="toxic" and self.skill_branch=="chain" then
+            ability.desc="Сильный биоразряд перескакивает между ближайшими целями."
+        elseif self.run_loadout.form=="toxic" and self.skill_branch=="catalyst" then
+            ability.desc="Взрыв катализатора поджигает заражённые цели и разносит реакцию по группе."
+        end
+        if self:skill_rank(self.run_loadout.form.."_"..self.skill_branch.."_ultimate")>0 then
+            local ultimates={predator={venom="Эпидемический разрыв",bleed="Охота на израненных",breach="Сокрушительный разгон"},
+                toxic={infection="Цепная эпидемия",chain="Грозовой симбиоз",catalyst="Синтез вспышки"},
+                colony={swarm="Волна выводка",focus="Общий разум",brood="Поглощение выводка"},
+                crusher={flurry="Рассечение роя",colossus="Колоссальный пролом",pulse="Сдвиг течения"}}
+            ability.name=ultimates[self.run_loadout.form] and ultimates[self.run_loadout.form][self.skill_branch] or ability.name
+            ability.cooldown=ability.cooldown*.90
+            ability.desc=ability.desc.."\nФинальный узел: классовый урон +20%, перезарядка этого приёма −10%."
+        end
+        return ability
+    end
     if not evo or not specialization.ability then return {} end
     local ability=V.copy(specialization.ability)
     ability.cooldown=ability.cooldown*Progression.architect_factor(self.upgrades)
@@ -870,7 +1212,13 @@ function Combat:form_ability_ready()
         or not self:_ready("special_attack") or self.form_action.kind then return false end
     if ability.id=="predator_primordial_rage" then return self.build:rank("devour")>0 end
     if ability.id=="toxic_cataclysm" then return self.build:rank("acid")>0 end
-    if ability.id=="colony_great_swarm" then return self:active_clone_count()>0 end
+    if ability.id=="colony_great_swarm" then
+        if self:active_clone_count()<=0 then return false end
+        return self.skill_branch~="focus" or self:_rally_target(850)~=nil
+    end
+    if ability.id=="crusher_groundbreaker" then
+        return self.skill_branch~="" and self:skill_rank("crusher_"..self.skill_branch.."_signature")>0
+    end
     return false
 end
 
@@ -878,6 +1226,7 @@ local bursts={
     predator={radius=210,source="devour"},
     toxic={radius=270,source="acid"},
     colony={radius=240,source="division"},
+    crusher={radius=210,source="tentacle"},
 }
 
 function Combat:_ultimate_burst()
@@ -914,14 +1263,73 @@ function Combat:activate_form_ability(x,y)
         local field_radius=radius*ability.radius_multiplier*(1+charges*cfg.radius_per_charge)
         field_radius=field_radius*self.build:specialization_value("osmotic_vacuole","field_radius_mult",1)
         local duration=ability.duration+charges*cfg.duration_per_charge
-        self:_field(self.player,field_radius,damage(rank,4,3)*ability.damage_multiplier,duration,"rupture")
-        self.fields[#self.fields].rupture_strength=ability.slow
+        local infection=self.skill_branch=="infection"
+        self:_field(self.player,field_radius,damage(rank,4,3)*ability.damage_multiplier,duration,
+            infection and "spore" or "rupture")
+        if not infection then self.fields[#self.fields].rupture_strength=ability.slow end
+        if infection then
+            local max_targets=min(5,2+math.floor(self:skill_effect("spread")*10))
+            local candidates={}
+            for _,enemy in ipairs(self.enemies) do
+                if enemy.hp>0 and not enemy.captured and distance_squared(enemy.pos,self.player)<=field_radius^2 then
+                    candidates[#candidates+1]={enemy=enemy,distance=distance_squared(enemy.pos,self.player)}
+                end
+            end
+            table.sort(candidates,function(a,b)
+                if a.distance==b.distance then return a.enemy.id<b.enemy.id end
+                return a.distance<b.distance
+            end)
+            for i=1,min(max_targets,#candidates) do
+                local enemy=candidates[i].enemy
+                enemy.infect=max(enemy.infect or 0,duration)
+                self:_effect("infection",self.player,enemy.r,.6,{["end"]=enemy.pos,color="ff9dad"})
+            end
+        elseif self.skill_branch=="chain" then
+            self:_electric(max(1,self.build:rank("electric")),self:ability_scale(),self.build:active_synergies())
+        elseif self.skill_branch=="catalyst" then
+            local target=self:_nearest(field_radius,function(enemy) return not enemy.captured end,true)
+            if target then
+                target.infect=max(target.infect or 0,duration*.55)
+                self:hit_enemy(target,damage(rank,4,3),"electric")
+            end
+        end
         self.vacuole_charges={}
         self:_effect("pulse",self.player,field_radius,.9)
     elseif ability.id=="colony_great_swarm" then
-        self.cooldowns.colony_swarm_active=ability.duration
-        self:_effect("pulse",self.player,self:body_radius()*3.2,1.1)
+        if self.skill_branch=="focus" then
+            local target=self:_rally_target(850)
+            if target then
+                self.colony_focus_target_id=target.id
+                self.colony_focus_until=self.elapsed+ability.duration
+                self:_effect("electric",self.player,44,.7,{["end"]=target.pos,color="c59ae9"})
+            end
+        elseif self.skill_branch=="brood" then
+            self.cooldowns.colony_brood_active=ability.duration
+            self:_effect("infection",self.player,self:body_radius()*2.2,1,{color="c59ae9"})
+        else
+            self.cooldowns.colony_swarm_active=ability.duration
+            self:_effect("pulse",self.player,self:body_radius()*3.2,1.1)
+        end
         self:_feedback("synergy",self.player)
+    elseif ability.id=="crusher_groundbreaker" then
+        local rank=self:skill_rank("crusher_"..self.skill_branch.."_signature")
+        local radius=(ability.radius+self:body_radius())*(1+min(.45,self:skill_effect("radius")))
+        local factor=(self.skill_branch=="colossus" and 1.65 or self.skill_branch=="flurry" and .72 or 1)
+            *(self:skill_rank("crusher_"..self.skill_branch.."_ultimate")>0 and 1.20 or 1)
+        self:_effect("pulse",self.player,radius,.58,{color="efa66d"})
+        for _,enemy in ipairs(self.enemies) do
+            if enemy.hp>0 and not enemy.captured and distance_squared(enemy.pos,self.player)<=radius*radius then
+                if self.skill_branch=="colossus" then enemy.fractured=true end
+                self:hit_enemy(enemy,Catalog.scaled_damage(12+rank*7,rank)*factor,"tentacle",nil,"ram")
+                if self.skill_branch=="colossus" then
+                    enemy.fractured=true
+                    enemy.crusher_fracture_time=math.max(enemy.crusher_fracture_time or 0,
+                        min(5,3.2*(1+self:skill_effect("stagger"))))
+                elseif self.skill_branch=="pulse" then
+                    enemy.slow=math.max(enemy.slow or 0,1.4)
+                end
+            end
+        end
     else
         return false
     end
@@ -1034,8 +1442,45 @@ function Combat:_bite(combos)
     self.cooldowns.bite = 0.45 * self.build:specialization_value("devour", "bite_cooldown_mult")
     self.bite_flash = 1
     local bio = contains(combos, "enzyme_bite")
+    local charged=self.run_loadout.form=="predator" and (self.hound_charge or 0)>=1
+        and self.hound_target_id==target.id
+    if charged then
+        self.hound_charge,self.hound_target_id=0,nil
+        self.hound_hit_flash=1
+        if self.skill_branch=="venom" then
+            target.hound_venom_time=max(target.hound_venom_time or 0,3.2+self:skill_effect("duration")*8)
+            local spread=min(5,math.floor(self:skill_effect("spread")*10))
+            if spread>0 then
+                local candidates={}
+                local radius=150*(1+self:skill_effect("radius"))
+                for _,other in ipairs(self.enemies) do
+                    if other.id~=target.id and other.hp>0 and not other.captured
+                        and distance_squared(other.pos,target.pos)<=radius*radius then
+                        candidates[#candidates+1]={enemy=other,distance=distance_squared(other.pos,target.pos)}
+                    end
+                end
+                table.sort(candidates,function(a,b)
+                    if a.distance==b.distance then return a.enemy.id<b.enemy.id end
+                    return a.distance<b.distance
+                end)
+                for i=1,min(spread,#candidates) do
+                    local other=candidates[i].enemy
+                    other.hound_venom_time=max(other.hound_venom_time or 0,target.hound_venom_time*.72)
+                    self:_effect("infection",target.pos,other.r,.56,{["end"]=other.pos,color="ff9dad"})
+                end
+            end
+        elseif self.skill_branch=="bleed" then
+            target.hound_bleed_time=max(target.hound_bleed_time or 0,3.8+self:skill_effect("duration")*8)
+        elseif self.skill_branch=="breach" then
+            target.fractured=true
+            target.hound_fracture=true
+            target.hound_breach_time=max(target.hound_breach_time or 0,4)
+        end
+    end
     Stagger.contact(self,target,"predator",self.player,1/3)
-    local dealt=self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1), "devour")
+    local multiplier=charged and 1.8 or 1
+    local dealt=self:hit_enemy(target, damage(rank, 7, 5) * (bio and 1.25 or 1) * multiplier,
+        "devour",nil,charged and "ram" or nil)
     if bio then
         self:_apply_enzymes(target,3)
         self:_effect("enzyme_bite", self.player, self:body_radius(), 0.7, { ["end"] = target.pos })
@@ -1057,7 +1502,12 @@ function Combat:_tentacle(rank, scale, metabolic, combos)
         if da == db then return a.id < b.id end
         return da < db
     end)
-    self.cooldowns.tentacle = 0.85 * metabolic
+    local tentacle_cooldown=.85
+    if self.run_loadout.form=="crusher" then
+        if self.skill_branch=="flurry" then tentacle_cooldown=.64
+        elseif self.skill_branch=="colossus" then tentacle_cooldown=1.18 end
+    end
+    self.cooldowns.tentacle = tentacle_cooldown * metabolic
     local count = Catalog.tentacle_count(rank)
     for _, enemy in ipairs(self.enemies) do
         enemy.was_crown = (enemy.crown_time or 0) > 0
@@ -1091,16 +1541,40 @@ function Combat:_tentacle(rank, scale, metabolic, combos)
         if grasp then target.slow, target.grasp = 1.3, 1.3 end
     end
     for _, target in ipairs(targets) do
-        if portions[target.id] then self:hit_enemy(target, damage(rank, 9, 7) * portions[target.id] / count, "tentacle",nil,fist and "fist" or nil) end
+        if portions[target.id] then
+            local heavy=self.run_loadout.form=="crusher" and self.skill_branch=="colossus"
+            local strike=heavy and "ram" or fist and "fist" or nil
+            local can_pierce=heavy and self:skill_rank("crusher_colossus_signature")>0
+            local was_fractured=target.fractured
+            if can_pierce then target.fractured=true end
+            self:hit_enemy(target, damage(rank, 9, 7) * portions[target.id] / count, "tentacle",nil,strike)
+            if can_pierce then
+                target.fractured=true
+                target.crusher_fracture_time=max(target.crusher_fracture_time or 0,
+                    1.5*(1+min(.50,self:skill_effect("stagger"))))
+            elseif target.crusher_fracture_time and target.crusher_fracture_time>0 then
+                target.fractured=true
+            elseif not was_fractured then
+                target.fractured=nil
+            end
+            if self.run_loadout.form=="crusher" and self.skill_branch=="pulse"
+                and self:skill_rank("crusher_pulse_signature")>0 then
+                target.slow=max(target.slow or 0,1.0*(1+min(.40,self:skill_effect("slow"))))
+            end
+        end
     end
     if grasp then self:_effect("acid_grasp", self.player, 30, 0.65, { ["end"] = targets[1].pos }) end
 end
 
 function Combat:_electric(rank, scale, combos)
-    local reach = 280 * scale
+    local range_multiplier=self.run_loadout.form=="toxic" and self.skill_branch=="chain"
+        and (1+math.min(.50,self:skill_effect("range"))) or 1
+    local reach = 280 * scale * range_multiplier
     if not self:_nearest(reach) then return end
     local previous, visited = self.player, {}
     local count = min(7, Catalog.electric_targets(rank) + self.build:specialization_bonus("electric", "target_bonus"))
+    if self.run_loadout.form=="toxic" and self.skill_branch=="chain"
+        and self:skill_rank("toxic_chain_signature")>0 then count=1 end
     for _ = 1, count do
         local target, best = nil, reach^2
         for _, enemy in ipairs(self.enemies) do
@@ -1172,7 +1646,7 @@ end
 function Combat:clone_positions()
     local result = {}
     local count = self:active_clone_count()
-    if (self.cooldowns.colony_swarm_active or 0)>0 then
+    if not self.class_tree_enabled and (self.cooldowns.colony_swarm_active or 0)>0 then
         count=min(8,count+(Catalog.FORM_SPECIALIZATIONS.colony.ability.extra_clones or 0))
     end
     local action = self.form_action

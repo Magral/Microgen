@@ -47,6 +47,6 @@ function M.test()
     end
     local profile={discovered={"acid","acid","armor","unknown"},synergies={"enzyme_bite","enzyme_bite"}}
     for i=1,3 do assert(#Journal.collection(profile,i)==1 and #Journal.collection({},i)==0) end
-    print("MICROGEN MG45 JOURNAL READY forms=3 zones=2 restore=1")
+    print("MICROGEN MG45 JOURNAL READY forms=4 zones=2 restore=1")
 end
 return M

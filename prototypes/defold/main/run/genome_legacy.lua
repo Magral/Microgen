@@ -4,9 +4,10 @@ local catalog = require "main.run.catalog"
 local M = {}
 
 M.FORMS = {
-    predator = {name = "Хищная", organ = "devour", branch = "predator", research = "", signature_organ = catalog.signature_organ("predator"), ability = catalog.form_specialization("predator").ability, passive = catalog.form_specialization("predator").passive, evolution = catalog.form_specialization("predator").evolution, desc = "Выраженная передняя часть и пасть: сближение и укусы."},
+    predator = {name = "Гончая", organ = "devour", branch = "predator", research = "", signature_organ = catalog.signature_organ("predator"), ability = catalog.form_specialization("predator").ability, passive = catalog.form_specialization("predator").passive, evolution = catalog.form_specialization("predator").evolution, desc = "Выбирает добычу, набирает скорость в погоне и завершает разгон разрывающим укусом."},
     toxic = {name = "Железистая", organ = "acid", branch = "toxic", research = "toxic", signature_organ = catalog.signature_organ("toxic"), ability = catalog.form_specialization("toxic").ability, passive = catalog.form_specialization("toxic").passive, evolution = catalog.form_specialization("toxic").evolution, desc = "Складчатая мембрана растворяет добычу рядом с телом."},
     colony = {name = "Колониальная", organ = "division", branch = "colony", research = "colony", signature_organ = catalog.signature_organ("colony"), ability = catalog.form_specialization("colony").ability, passive = catalog.form_specialization("colony").passive, evolution = catalog.form_specialization("colony").evolution, desc = "Живые перемычки связывают доли; почки отделяются в помощников."},
+    crusher = {name = "Крушитель", organ = "tentacle", branch = "crusher", research = "crusher", signature_organ = "", ability = catalog.form_specialization("crusher").ability, passive = catalog.form_specialization("crusher").passive, evolution = catalog.form_specialization("crusher").evolution, desc = "Медленнее других организмов, зато наносит серии ударов, тяжёлые замахи и импульсы ближней зоны."},
 }
 M.TRAITS = {
     elastic = {name = "Эластичная ткань", research = "elastic", desc = "Разгон и торможение: 0,13 с вместо 0,20 с.", tradeoff = "Контактный урон +8%.", visual = "Вытянутые мягкие доли."},
@@ -21,6 +22,7 @@ M.RESEARCH = {
     enzymes = {name="Память ферментов", branch="memory", cost=4, requires={"receptive"}, effect="Со следующей жизни урон +8% от базового.", visual="Ферментные гранулы."},
     toxic = {name = "Железистая форма", branch = "structure", cost = 4, requires = {}, effect = "Открывает железистый старт с кислотой и сигнатурную осмотическую вакуоль.", visual = "Мягкое складчатое тело и железы."},
     colony = {name = "Колониальная форма", branch = "structure", cost = 8, requires = {}, effect = "Открывает деление, сигнатурный синаптический узел и колониальный старт одной покупкой.", visual = "Доли и живые перемычки."},
+    crusher = {name = "Крушитель", branch = "structure", cost = 8, requires = {}, effect = "Открывает отдельный класс ближнего боя и связанное дерево трёх специализаций.", visual = "Тяжёлые сократительные волокна и ударные лопасти."},
     elastic = {name = "Эластичная ткань", branch = "adaptation", cost = 4, requires = {}, effect = "Открывает наследственный признак скорости.", visual = "Мягкие вытянутые доли."},
     sensory = {name = "Чувствительная мембрана", branch = "adaptation", cost = 4, requires = {}, effect = "Открывает наследственные рецепторы.", visual = "Рецепторные выступы."},
     folds = {name = "Пищеварительные складки", branch = "adaptation", cost = 6, requires = {"sensory"}, effect = "Открывает наследственный признак усвоения.", visual = "Складки пищеварительной ткани."},
@@ -32,9 +34,9 @@ M.BRANCHES = {
     adaptation = "Приспособление",
     memory = "Генетическая память",
 }
-M.FORM_IDS = {"predator", "toxic", "colony"}
+M.FORM_IDS = {"predator", "toxic", "colony", "crusher"}
 M.TRAIT_IDS = {"elastic", "sensory", "folds", "receptive", "streamlined", "dense"}
-M.RESEARCH_IDS = {"toxic", "colony", "elastic", "sensory", "folds", "receptive", "memory", "fibers", "enzymes"}
+M.RESEARCH_IDS = {"toxic", "colony", "crusher", "elastic", "sensory", "folds", "receptive", "memory", "fibers", "enzymes"}
 M.MAX_PENDING_QUEUE = 8
 
 function M.defaults()
@@ -43,7 +45,7 @@ function M.defaults()
         selected_form = "predator", selected_imprint = "", morphology_seed = 1, focus = "",
         knowledge = {structure = 0, adaptation = 0, memory = 0}, imprints = {}, pending = {},
         pending_queue = {}, presets = {}, history = {},
-        lineage = {predator=0,toxic=0,colony=0}, branch_preference = "",
+        lineage = {predator=0,toxic=0,colony=0,crusher=0}, branch_preference = "",
     }
 end
 
@@ -98,7 +100,7 @@ end
 -- Долгосрочный опыт считается только по завершённым жизням от 60 с.
 -- Старый профиль получает нижнюю оценку по доступным записям истории.
 local function normalize_lineage(raw)
-    local counts,history={predator=0,toxic=0,colony=0},{predator=0,toxic=0,colony=0}
+    local counts,history={predator=0,toxic=0,colony=0,crusher=0},{predator=0,toxic=0,colony=0,crusher=0}
     for _,entry in ipairs(util.array_or_empty(raw.history)) do
         if type(entry)=="table" and history[entry.form]~=nil and util.integer(entry.elapsed)>=60
             and util.string(entry.outcome)~="" then history[entry.form]=history[entry.form]+1 end

@@ -14,6 +14,7 @@ local V = require("main.run.combat_math")
 local Combat = require("main.run.combat")
 local Stats = require("main.run.combat_stats")
 local FoodContest=require "main.run.food_contest"
+local ClassTree=require "main.run.class_tree"
 
 local Simulation = {}
 Simulation.__index = function(_, key) return Simulation[key] or Combat[key] end
@@ -27,13 +28,14 @@ local BOSS_NAMES = {"Архицит", "Мембранный левиафан", "
 local MINIBOSS_NAMES = {"Матриарх", "Фагоцит", "Споровый страж", "Кристаллический хищник"}
 local next_run = 0
 
-function Simulation.new(seed, unlocked, upgrades, branch, loadout, legacy_world)
+function Simulation.new(seed, unlocked, upgrades, branch, loadout, legacy_world, class_tree_enabled)
     seed = floor(tonumber(seed) or 1)
     next_run = next_run + 1
     local self = setmetatable({
         family_id = "", stock_capacity = 3, run_loadout = Heredity.normalize(loadout),
         world = World.generate(seed,legacy_world), rng = Rng.new(seed), build = Build.new(), upgrades = copy(upgrades or {}),
         hp = 100, max_hp = 100, elapsed = 0, xp = 0, level = 1, pending_levels = 0,
+        skill_points = 0, skill_ranks = {}, skill_branch = "", class_tree_enabled=class_tree_enabled==true,
         enemies = {}, pickups = {}, remains = {}, fields = {}, shots = {}, effects = {}, residents = {},
         cysts = {}, events = {}, feedback = {}, explored = {}, cooldowns = {}, form_action = {}, vacuole_charges = {}, damage_markers = {}, last_damage = {},
         combat_stats = Stats.create(),
@@ -43,8 +45,10 @@ function Simulation.new(seed, unlocked, upgrades, branch, loadout, legacy_world)
         stage_transition = false, pending_stage_seed = 0, boss_spawned = false, boss_marker = point(),
         digesting_id = -1, paused = false, outcome = "", player_velocity = point(), bite_flash = 0,
         next_id = 0, kills = 0, absorbed = 0, cores_found = 0, rerolls = 0, spawn_timer = 0, invuln = 0, spore_charge = 0,
+        hound_charge = 0, hound_target_id = nil,
         run_id = string.format("%d-%d-%d-%d", seed, os.time(), floor(os.clock() * 1000000), next_run), _danger_at = -10,
     }, Simulation)
+    self.skill_ranks=ClassTree.starting_ranks(self.run_loadout.form)
     self.player, self.previous_player = self.world.start, self.world.start
     self.inherited_traits = Heredity.traits(self.run_loadout)
     self.lineage_speed,self.lineage_inertia=Heredity.motion_modifiers(self.inherited_traits)
@@ -64,7 +68,7 @@ function Simulation.new(seed, unlocked, upgrades, branch, loadout, legacy_world)
     build.form = self.run_loadout.form or ""
     if next(self.run_loadout) then
         build.branch = self.run_loadout.branch
-        local starter = ({ predator = "devour", toxic = "acid", colony = "division" })[self.run_loadout.form]
+        local starter = ({ predator = "devour", toxic = "acid", colony = "division", crusher="tentacle" })[self.run_loadout.form]
         if not contains(build.unlocked, starter) then build.unlocked[#build.unlocked + 1] = starter end
         build:apply(starter)
         local imprint = self.run_loadout.imprint
@@ -95,11 +99,13 @@ function Simulation:xp_needed()
 end
 
 function Simulation:gain_xp(amount)
-    self.xp = self.xp + amount * (1 + self.build:passive("metabolism")) * (self:has_trait("receptive") and 0.95 or 1)
+    self.xp = self.xp + amount * (1 + self.build:passive("metabolism") + ClassTree.effect(self,"xp")) * (self:has_trait("receptive") and 0.95 or 1)
     local old_level = self.level
     while self.xp >= self:xp_needed() do
         self.xp = self.xp - self:xp_needed()
-        self.level, self.pending_levels = self.level + 1, self.pending_levels + 1
+        self.level = self.level + 1
+        if self.class_tree_enabled then self.skill_points=self.skill_points+1
+        else self.pending_levels=self.pending_levels+1 end
     end
     if self.level > old_level then self:_feedback("level_up", self.player) end
 end
@@ -110,6 +116,30 @@ function Simulation:body_radius()
         self._radius = clamp(22 + (max(1, self.level) - 1 + clamp(self.xp / self:xp_needed(), 0, 1)) * 4, 22, 96)
     end
     return self._radius
+end
+
+function Simulation:skill_rank(id)
+    return ClassTree.rank(self,id)
+end
+
+function Simulation:skill_effect(id)
+    return ClassTree.effect(self,id)
+end
+
+function Simulation:buy_skill(id)
+    if not self.class_tree_enabled then return false end
+    local old_max=self.max_hp
+    local old_health=self:skill_effect("health")
+    if not ClassTree.buy(self,id) then return false end
+    local health_effect=self:skill_effect("health")
+    if health_effect~=old_health then
+        local ratio=self.hp/math.max(1,old_max)
+        self.max_hp=old_max/(1+old_health)*(1+health_effect)
+        self.hp=math.min(self.max_hp,self.max_hp*ratio)
+    end
+    self:_feedback("mutation",self.player,1,id)
+    self:_effect("mutation",self.player,self:body_radius()*1.25,0.8,{color="9ce9d2"})
+    return true
 end
 
 function Simulation:view_zoom()
@@ -937,12 +967,13 @@ function Simulation:_update_cysts(dt)
     end
 end
 
-local mobility={predator=1.16,toxic=1.30,colony=1.08}
+local mobility={predator=1.16,toxic=1.30,colony=1.08,crusher=.94}
 
 function Simulation:movement(condition)
     local build=self.build
     condition=condition or self.world.conditions[self.world:biome(self.player.x,self.player.y)]
     local speed = (72 + self:body_radius() * 0.6) * (1 + build:passive("speed")) * (condition == 1 and 0.85 or 1)
+    speed=speed*(1+self:skill_effect("speed"))
     if (self.cooldowns.predator_escape_active or 0)>0 then
         speed=speed*Catalog.FORM_SPECIALIZATIONS.predator.defense.speed_multiplier
     end
@@ -950,6 +981,7 @@ function Simulation:movement(condition)
     if self:has_trait("sensory") then speed = speed * 0.95 end
     speed,inertia=speed*self.lineage_speed,inertia*self.lineage_inertia
     local form=self.run_loadout.form
+    if form=="predator" then speed=speed*(1+0.24*(self.hound_charge or 0)) end
     if not self.world.layout then return speed,inertia end
     speed=speed*(mobility[form] or 1)
     if form=="predator" then inertia=inertia*1.12 end
@@ -961,7 +993,61 @@ function Simulation:regeneration()
     if Stagger.suppressed(self) then return 0 end
     local build=self.build
     local colony=contains(build:active_synergies(), "metabolic_colony") and build:rank("division")*.15 or 0
-    return build:passive("regen")+Progression.value("regen",self.upgrades.regen or 0)+colony
+    return (build:passive("regen")+Progression.value("regen",self.upgrades.regen or 0)+colony)
+        *(1+self:skill_effect("regen"))
+end
+
+function Simulation:_update_hound_pursuit(dt,x,y)
+    if self.run_loadout.form~="predator" then
+        self.hound_charge,self.hound_target_id=0,nil
+        return
+    end
+    local input=sqrt((x or 0)^2+(y or 0)^2)
+    if input<.05 then
+        self.hound_charge=max(0,(self.hound_charge or 0)-dt*1.2)
+        if self.hound_charge<=0 then self.hound_target_id=nil end
+        return
+    end
+
+    local target,target_distance
+    local locked=self.hound_target_id
+    if locked then
+        for _,enemy in ipairs(self.enemies) do
+            if enemy.id==locked and enemy.hp>0 and not enemy.captured then
+                local distance=distance_squared(self.player,enemy.pos)
+                if distance<=560^2 then target,target_distance=enemy,distance end
+                break
+            end
+        end
+    end
+    if not target then
+        self.hound_target_id=nil
+        local best=560^2
+        for _,enemy in ipairs(self.enemies) do
+            if enemy.hp>0 and not enemy.captured then
+                local distance=distance_squared(self.player,enemy.pos)
+                if distance<best or (distance==best and target and enemy.id<target.id) then
+                    target,target_distance,best=enemy,distance,distance
+                end
+            end
+        end
+    end
+    if not target then
+        self.hound_charge=max(0,(self.hound_charge or 0)-dt*1.2)
+        if self.hound_charge<=0 then self.hound_target_id=nil end
+        return
+    end
+
+    local dx,dy=target.pos.x-self.player.x,target.pos.y-self.player.y
+    local distance=sqrt(target_distance or 0)
+    local alignment=distance>.001 and ((x*dx+y*dy)/(input*distance)) or 0
+    if alignment>=.72 and distance>self:body_radius()+target.r*.65 then
+        if not self.hound_target_id then self.hound_target_id=target.id end
+        self.hound_charge=min(1,(self.hound_charge or 0)+dt/2.6)
+    else
+        self.hound_charge=max(0,(self.hound_charge or 0)-dt*(alignment<.1 and 1.45 or .85))
+        if self.hound_charge<=0 then self.hound_target_id=nil end
+    end
 end
 
 function Simulation:step(dt, x, y, manual)
@@ -971,8 +1057,10 @@ function Simulation:step(dt, x, y, manual)
     if type(x) == "table" then x, y = x.x, x.y end
     x, y = x or 0, y or 0
     Attack.aim(self,x,y,manual)
+    self:_update_hound_pursuit(dt,x,y)
     local build, world = self.build, self.world
     self.elapsed, self.invuln = self.elapsed + dt, max(0, self.invuln - dt)
+    self.hound_hit_flash=max(0,(self.hound_hit_flash or 0)-dt*4)
     -- Отдельный фон, не влияющий на боевые сущности и RNG.
     if self.ecosystem then
         self.ecosystem.clock=self.ecosystem.clock+dt
@@ -1164,15 +1252,9 @@ end
 
 -- Выбор дополнительной карточки воспроизводится по токену события,
 -- не расходуя RNG симуляции.
-local function reward_alternative(token, alternatives)
-    if #alternatives==0 then return nil end
-    token=tostring(token or "")
-    local hash=0
-    for j=1,#token do hash=(hash*131+token:byte(j))%2147483647 end
-    return alternatives[1+hash%#alternatives]
-end
+local reward_alternative
 
-function Simulation:prepare_reward()
+function Simulation:prepare_legacy_reward()
     while self.reward_queue[1] and contains(self.claimed_rewards, self.reward_queue[1].token) do
         table.remove(self.reward_queue, 1)
         self.reward_options = {}
@@ -1184,20 +1266,13 @@ function Simulation:prepare_reward()
     if tier >= 2 then
         local candidates=build:evolution_candidates()
         local signature=Catalog.signature_organ(self.run_loadout.form)
-        -- Своя высшая эволюция получает приоритет, старые рецепты остаются доступны.
         local id=contains(candidates,signature) and signature or candidates[1]
         if id then
             options[#options + 1] = { kind = "evolution", id = id, quality = build:quality(id) }
-            -- Редкая награда позволяет выбрать другой готовый рецепт, а не
-            -- навязывает первый в каталоге. Условия и стоимость эволюций прежние.
             if tier == 3 then
                 local alternatives={}
-                for _,other in ipairs(candidates) do
-                    if other~=id then alternatives[#alternatives+1]=other end
-                end
+                for _,other in ipairs(candidates) do if other~=id then alternatives[#alternatives+1]=other end end
                 if #alternatives>0 then
-                    -- Стабильный выбор по идентификатору награды, без расхода RNG
-                    -- мира и без повторного броска при открытии сохранения.
                     local other=reward_alternative(self.reward_queue[1].token,alternatives)
                     options[#options+1]={kind="evolution",id=other,quality=build:quality(other)}
                 end
@@ -1209,10 +1284,8 @@ function Simulation:prepare_reward()
         if build:temporary_offer_available(id, tier) then temporary[#temporary + 1] = id end
     end
     if #temporary > 0 then
-        options[#options + 1] = {
-            kind = "temporary", id = temporary[rng:randi_range(1, #temporary)],
-            quality = max(tier, Rewards.roll_quality(rng, tier + 2)),
-        }
+        options[#options + 1] = {kind = "temporary", id = temporary[rng:randi_range(1, #temporary)],
+            quality = max(tier, Rewards.roll_quality(rng, tier + 2))}
     end
     local pool = build:offers(rng)
     for _, installed in ipairs({Catalog.ORGAN_IDS, Catalog.ADAPTATION_IDS}) do
@@ -1222,33 +1295,46 @@ function Simulation:prepare_reward()
     end
     for _, id in ipairs(pool) do
         if #options >= 3 then break end
-        options[#options + 1] = { kind = "mutation", id = id, quality = max(tier, Rewards.roll_quality(rng, tier + 2)) }
+        options[#options + 1] = {kind = "mutation", id = id, quality = max(tier, Rewards.roll_quality(rng, tier + 2))}
     end
-    -- Если легендарная циста не может дать эволюцию, вместо второго
-    -- обычного варианта предлагаем выбор временных эффектов. Первую
-    -- обычную мутацию оставляем. Все прежние броски RNG уже выполнены.
     if tier==3 and options[1] and options[1].kind=="temporary" and #temporary>1 then
         local first=options[1]
         local alternatives={}
         for _,id in ipairs(temporary) do
-            if id~=first.id and build:can_apply_temporary_mutation(id,first.quality) then
-                alternatives[#alternatives+1]=id
-            end
+            if id~=first.id and build:can_apply_temporary_mutation(id,first.quality) then alternatives[#alternatives+1]=id end
         end
         local id=reward_alternative(self.reward_queue[1].token,alternatives)
         if id then
             local alternative={kind="temporary",id=id,quality=first.quality}
-            if #options==3 then
-                assert(options[2].kind=="mutation" and options[3].kind=="mutation")
-                options[3]=alternative
-            else
-                options[#options+1]=alternative
-            end
+            if #options==3 then options[3]=alternative else options[#options+1]=alternative end
         end
     end
-    if #options == 0 then options[1] = { kind = "biomass", id = "biomass", quality = tier, amount = 20 + tier * 20 } end
+    if #options == 0 then options[1] = {kind="biomass",id="biomass",quality=tier,amount=20+tier*20} end
     Rare.specialize(options,build,self.reward_queue[1].rare)
     return options
+end
+
+reward_alternative=function(token, alternatives)
+    if #alternatives==0 then return nil end
+    token=tostring(token or "")
+    local hash=0
+    for j=1,#token do hash=(hash*131+token:byte(j))%2147483647 end
+    return alternatives[1+hash%#alternatives]
+end
+
+function Simulation:prepare_reward()
+    if not self.class_tree_enabled then return self:prepare_legacy_reward() end
+    while self.reward_queue[1] and contains(self.claimed_rewards, self.reward_queue[1].token) do
+        table.remove(self.reward_queue, 1)
+        self.reward_options = {}
+    end
+    if #self.reward_queue == 0 then self.reward_options = {}; return self.reward_options end
+    if #self.reward_options > 0 then self:_refresh_reward_options(); return self.reward_options end
+    local tier = clamp(self.reward_queue[1].tier, 1, 3)
+    -- После миграции развитие выбирается в дереве: циста выдаёт очки
+    -- навыков напрямую и больше не формирует случайные карточки сборки.
+    self.reward_options[1]={kind="skill_points",id="skill_points",amount=tier,quality=tier}
+    return self.reward_options
 end
 
 function Simulation:_refresh_reward_options()
@@ -1268,7 +1354,10 @@ function Simulation:claim_reward(index, replace_id, award)
     if not reward or not option or contains(self.claimed_rewards, reward.token) then return false end
     replace_id = replace_id or ""
     local accepted
-    if option.kind == "mutation" then
+    if option.kind == "skill_points" and replace_id=="" then
+        self.skill_points=max(0,floor(self.skill_points or 0))+max(1,floor(option.amount or 1))
+        accepted=true
+    elseif option.kind == "mutation" then
         accepted = self:_apply_award(option.id, replace_id, option.quality, award)
     elseif option.kind == "temporary" then
         accepted = self.build:apply_temporary_mutation(option.id, option.quality)
@@ -1298,9 +1387,10 @@ local SAVED_KEYS = {
     "minibosses_spawned", "minibosses_defeated", "stage_index", "best_stage", "stage_transition", "boss_reward", "boss_breakup",
     "pending_stage_seed", "next_miniboss_at", "facing", "tissue_pigment", "residents", "outcome", "events", "material_pending",
     "material_batch", "run_id", "player", "player_velocity", "remains", "digesting_id", "hp", "max_hp", "elapsed", "xp",
-    "level", "pending_levels", "enemies", "pickups", "boss_spawned", "boss_marker", "kills", "absorbed", "cores_found",
+    "level", "pending_levels", "skill_points", "skill_ranks", "skill_branch", "class_tree_enabled", "enemies", "pickups", "boss_spawned", "boss_marker", "kills", "absorbed", "cores_found",
     "next_id", "upgrades", "cooldowns", "current_offers", "rerolls", "fields", "shots", "spawn_timer", "invuln",
-    "bite_flash", "_danger_at", "form_action", "vacuole_charges", "signature_mark_id", "signature_mark_until", "rally_echo",
+    "bite_flash", "hound_charge", "hound_target_id", "_danger_at", "form_action", "vacuole_charges", "signature_mark_id", "signature_mark_until", "rally_echo",
+    "colony_focus_target_id", "colony_focus_until", "crusher_combo_count",
     "colony_bastion_hp",
 }
 
@@ -1325,9 +1415,23 @@ function Simulation.restore(saved)
     for _, limb in ipairs(saved.rng_state) do
         if not finite(limb) or limb < 0 or limb > 65535 or limb % 1 ~= 0 then return nil end
     end
-    local self = Simulation.new(saved.seed, nil, saved.upgrades, saved.build.branch, saved.run_loadout, saved.layout~=2)
+    local self = Simulation.new(saved.seed, nil, saved.upgrades, saved.build.branch, saved.run_loadout,
+        saved.layout~=2,saved.class_tree_enabled~=false)
     self.build:from_dict(saved.build)
     for _, key in ipairs(SAVED_KEYS) do if saved[key] ~= nil then self[key] = copy(saved[key]) end end
+    -- Старые сохранения хранили непринятые повышения уровня как pending_levels.
+    -- Переносим их в общий запас очков; уже принятые изменения не повторяются.
+    self.skill_points=max(0,finite(self.skill_points) and floor(self.skill_points) or 0)
+    if self.class_tree_enabled then
+        local old_pending=max(0,finite(self.pending_levels) and floor(self.pending_levels) or 0)
+        self.skill_points=self.skill_points+old_pending
+        self.pending_levels=0
+    end
+    self.skill_ranks,self.skill_branch=ClassTree.sanitize(self.run_loadout.form,self.skill_ranks)
+    if self.class_tree_enabled then
+        self.current_offers,self.offer_quality,self.rerolls={}, {}, 0
+        self.reward_options={}
+    end
     self.ecosystem = require("main.run.ecosystem").restore(self.world,saved.ecosystem)
     self.rng.state = copy(saved.rng_state)
     self.combat_stats = Stats.restore(saved.combat_stats)
@@ -1374,7 +1478,7 @@ function Simulation.restore(saved)
     end
     for _,entry in ipairs({
         {"predator_frenzy_active",5},{"predator_escape_active",6},{"toxic_cocoon_active",6},
-        {"colony_swarm_active",10},{"colony_bastion_active",8},
+        {"colony_swarm_active",10},{"colony_bastion_active",8},{"crusher_guard_active",3},
     }) do
         local value=self.cooldowns[entry[1]]
         if value then self.cooldowns[entry[1]]=min(value,entry[2]) end
@@ -1393,6 +1497,7 @@ function Simulation.restore(saved)
         self.cooldowns.colony_bastion_active=nil
         self.colony_bastion_hp=0
     end
+    if not self:form_evolution() or form~="crusher" then self.cooldowns.crusher_guard_active=nil end
     local action=self.form_action
     local valid=type(action)=="table" and finite(action.age) and action.age>=0 and type(action.hit)=="boolean"
         and ability.id=="predator_primordial_rage" and action.kind=="dash" and finite(action.dx) and finite(action.dy)

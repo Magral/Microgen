@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1910" viewBox="0 0 1920 1910" role="img" aria-labelledby="title desc">
+  <title id="title">Microgen — обзор классов и долгого развития</title>
+  <desc id="desc">Обзор ролей четырёх классов и отдельного семейного прогресса; для подробной раскладки дерева Гончей см. rogue_hound_tree_comparison.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.92" y2="1"><stop stop-color="#07131c" /><stop offset=".58" stop-color="#0c202a" /><stop offset="1" stop-color="#07151d" /></linearGradient>
+    <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#152b35" /><stop offset="1" stop-color="#0d2029" /></linearGradient>
+    <linearGradient id="archive" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17333b" /><stop offset="1" stop-color="#111c2c" /></linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="7" result="b" /><feMerge><feMergeNode in="b" /><feMergeNode in="SourceGraphic" /></feMerge></filter>
+    <style>
+      text{font-family:'DejaVu Sans',Arial,sans-serif;fill:#e9f4f3}
+      .title{font-size:38px;font-weight:700;letter-spacing:1px}
+      .subtitle{font-size:18px;fill:#a7c3c6}
+      .panel-title{font-size:23px;font-weight:700}
+      .panel-sub{font-size:13px;letter-spacing:1.2px;fill:#a4bdc1}
+      .node-title{font-size:15px;font-weight:700}
+      .node-sub{font-size:11px;fill:#a8c0c3}
+      .tiny{font-size:10px;letter-spacing:.7px;fill:#95afb4}
+      .branch{font-size:13px;font-weight:700}
+      .desc{font-size:12px;fill:#c0d3d4}
+      .muted{fill:#8fa9ad}
+      .panel{fill:url(#panel);stroke:#28434c;stroke-width:1.5}
+      .node{fill:#132832;stroke-width:1.5}
+      .node-open{fill:#18333d;stroke-width:2}
+      .locked{fill:#101c23;stroke:#39515a;stroke-width:1.2;stroke-dasharray:5 4}
+      .wire{fill:none;stroke-width:2;opacity:.8}
+      .icon{fill:#0a1a22;stroke-width:1.5}
+      .archive-card{fill:#132832;stroke:#38555e;stroke-width:1.2}
+    </style>
+  </defs>
+  <rect width="1920" height="1910" fill="url(#bg)" />
+  <circle cx="190" cy="340" r="210" fill="#173341" opacity=".15" />
+  <circle cx="1740" cy="1260" r="270" fill="#263043" opacity=".11" />
+  <text x="72" y="58" class="title">MICROGEN · ОБЗОР КЛАССОВ</text>
+  <text x="74" y="88" class="subtitle">Карта боевых ролей и специализаций; это не раскладка покупаемых узлов</text>
+  <image href="microgen_class_forms.png" x="300" y="93" width="1320" height="260" preserveAspectRatio="xMidYMid meet" opacity=".96" />
+
+
+  <g transform="translate(40 370)" color="#ff846f">
+    <rect class="panel" x="0" y="0" width="445" height="950" rx="24" />
+    <path d="M1 22 Q1 1 24 1 H421 Q444 1 444 24 V8 H1Z" fill="#ff846f" opacity=".13" />
+    <text x="222" y="43" text-anchor="middle" class="panel-title">ГОНЧАЯ</text>
+    <text x="222" y="66" text-anchor="middle" class="panel-sub">РАЗБОЙНИК · ПОГОНЯ И ЗАРЯЖЕННЫЙ УКУС</text>
+    <g class="wire" stroke="#ff846f"><path d="M222 151 V182 M222 258 V289 M222 365 V408 M222 408 H82 V444 M222 408 V444 M222 408 H362 V444" /></g>
+    <g>
+      <rect class="node-open" x="103" y="93" width="238" height="58" rx="15" stroke="#ff846f" /><circle class="icon" cx="130" cy="122" r="14" stroke="#ff846f" /><path d="M125 122h10m-4-4 4 4-4 4" stroke="#ffb49f" stroke-width="2" fill="none" /><text x="155" y="119" class="node-title">Погоня</text><text x="155" y="137" class="node-sub">импульс и скорость</text>
+      <rect class="node-open" x="103" y="182" width="238" height="76" rx="15" stroke="#ff846f" /><circle class="icon" cx="130" cy="220" r="14" stroke="#ff846f" /><path d="M123 220q7-11 14 0-7 11-14 0" stroke="#ffb49f" fill="none" stroke-width="2" /><text x="155" y="216" class="node-title">Красная пасть</text><text x="155" y="236" class="node-sub">полный заряд читается врагу</text>
+      <rect class="node-open" x="103" y="289" width="238" height="76" rx="15" stroke="#ff846f" /><circle class="icon" cx="130" cy="327" r="14" stroke="#ff846f" /><path d="M130 315v24m-8-12h16m-14-7 12 14m0-14-12 14" stroke="#ffb49f" stroke-width="1.7" /><text x="155" y="323" class="node-title">Укус-разрыв</text><text x="155" y="343" class="node-sub">активный · контакт на пике</text>
+    </g>
+    <text x="222" y="400" text-anchor="middle" class="tiny">ВЫБЕРИ ОДНУ ВЕТКУ</text>
+    <g>
+      <rect class="node" x="14" y="444" width="132" height="74" rx="13" stroke="#95d36c" /><circle class="icon" cx="37" cy="468" r="11" stroke="#95d36c" /><circle cx="37" cy="468" r="3" fill="#b4f08a" /><text x="54" y="469" class="branch">ЯД</text><text x="25" y="497" class="node-sub">Заражённый укус</text>
+      <rect class="node" x="156" y="444" width="132" height="74" rx="13" stroke="#e98d9e" /><circle class="icon" cx="179" cy="468" r="11" stroke="#e98d9e" /><path d="M179 460v16m-6-8h12" stroke="#ffadb8" /><text x="196" y="469" class="branch">РАНА</text><text x="167" y="497" class="node-sub">Кровавый след</text>
+      <rect class="node" x="298" y="444" width="132" height="74" rx="13" stroke="#e8b56b" /><circle class="icon" cx="321" cy="468" r="11" stroke="#e8b56b" /><path d="M315 472l6-9 6 9z" fill="none" stroke="#ffd391" /><text x="338" y="469" class="branch">ПРОЛОМ</text><text x="309" y="497" class="node-sub">Броня и оглушение</text>
+      <path class="wire" stroke="#95d36c" d="M80 518v42" /><path class="wire" stroke="#e98d9e" d="M222 518v42" /><path class="wire" stroke="#e8b56b" d="M364 518v42" />
+      <rect class="node" x="14" y="560" width="132" height="82" rx="13" stroke="#95d36c" /><text x="80" y="591" text-anchor="middle" class="node-title">Споровый</text><text x="80" y="612" text-anchor="middle" class="node-sub">каскад по группе</text>
+      <rect class="node" x="156" y="560" width="132" height="82" rx="13" stroke="#e98d9e" /><text x="222" y="591" text-anchor="middle" class="node-title">Добивание</text><text x="222" y="612" text-anchor="middle" class="node-sub">цели на бегу</text>
+      <rect class="node" x="298" y="560" width="132" height="82" rx="13" stroke="#e8b56b" /><text x="364" y="591" text-anchor="middle" class="node-title">Таранный</text><text x="364" y="612" text-anchor="middle" class="node-sub">укус ломает строй</text>
+      <path class="wire" stroke="#95d36c" d="M80 642v42" /><path class="wire" stroke="#e98d9e" d="M222 642v42" /><path class="wire" stroke="#e8b56b" d="M364 642v42" />
+      <rect class="locked" x="14" y="684" width="132" height="84" rx="13" /><text x="80" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="80" y="737" text-anchor="middle" class="node-sub">зараза прыгает</text>
+      <rect class="locked" x="156" y="684" width="132" height="84" rx="13" /><text x="222" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="222" y="737" text-anchor="middle" class="node-sub">крит по следу</text>
+      <rect class="locked" x="298" y="684" width="132" height="84" rx="13" /><text x="364" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="364" y="737" text-anchor="middle" class="node-sub">пробивной рывок</text>
+    </g>
+    <text x="222" y="835" text-anchor="middle" class="desc">Иконки ветвей показывают эффект укуса</text>
+    <text x="222" y="860" text-anchor="middle" class="tiny">АКТИВНЫЕ УЗЛЫ СРАБАТЫВАЮТ САМИ</text>
+  </g>
+
+
+  <g transform="translate(505 370)" color="#f0b768">
+    <rect class="panel" x="0" y="0" width="445" height="950" rx="24" />
+    <path d="M1 22 Q1 1 24 1 H421 Q444 1 444 24 V8 H1Z" fill="#f0b768" opacity=".13" />
+    <text x="222" y="43" text-anchor="middle" class="panel-title">КРУШИТЕЛЬ</text>
+    <text x="222" y="66" text-anchor="middle" class="panel-sub">ВАРВАР · БОЙ В КОНТАКТЕ</text>
+    <g class="wire" stroke="#f0b768"><path d="M222 151 V182 M222 258 V289 M222 365 V408 M222 408 H82 V444 M222 408 V444 M222 408 H362 V444" /></g>
+    <g>
+      <rect class="node-open" x="103" y="93" width="238" height="58" rx="15" stroke="#f0b768" /><circle class="icon" cx="130" cy="122" r="14" stroke="#f0b768" /><path d="M125 127l5-11 5 11" stroke="#ffd18b" fill="none" stroke-width="2" /><text x="155" y="119" class="node-title">Натиск</text><text x="155" y="137" class="node-sub">ближние серии ударов</text>
+      <rect class="node-open" x="103" y="182" width="238" height="76" rx="15" stroke="#f0b768" /><circle class="icon" cx="130" cy="220" r="14" stroke="#f0b768" /><path d="M123 220h14m-7-7v14" stroke="#ffd18b" stroke-width="2" /><text x="155" y="216" class="node-title">Напор</text><text x="155" y="236" class="node-sub">попадания прерывают врага</text>
+      <rect class="node-open" x="103" y="289" width="238" height="76" rx="15" stroke="#f0b768" /><circle class="icon" cx="130" cy="327" r="14" stroke="#f0b768" /><path d="M122 331h16m-13-8 10 8m-10 0 10-8" stroke="#ffd18b" stroke-width="1.6" /><text x="155" y="323" class="node-title">Форма удара</text><text x="155" y="343" class="node-sub">выбери морфологию</text>
+    </g>
+    <text x="222" y="400" text-anchor="middle" class="tiny">ВЫБЕРИ ОДНУ ВЕТКУ</text>
+    <g>
+      <rect class="node" x="14" y="444" width="132" height="74" rx="13" stroke="#e89374" /><circle class="icon" cx="37" cy="468" r="11" stroke="#e89374" /><path d="M31 468h12m-6-6v12" stroke="#ffad85" /><text x="54" y="469" class="branch">ШКВАЛ</text><text x="25" y="497" class="node-sub">мелкие щупальца</text>
+      <rect class="node" x="156" y="444" width="132" height="74" rx="13" stroke="#f0b768" /><circle class="icon" cx="179" cy="468" r="11" stroke="#f0b768" /><path d="M174 472l5-9 5 9z" stroke="#ffd391" fill="none" /><text x="196" y="469" class="branch">КОЛОСС</text><text x="167" y="497" class="node-sub">гигантские хлысты</text>
+      <rect class="node" x="298" y="444" width="132" height="74" rx="13" stroke="#91c8db" /><circle class="icon" cx="321" cy="468" r="11" stroke="#91c8db" /><path d="M315 468q6-8 12 0-6 8-12 0" fill="none" stroke="#b4f0ff" /><text x="338" y="469" class="branch">ПУЛЬС</text><text x="309" y="497" class="node-sub">широкая волна</text>
+      <path class="wire" stroke="#e89374" d="M80 518v42" /><path class="wire" stroke="#f0b768" d="M222 518v42" /><path class="wire" stroke="#91c8db" d="M364 518v42" />
+      <rect class="node" x="14" y="560" width="132" height="82" rx="13" stroke="#e89374" /><text x="80" y="591" text-anchor="middle" class="node-title">Комбо</text><text x="80" y="612" text-anchor="middle" class="node-sub">ритм даёт крит</text>
+      <rect class="node" x="156" y="560" width="132" height="82" rx="13" stroke="#f0b768" /><text x="222" y="591" text-anchor="middle" class="node-title">Сокрушение</text><text x="222" y="612" text-anchor="middle" class="node-sub">оглушает элиту</text>
+      <rect class="node" x="298" y="560" width="132" height="82" rx="13" stroke="#91c8db" /><text x="364" y="591" text-anchor="middle" class="node-title">Отдача</text><text x="364" y="612" text-anchor="middle" class="node-sub">сбивает окружение</text>
+      <path class="wire" stroke="#e89374" d="M80 642v42" /><path class="wire" stroke="#f0b768" d="M222 642v42" /><path class="wire" stroke="#91c8db" d="M364 642v42" />
+      <rect class="locked" x="14" y="684" width="132" height="84" rx="13" /><text x="80" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="80" y="737" text-anchor="middle" class="node-sub">критический шквал</text>
+      <rect class="locked" x="156" y="684" width="132" height="84" rx="13" /><text x="222" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="222" y="737" text-anchor="middle" class="node-sub">разлом панциря</text>
+      <rect class="locked" x="298" y="684" width="132" height="84" rx="13" /><text x="364" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="364" y="737" text-anchor="middle" class="node-sub">кольцо импульса</text>
+    </g>
+    <text x="222" y="835" text-anchor="middle" class="desc">Морфология меняется вместе с веткой</text>
+    <text x="222" y="860" text-anchor="middle" class="tiny">ПРОМАХ ОСТАВЛЯЕТ ОКНО УЯЗВИМОСТИ</text>
+  </g>
+
+
+  <g transform="translate(970 370)" color="#9bdd78">
+    <rect class="panel" x="0" y="0" width="445" height="950" rx="24" />
+    <path d="M1 22 Q1 1 24 1 H421 Q444 1 444 24 V8 H1Z" fill="#9bdd78" opacity=".13" />
+    <text x="222" y="43" text-anchor="middle" class="panel-title">ЖЕЛЕЗИСТАЯ</text>
+    <text x="222" y="66" text-anchor="middle" class="panel-sub">ЧАРОДЕЙ · ГЛАНДЫ И РЕАКЦИИ</text>
+    <g class="wire" stroke="#9bdd78"><path d="M222 151 V182 M222 258 V289 M222 365 V408 M222 408 H82 V444 M222 408 V444 M222 408 H362 V444" /></g>
+    <g>
+      <rect class="node-open" x="103" y="93" width="238" height="58" rx="15" stroke="#9bdd78" /><circle class="icon" cx="130" cy="122" r="14" stroke="#9bdd78" /><circle cx="126" cy="119" r="3" fill="#c4f6a0" /><circle cx="135" cy="124" r="4" fill="#c4f6a0" /><text x="155" y="119" class="node-title">Железистый заряд</text><text x="155" y="137" class="node-sub">копится от разных эффектов</text>
+      <rect class="node-open" x="103" y="182" width="238" height="76" rx="15" stroke="#9bdd78" /><circle class="icon" cx="130" cy="220" r="14" stroke="#9bdd78" /><path d="M122 220q8-11 16 0-8 11-16 0" stroke="#c4f6a0" fill="none" /><text x="155" y="216" class="node-title">Ферментная метка</text><text x="155" y="236" class="node-sub">подготовка цели к реакции</text>
+      <rect class="node-open" x="103" y="289" width="238" height="76" rx="15" stroke="#9bdd78" /><circle class="icon" cx="130" cy="327" r="14" stroke="#9bdd78" /><path d="M130 315l4 9 8 3-8 3-4 9-4-9-8-3 8-3z" fill="none" stroke="#c4f6a0" /><text x="155" y="323" class="node-title">Каталитическая реакция</text><text x="155" y="343" class="node-sub">смешай эффекты на цели</text>
+    </g>
+    <text x="222" y="400" text-anchor="middle" class="tiny">ВЫБЕРИ ОДНУ ВЕТКУ</text>
+    <g>
+      <rect class="node" x="14" y="444" width="132" height="74" rx="13" stroke="#b2e77e" /><circle class="icon" cx="37" cy="468" r="11" stroke="#b2e77e" /><circle cx="37" cy="468" r="4" fill="#d3ffa0" /><text x="54" y="469" class="branch">СПОРЫ</text><text x="25" y="497" class="node-sub">заражение</text>
+      <rect class="node" x="156" y="444" width="132" height="74" rx="13" stroke="#86dcea" /><circle class="icon" cx="179" cy="468" r="11" stroke="#86dcea" /><path d="M179 459l-5 9h6l-2 9 7-11h-6z" fill="#b4f0ff" /><text x="196" y="469" class="branch">РАЗРЯД</text><text x="167" y="497" class="node-sub">цепная молния</text>
+      <rect class="node" x="298" y="444" width="132" height="74" rx="13" stroke="#ffbd77" /><circle class="icon" cx="321" cy="468" r="11" stroke="#ffbd77" /><path d="M315 468q6-8 12 0-6 8-12 0m-4 8h20" fill="none" stroke="#ffdaa3" /><text x="338" y="469" class="branch">РЕАКТОР</text><text x="309" y="497" class="node-sub">умение-триггер</text>
+      <path class="wire" stroke="#b2e77e" d="M80 518v42" /><path class="wire" stroke="#86dcea" d="M222 518v42" /><path class="wire" stroke="#ffbd77" d="M364 518v42" />
+      <rect class="node" x="14" y="560" width="132" height="82" rx="13" stroke="#b2e77e" /><text x="80" y="591" text-anchor="middle" class="node-title">Споровое</text><text x="80" y="612" text-anchor="middle" class="node-sub">облако носителей</text>
+      <rect class="node" x="156" y="560" width="132" height="82" rx="13" stroke="#86dcea" /><text x="222" y="591" text-anchor="middle" class="node-title">Проводник</text><text x="222" y="612" text-anchor="middle" class="node-sub">дуга прыгает дальше</text>
+      <rect class="node" x="298" y="560" width="132" height="82" rx="13" stroke="#ffbd77" /><text x="364" y="591" text-anchor="middle" class="node-title">Реакция</text><text x="364" y="612" text-anchor="middle" class="node-sub">инфекция + разряд</text>
+      <path class="wire" stroke="#b2e77e" d="M80 642v42" /><path class="wire" stroke="#86dcea" d="M222 642v42" /><path class="wire" stroke="#ffbd77" d="M364 642v42" />
+      <rect class="locked" x="14" y="684" width="132" height="84" rx="13" /><text x="80" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="80" y="737" text-anchor="middle" class="node-sub">пандемический всплеск</text>
+      <rect class="locked" x="156" y="684" width="132" height="84" rx="13" /><text x="222" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="222" y="737" text-anchor="middle" class="node-sub">перегрузка цепи</text>
+      <rect class="locked" x="298" y="684" width="132" height="84" rx="13" /><text x="364" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="364" y="737" text-anchor="middle" class="node-sub">вспышка фермента</text>
+    </g>
+    <text x="222" y="835" text-anchor="middle" class="desc">Новая ветка реактора не требует индикатора брони</text>
+    <text x="222" y="860" text-anchor="middle" class="tiny">ОДИН ВИДИМЫЙ ЭФФЕКТ → ОДИН ЧИТАЕМЫЙ КАСКАД</text>
+  </g>
+
+
+  <g transform="translate(1435 370)" color="#ce9dea">
+    <rect class="panel" x="0" y="0" width="445" height="950" rx="24" />
+    <path d="M1 22 Q1 1 24 1 H421 Q444 1 444 24 V8 H1Z" fill="#ce9dea" opacity=".13" />
+    <text x="222" y="43" text-anchor="middle" class="panel-title">КОЛОНИЯ-МАТКА</text>
+    <text x="222" y="66" text-anchor="middle" class="panel-sub">ПРИЗЫВАТЕЛЬ · ДОКТРИНЫ САТЕЛЛИТОВ</text>
+    <g class="wire" stroke="#ce9dea"><path d="M222 151 V182 M222 258 V289 M222 365 V408 M222 408 H82 V444 M222 408 V444 M222 408 H362 V444" /></g>
+    <g>
+      <rect class="node-open" x="103" y="93" width="238" height="58" rx="15" stroke="#ce9dea" /><circle class="icon" cx="130" cy="122" r="14" stroke="#ce9dea" /><circle cx="130" cy="122" r="5" fill="#e6c6ff" /><circle cx="119" cy="115" r="2.5" fill="#e6c6ff" /><circle cx="141" cy="115" r="2.5" fill="#e6c6ff" /><text x="155" y="119" class="node-title">Материнская клетка</text><text x="155" y="137" class="node-sub">спутники держатся рядом</text>
+      <rect class="node-open" x="103" y="182" width="238" height="76" rx="15" stroke="#ce9dea" /><circle class="icon" cx="130" cy="220" r="14" stroke="#ce9dea" /><path d="M121 220h18m-9-9v18m-7-16 14 14m0-14-14 14" stroke="#e6c6ff" /><text x="155" y="216" class="node-title">Пульс матки</text><text x="155" y="236" class="node-sub">автоматический приказ цели</text>
+      <rect class="node-open" x="103" y="289" width="238" height="76" rx="15" stroke="#ce9dea" /><circle class="icon" cx="130" cy="327" r="14" stroke="#ce9dea" /><circle cx="130" cy="327" r="4" fill="#e6c6ff" /><circle cx="121" cy="320" r="3" fill="#e6c6ff" /><circle cx="139" cy="320" r="3" fill="#e6c6ff" /><circle cx="121" cy="334" r="3" fill="#e6c6ff" /><circle cx="139" cy="334" r="3" fill="#e6c6ff" /><text x="155" y="323" class="node-title">Доктрина выводка</text><text x="155" y="343" class="node-sub">каждая ветка меняет поведение</text>
+    </g>
+    <text x="222" y="400" text-anchor="middle" class="tiny">ВЫБЕРИ ОДНУ ВЕТКУ</text>
+    <g>
+      <rect class="node" x="14" y="444" width="132" height="74" rx="13" stroke="#c791ed" /><circle class="icon" cx="37" cy="468" r="11" stroke="#c791ed" /><circle cx="31" cy="466" r="2" fill="#ebd3ff" /><circle cx="37" cy="462" r="2" fill="#ebd3ff" /><circle cx="43" cy="466" r="2" fill="#ebd3ff" /><text x="54" y="469" class="branch">РОЙ</text><text x="25" y="497" class="node-sub">частые укусы стаи</text>
+      <rect class="node" x="156" y="444" width="132" height="74" rx="13" stroke="#83d6d1" /><circle class="icon" cx="179" cy="468" r="11" stroke="#83d6d1" /><path d="M171 468h16m-8-8v16m-6-14 12 12m0-12-12 12" stroke="#b5fff1" /><text x="196" y="469" class="branch">СЕТЬ</text><text x="167" y="497" class="node-sub">фокус одной цели</text>
+      <rect class="node" x="298" y="444" width="132" height="74" rx="13" stroke="#ed9e87" /><circle class="icon" cx="321" cy="468" r="11" stroke="#ed9e87" /><path d="M315 462l12 12m0-12-12 12" stroke="#ffc0a5" /><text x="338" y="469" class="branch">ЖЕРТВА</text><text x="309" y="497" class="node-sub">спутник на размен</text>
+      <path class="wire" stroke="#c791ed" d="M80 518v42" /><path class="wire" stroke="#83d6d1" d="M222 518v42" /><path class="wire" stroke="#ed9e87" d="M364 518v42" />
+      <rect class="node" x="14" y="560" width="132" height="82" rx="13" stroke="#c791ed" /><text x="80" y="591" text-anchor="middle" class="node-title">Стая</text><text x="80" y="612" text-anchor="middle" class="node-sub">мелкие частые атаки</text>
+      <rect class="node" x="156" y="560" width="132" height="82" rx="13" stroke="#83d6d1" /><text x="222" y="591" text-anchor="middle" class="node-title">Связь целей</text><text x="222" y="612" text-anchor="middle" class="node-sub">общий удар по связи</text>
+      <rect class="node" x="298" y="560" width="132" height="82" rx="13" stroke="#ed9e87" /><text x="364" y="591" text-anchor="middle" class="node-title">Поглощение</text><text x="364" y="612" text-anchor="middle" class="node-sub">заряд за жертву</text>
+      <path class="wire" stroke="#c791ed" d="M80 642v42" /><path class="wire" stroke="#83d6d1" d="M222 642v42" /><path class="wire" stroke="#ed9e87" d="M364 642v42" />
+      <rect class="locked" x="14" y="684" width="132" height="84" rx="13" /><text x="80" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="80" y="737" text-anchor="middle" class="node-sub">охотничий вихрь</text>
+      <rect class="locked" x="156" y="684" width="132" height="84" rx="13" /><text x="222" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="222" y="737" text-anchor="middle" class="node-sub">синаптический залп</text>
+      <rect class="locked" x="298" y="684" width="132" height="84" rx="13" /><text x="364" y="716" text-anchor="middle" class="node-title">Финал:</text><text x="364" y="737" text-anchor="middle" class="node-sub">взрыв выводка</text>
+    </g>
+    <text x="222" y="835" text-anchor="middle" class="desc">Жертвенный навык тратит спутников</text>
+    <text x="222" y="860" text-anchor="middle" class="tiny">БЕЗ ПОСТОЯННОГО НЕРАЗРУШИМОГО ЩИТА</text>
+  </g>
+
+
+  <g>
+    <rect x="40" y="1360" width="1840" height="490" rx="28" fill="url(#archive)" stroke="#38545d" stroke-width="2" />
+    <text x="86" y="1415" class="panel-title">ГЕНЕТИЧЕСКИЙ АРХИВ</text>
+    <text x="86" y="1444" class="subtitle">Долгий прогресс рода после забега · отдельный от боевой специализации</text>
+    <rect x="1530" y="1388" width="300" height="58" rx="18" fill="#152b35" stroke="#87d3c8" stroke-width="1.4" />
+    <text x="1680" y="1413" text-anchor="middle" class="node-title">ЭХО ГЕНОМА · валюта рода</text>
+    <text x="1680" y="1432" text-anchor="middle" class="node-sub">боссы · биомы · открытия</text>
+    <g class="wire" stroke="#8dd2c8"><path d="M960 1510v52 M960 1562H360 M960 1562H960 M960 1562H1560 M360 1562v37 M960 1562v37 M1560 1562v37" /></g>
+    <rect class="archive-card" x="780" y="1468" width="360" height="62" rx="18" /><text x="960" y="1494" text-anchor="middle" class="node-title">Спираль наследия</text><text x="960" y="1514" text-anchor="middle" class="node-sub">открывай новые черты, не бесконечные статы</text>
+    <g>
+      <rect class="archive-card" x="100" y="1599" width="520" height="170" rx="20" /><circle cx="150" cy="1644" r="19" fill="#183740" stroke="#ff9a79" stroke-width="2" /><path d="M141 1644h18m-9-9v18" stroke="#ffd0ab" stroke-width="2" /><text x="190" y="1640" class="node-title">Память формы</text><text x="128" y="1686" class="desc">Открывает новые классы, стартовые органы</text><text x="128" y="1710" class="desc">и варианты специализаций.</text><text x="128" y="1744" class="tiny">КОНТЕНТ И ВЫБОРЫ · БЕЗ СКРЫТОГО УРОНА</text>
+      <rect class="archive-card" x="700" y="1599" width="520" height="170" rx="20" /><circle cx="750" cy="1644" r="19" fill="#183740" stroke="#9bdd78" stroke-width="2" /><path d="M742 1644q8-12 16 0-8 12-16 0" fill="none" stroke="#c4f6a0" stroke-width="2" /><text x="790" y="1640" class="node-title">Тканевые отпечатки</text><text x="728" y="1686" class="desc">Новые формы органов, окраски и реакции</text><text x="728" y="1710" class="desc">на поглощённую добычу.</text><text x="728" y="1744" class="tiny">ВИЗУАЛЬНЫЕ ВАРИАНТЫ И SIDEGRADE-ВЫБОРЫ</text>
+      <rect class="archive-card" x="1300" y="1599" width="520" height="170" rx="20" /><circle cx="1350" cy="1644" r="19" fill="#183740" stroke="#c99be8" stroke-width="2" /><circle cx="1343" cy="1640" r="4" fill="#e4caff" /><circle cx="1357" cy="1640" r="4" fill="#e4caff" /><circle cx="1350" cy="1650" r="4" fill="#e4caff" /><text x="1390" y="1640" class="node-title">Связи рода</text><text x="1328" y="1686" class="desc">Новые сочетания и максимум три активных</text><text x="1328" y="1710" class="desc">следа наследия одновременно.</text><text x="1328" y="1744" class="tiny">ЗАЩИТНЫЕ БОНУСЫ ИМЕЮТ ПОТОЛОК</text>
+    </g>
+    <text x="960" y="1815" text-anchor="middle" class="subtitle">Дерево боя закрывается; Архив рода растёт через открытия, варианты и ограниченные компромиссы</text>
+  </g>
+  <text x="74" y="1880" class="tiny">КОНЦЕПТ · узлы и числа не финальные · цисты: 1 / 2 / 3 очка навыка · уровень: 1 очко</text>
+</svg>

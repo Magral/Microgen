@@ -1960,20 +1960,28 @@ local function validate_form_specialization_data()
         predator = {organ = "chemoreceptor_ridge", cells = 1},
         toxic = {organ = "osmotic_vacuole", cells = 2},
         colony = {organ = "synaptic_node", cells = 2},
+        crusher = {organ = "", cells = 0},
     }
     for _, form_id in ipairs(Catalog.FORM_IDS) do
         local data, expected_form = Catalog.form_specialization(form_id), expected[form_id]
         assert(data and data.ability and data.passive and data.evolution, "Every form must define its ability, passive and evolution")
         assert(data.signature_organ == expected_form.organ, "Form signature organ must be stable")
+        local legacy_form = Legacy.FORMS[form_id]
+        if form_id=="crusher" then
+            assert(data.signature_organ=="" and data.evolution.organ=="tentacle" and data.evolution.passive=="catalysis",
+                "Crusher uses its class tree and starter tentacles instead of a signature organ")
+            assert(legacy_form.signature_organ=="" and legacy_form.ability==data.ability and legacy_form.passive==data.passive,
+                "Crusher metadata must point to the shared form model without adding an empty organ")
+        else
         local organ = Catalog.ORGANS[data.signature_organ]
         assert(organ and organ.signature and organ.form == form_id, "Signature organ must belong to its form")
         assert(Catalog.cell_cost(data.signature_organ) == expected_form.cells, "Signature organ cell cost changed")
         assert(Catalog.SIGNATURE_ORGANS[data.signature_organ].form == form_id, "Signature organ parameters must match their form")
         assert(data.evolution.passive and data.evolution.passive_rank == 3, "Form evolution must use the shared passive-rank contract")
         assert(#(Catalog.SPECIALIZATIONS[data.signature_organ] or {}) == 2, "Every signature organ must have two specializations")
-        local legacy_form = Legacy.FORMS[form_id]
         assert(legacy_form.signature_organ == data.signature_organ and legacy_form.ability == data.ability
             and legacy_form.passive == data.passive, "Legacy form metadata must point to the shared form model")
+        end
     end
 
     local baseline = Catalog.base_unlocked()
