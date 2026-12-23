@@ -644,8 +644,8 @@ function App:body(live)
     for _,x in ipairs({organs_x,synergies_x}) do ui:surface(x,570,660,505,"card") end
     ui:text(organs_x,779,"Органы",1.08,ui.colors.pale,nil,true)
     ui:text(synergies_x,779,"Синергии",1.08,ui.colors.pale,nil,true)
-    ui:cell(1230,612,422,Interface.color("3b7281",.62),.994)
-    ui:cell(1230,612,390,Interface.color("436e7b",.45),.992)
+    ui:cell(1230,612,422,Interface.color("3b7281",.62),.98)
+    ui:cell(1230,612,390,Interface.color("436e7b",.45),.98)
     ui:cell(1230,612,356,Interface.color("17313e",.42),0)
 
     local function open(part,location)
@@ -1297,8 +1297,8 @@ function App:pause(from_journal)
     end,false,.76)
 
     -- Открытое поле микроскопа вместо второй тяжёлой карточки.
-    ui:cell(1705,552,536,Interface.color("355c70",.55),.994)
-    ui:cell(1705,552,482,Interface.color("3d7c83",.35),.992)
+    ui:cell(1705,552,536,Interface.color("355c70",.55),.98)
+    ui:cell(1705,552,482,Interface.color("3d7c83",.35),.98)
     ui:cell(1705,552,420,Interface.color("16303d",.45),0)
     local glow=ui:image("cells","surge",1705,552,520,520)
     gui.set_color(glow,vmath.vector4(.30,.90,.73,.15))
@@ -1373,21 +1373,31 @@ function App:skill_tree(tab,selected_id,page)
         button.skill_tree_tab_id=id
     end
     local titles={"Основные навыки","Цепочка I · основной приём","Цепочка II · второй приём","Цепочка III · вершина"}
-    ui:fit_text(170,746,tab=="common" and branch_name or titles[page],.83,ui.colors.mint,1380,44)
+    ui:fit_text(170,746,tab=="common" and "Базовые навыки · для любой специализации" or titles[page],.83,ui.colors.mint,1380,44)
     local positions={}
+    local specialization=tab~="common" and page==1
+    -- Шесть основных узлов по оси; альтернативы отходят от двух развилок.
+    -- Порядок координат соответствует определениям ClassTree, не меняет граф.
+    local path={{0,1},{1,1},{2,0},{2,2},{2,1},{3,1},{4,0},{4,2},{4,1},{5,1}}
     for i,node in ipairs(visible) do
-        local row=math.floor((i-1)/4)
-        local col=(i-1)%4
-        if row%2==1 then col=3-col end
-        positions[node.id]={x=315+col*370,y=650-row*184}
+        if specialization then
+            local at=path[i]
+            positions[node.id]={x=240+at[1]*246,y=650-at[2]*184}
+        else
+            local row=math.floor((i-1)/4)
+            local col=(i-1)%4
+            if row%2==1 then col=3-col end
+            positions[node.id]={x=315+col*370,y=650-row*184}
+        end
     end
     for _,node in ipairs(visible) do
         local at,from=positions[node.id],positions[node.parent]
         if from then
-            local dx,dy=at.x-from.x,at.y-from.y
-            local line=ui:box((at.x+from.x)/2,(at.y+from.y)/2,math.sqrt(dx*dx+dy*dy),4,
+            local sx,sy=ui.horizontal_scale or 1,ui.vertical_scale or 1
+            local dx,dy=(at.x-from.x)*sx,(at.y-from.y)*sy
+            local line=ui:box((at.x+from.x)/2,(at.y+from.y)/2,math.sqrt(dx*dx+dy*dy)/sx,4,
                 ClassTree.rank(sim,node.parent)>0 and color("609b9d") or color("314856"))
-            gui.set_rotation(line,vmath.vector3(0,0,-math.deg(math.atan2(dy,dx))))
+            gui.set_rotation(line,vmath.vector3(0,0,math.deg(math.atan2(dy,dx))))
         end
     end
     for _,node in ipairs(visible) do
@@ -1403,8 +1413,11 @@ function App:skill_tree(tab,selected_id,page)
         -- Ранги вынесены над мембраной, подпись крупная и не пересекает соседей.
         ui:fit_text(at.x,at.y+70,("%d/%d"):format(rank,node.max_rank),.74,
             rank>0 and ui.colors.mint or ui.colors.dim,150,30,true)
-        ui:fit_text(at.x,at.y-80,node.name,.79,ui.colors.pale,352,58,true)
-        local hit=ui:box(at.x,at.y-15,320,174,vmath.vector4(1,1,1,0))
+        local short=node.name
+        if tab~="common" and page>1 then short=node.name:match(" · (.+)$") or node.name
+        elseif node.kind=="upgrade" then short=node.name:match("^(.-) · ") or node.name end
+        ui:fit_text(at.x,at.y-80,short,.81,ui.colors.pale,specialization and 230 or 352,58,true)
+        local hit=ui:box(at.x,at.y-15,specialization and 226 or 320,174,vmath.vector4(1,1,1,0))
         local node_id=node.id
         ui.buttons[#ui.buttons+1]={node=hit,skill_node_id=node_id,callback=function()
             self:skill_tree(tab,node_id,page)
@@ -1430,7 +1443,7 @@ function App:skill_tree(tab,selected_id,page)
     ui:fit_text(1940,457,selected.desc,.86,ui.colors.pale,548,140,true)
     local parent=tree.by_id[selected.parent]
     if parent then
-        ui:button(1940,337,550,70,"← Требуется: "..parent.name,function()
+        ui:button(1940,337,550,70,"Нужно: "..parent.name,function()
             self:skill_tree(parent.branch=="" and "common" or parent.branch,parent.id)
         end,false,.75)
     end
@@ -2742,6 +2755,95 @@ local function validate_colony_ui(app,check_window)
     print("MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1")
 end
 
+local function check_skill_tree_ui(app,check_window,has_modal_text)
+    local tree_original_sim=app.sim
+    local tree_class_count,tree_branch_count=0,0
+    for _,class_id in ipairs({"predator","toxic","colony","crusher"}) do
+        tree_class_count=tree_class_count+1
+        local class_tree=ClassTree.tree(class_id)
+        app.sim=Simulation.new(751+#class_id,nil,nil,class_id,
+            {form=class_id,branch=class_id,seed=751+#class_id},nil,true)
+        app:skill_tree("common")
+        check_window()
+        assert(has_modal_text("Дерево навыков · "..class_tree.name) and has_modal_text("Общий ствол"),
+            "The skill screen must show each class, its common path and branch tabs")
+        local seen={}
+        for _,button in ipairs(app.modal.buttons) do
+            if button.skill_node_id then seen[button.skill_node_id]=true end
+        end
+        for _,branch in ipairs(class_tree.branches) do
+            for page=1,4 do
+                app:skill_tree(branch.id,nil,page)
+                local count=0
+                for _,button in ipairs(app.modal.buttons) do
+                    if button.skill_node_id then
+                        assert(not seen[button.skill_node_id],"Duplicate visible skill")
+                        seen[button.skill_node_id]=true
+                        count=count+1
+                    end
+                end
+                assert(count==(page==1 and 10 or 9),"Wrong page size")
+                check_window()
+            end
+        end
+        for _,node in ipairs(class_tree.nodes) do assert(seen[node.id],"Inaccessible skill "..node.id) end
+        app:skill_tree("common",nil,1)
+        for branch_index,branch in ipairs(class_tree.branches) do
+            tree_branch_count=tree_branch_count+1
+            local tab_button
+            for _,button in ipairs(app.modal.buttons) do
+                if button.skill_tree_tab_id==branch.id then tab_button=button;break end
+            end
+            assert(tab_button,"Every specialization must have its own navigation tab")
+            for _,node_id in ipairs(branch.nodes) do
+                local node=class_tree.by_id[node_id]
+                assert(node and node.branch==branch.id and node.parent~="" and class_tree.by_id[node.parent],
+                    "Every specialization node must remain connected to its class tree")
+            end
+            if branch_index==1 then
+                local tab_position=gui.get_position(tab_button.node)
+                local tab_hit=app.modal:hit(tab_position.x,tab_position.y)
+                assert(tab_hit==tab_button.callback,"The specialization tab must respond to a touch hit")
+                tab_hit()
+                check_window()
+                assert(has_modal_text(branch.name) and has_modal_text(class_tree.by_id[branch.nodes[1]].name),
+                    "Each class must render a selectable specialization path with its active skill")
+            end
+        end
+    end
+    assert(tree_class_count==4 and tree_branch_count==12,
+        "All four class trees must expose all twelve specializations")
+    local inspect_tree=ClassTree.tree("crusher")
+    local inspect_branch=inspect_tree.branches[#inspect_tree.branches]
+    local inspect_tab
+    for _,button in ipairs(app.modal.buttons) do
+        if button.skill_tree_tab_id==inspect_branch.id then inspect_tab=button;break end
+    end
+    assert(inspect_tab,"The last crusher branch must have a navigation tab")
+    local inspect_tab_position=gui.get_position(inspect_tab.node)
+    local select_inspect_branch=app.modal:hit(inspect_tab_position.x,inspect_tab_position.y)
+    assert(select_inspect_branch==inspect_tab.callback,"The last crusher branch must respond to touch")
+    select_inspect_branch()
+    local inspect_id=inspect_branch.nodes[1]
+    local inspect_button
+    for _,button in ipairs(app.modal.buttons) do
+        if button.skill_node_id==inspect_id then inspect_button=button;break end
+    end
+    assert(inspect_button,"Skill circles must have touch targets")
+    local inspect_position=gui.get_position(inspect_button.node)
+    local inspect_hit=app.modal:hit(inspect_position.x,inspect_position.y)
+    assert(inspect_hit==inspect_button.callback,"A skill circle must respond to a touch hit")
+    inspect_hit()
+    check_window()
+    assert(app.skill_tree_selected==inspect_id and has_modal_text(inspect_tree.by_id[inspect_id].desc),
+        "Tapping a skill circle must show its detail card")
+    app.sim=tree_original_sim
+    app:show_run()
+    check_window()
+    print("MICROGEN MG71 UI READY connected=1 classes=4 branches=12 inspect=1 tablet=1")
+    print("MICROGEN MG81 UI READY classes=4 nodes=122 pages=13 inspect=1")
+end
+
 function init(self)
     apply_frame_cap()
     -- Лёгкий нативный сценарий CI: тот же runtime-ограничитель, без нагрузки симуляции.
@@ -2954,92 +3056,7 @@ function init(self)
     end
     if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
         app.smoke_runner=coroutine.create(function()
-        local tree_original_sim=app.sim
-        local tree_class_count,tree_branch_count=0,0
-        for _,class_id in ipairs({"predator","toxic","colony","crusher"}) do
-            tree_class_count=tree_class_count+1
-            local class_tree=ClassTree.tree(class_id)
-            app.sim=Simulation.new(751+#class_id,nil,nil,class_id,
-                {form=class_id,branch=class_id,seed=751+#class_id},nil,true)
-            app:skill_tree("common")
-            check_window()
-            assert(has_modal_text("Дерево навыков · "..class_tree.name) and has_modal_text("Общий ствол"),
-                "The skill screen must show each class, its common path and branch tabs")
-            local seen={}
-            for _,button in ipairs(app.modal.buttons) do
-                if button.skill_node_id then seen[button.skill_node_id]=true end
-            end
-            for _,branch in ipairs(class_tree.branches) do
-                for page=1,4 do
-                    app:skill_tree(branch.id,nil,page)
-                    local count=0
-                    for _,button in ipairs(app.modal.buttons) do
-                        if button.skill_node_id then
-                            assert(not seen[button.skill_node_id],"Duplicate visible skill")
-                            seen[button.skill_node_id]=true
-                            count=count+1
-                        end
-                    end
-                    assert(count==(page==1 and 10 or 9),"Wrong page size")
-                    check_window()
-                end
-            end
-            for _,node in ipairs(class_tree.nodes) do assert(seen[node.id],"Inaccessible skill "..node.id) end
-            app:skill_tree("common",nil,1)
-            for branch_index,branch in ipairs(class_tree.branches) do
-                tree_branch_count=tree_branch_count+1
-                local tab_button
-                for _,button in ipairs(app.modal.buttons) do
-                    if button.skill_tree_tab_id==branch.id then tab_button=button;break end
-                end
-                assert(tab_button,"Every specialization must have its own navigation tab")
-                for _,node_id in ipairs(branch.nodes) do
-                    local node=class_tree.by_id[node_id]
-                    assert(node and node.branch==branch.id and node.parent~="" and class_tree.by_id[node.parent],
-                        "Every specialization node must remain connected to its class tree")
-                end
-                if branch_index==1 then
-                    local tab_position=gui.get_position(tab_button.node)
-                    local tab_hit=app.modal:hit(tab_position.x,tab_position.y)
-                    assert(tab_hit==tab_button.callback,"The specialization tab must respond to a touch hit")
-                    tab_hit()
-                    check_window()
-                    assert(has_modal_text(branch.name) and has_modal_text(class_tree.by_id[branch.nodes[1]].name),
-                        "Each class must render a selectable specialization path with its active skill")
-                end
-            end
-        end
-        assert(tree_class_count==4 and tree_branch_count==12,
-            "All four class trees must expose all twelve specializations")
-        local inspect_tree=ClassTree.tree("crusher")
-        local inspect_branch=inspect_tree.branches[#inspect_tree.branches]
-        local inspect_tab
-        for _,button in ipairs(app.modal.buttons) do
-            if button.skill_tree_tab_id==inspect_branch.id then inspect_tab=button;break end
-        end
-        assert(inspect_tab,"The last crusher branch must have a navigation tab")
-        local inspect_tab_position=gui.get_position(inspect_tab.node)
-        local select_inspect_branch=app.modal:hit(inspect_tab_position.x,inspect_tab_position.y)
-        assert(select_inspect_branch==inspect_tab.callback,"The last crusher branch must respond to touch")
-        select_inspect_branch()
-        local inspect_id=inspect_branch.nodes[1]
-        local inspect_button
-        for _,button in ipairs(app.modal.buttons) do
-            if button.skill_node_id==inspect_id then inspect_button=button;break end
-        end
-        assert(inspect_button,"Skill circles must have touch targets")
-        local inspect_position=gui.get_position(inspect_button.node)
-        local inspect_hit=app.modal:hit(inspect_position.x,inspect_position.y)
-        assert(inspect_hit==inspect_button.callback,"A skill circle must respond to a touch hit")
-        inspect_hit()
-        check_window()
-        assert(app.skill_tree_selected==inspect_id and has_modal_text(inspect_tree.by_id[inspect_id].desc),
-            "Tapping a skill circle must show its detail card")
-        app.sim=tree_original_sim
-        app:show_run()
-        check_window()
-        print("MICROGEN MG71 UI READY connected=1 classes=4 branches=12 inspect=1 tablet=1")
-        print("MICROGEN MG81 UI READY classes=4 nodes=122 pages=13 inspect=1")
+        check_skill_tree_ui(app,check_window,has_modal_text)
         local organ_art=require("main.run.organ_art")
         organ_art.test(app.modal)
         print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.total_count.." deterministic=1")
