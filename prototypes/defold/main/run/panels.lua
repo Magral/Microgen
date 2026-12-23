@@ -188,17 +188,16 @@ local function research_tree(app,back)
         if #focus.requires>0 then subtitle=subtitle.." · сначала "..Legacy.RESEARCH[focus.requires[1]].name
         else subtitle=subtitle..(focus.ready and " · доступно" or (" · нужно ещё "..focus.remaining.." ядер")) end
     end
-    ui:panel("Исследования",subtitle,back,2340)
+    ui:panel("Исследования",subtitle,back,2340,"microscopy")
     local columns={
         {x=470,name="СТРОЕНИЕ",desc="Формы и базовая анатомия",color=Interface.color("65d8bc")},
         {x=1230,name="ПРИСПОСОБЛЕНИЕ",desc="Наследуемые признаки",color=Interface.color("83c9ee")},
         {x=1990,name="ГЕНЕТИЧЕСКАЯ ПАМЯТЬ",desc="Отпечатки и новые ветви",color=Interface.color("c69aef")},
     }
     for _,branch in ipairs(columns) do
-        ui:surface(branch.x,801,690,82,"button")
-        ui:box(branch.x-331,801,4,54,branch.color)
-        ui:text(branch.x-300,814,branch.name,.78,branch.color,590)
-        ui:text(branch.x-300,783,branch.desc,.68,ui.colors.dim,590)
+        ui:cell(branch.x-310,801,56,branch.color,.87)
+        ui:fit_text(branch.x-259,817,branch.name,.86,branch.color,600,34)
+        ui:fit_text(branch.x-259,779,branch.desc,.76,ui.colors.dim,600,32)
     end
     local positions={}
     for _,node in ipairs(RESEARCH_NODES) do positions[node[1]]={x=node[2],y=node[3]} end
@@ -208,11 +207,12 @@ local function research_tree(app,back)
         for _,required in ipairs(spec.requires) do
             local parent=positions[required]
             if parent and child then
-                local dx,dy=child.x-parent.x,child.y-parent.y
-                local length=math.sqrt(dx*dx+dy*dy)
-                local link=ui:box((child.x+parent.x)/2,(child.y+parent.y)/2,length,4,
-                    Interface.color(legacy.research and "35545d" or "35545d"))
-                gui.set_rotation(link,vmath.vector3(0,0,-math.deg(math.atan2(dy,dx))))
+                local sx,sy=ui.horizontal_scale or 1,ui.vertical_scale or 1
+                local dx,dy=(child.x-parent.x)*sx,(child.y-parent.y)*sy
+                local length=math.sqrt(dx*dx+dy*dy)/sx
+                local link=ui:box((child.x+parent.x)/2,(child.y+parent.y)/2,length,3,
+                    Interface.color("527482"))
+                gui.set_rotation(link,vmath.vector3(0,0,math.deg(math.atan2(dy,dx))))
             end
         end
     end
@@ -231,9 +231,8 @@ local function research_tree(app,back)
         local icon_x=compact and x-120 or x-279
         local text_x=compact and x-84 or x-228
         local text_width=compact and 190 or 398
-        ui:surface(x,y,card_width,160,"panel")
-        ui:surface(x,y,card_width-8,152,"card")
-        ui:box(x-card_width/2+5,y,5,118,accent)
+        ui:surface(x,y,card_width,160,"card")
+        ui:cell(icon_x,y+33,compact and 64 or 80,accent,.91)
         if icon then ui:image("icons","icon_"..icon,icon_x,y+33,compact and 48 or 62,compact and 48 or 62)
         else ui:image("collectibles","dna",icon_x,y+33,compact and 48 or 62,compact and 48 or 62) end
         ui:fit_text(text_x,y+45,item.name,compact and .70 or .91,ui.colors.pale,text_width,50)
@@ -281,7 +280,7 @@ local function permanent_upgrades(app,back)
     app.close_current=back
     local live=app.sim or profile.checkpoint
     local now=live and live.hp and live.max_hp and ("Сейчас "..Progression.health_text(live).." HP · ") or ""
-    ui:panel("Постоянная эволюция",now.."Ядра "..(profile.cores or 0).." · здоровье растёт сразу",back,2180)
+    ui:panel("Постоянная эволюция",now.."Ядра "..(profile.cores or 0).." · здоровье растёт сразу",back,2180,"microscopy")
     local selected=app.upgrade_selected or "health"
     local chosen
     for i,item in ipairs(UPGRADE_CARDS) do

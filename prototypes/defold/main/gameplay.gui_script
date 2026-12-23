@@ -246,7 +246,8 @@ function App:show_home()
     self.scene:render(self.home_world)
     gui.set_enabled(self.cover,false)
     local ui=self.modal
-    ui:box(1230,540,2460,1080,vmath.vector4(.006,.027,.043,.35))
+    ui.microscopy=true
+    ui:box(1230,540,2460,1080,vmath.vector4(.006,.018,.032,.48))
     local families=self.store:family_summaries()
     local total,by_slot=HOME_SLOTS,{}
     local active_slot
@@ -264,7 +265,8 @@ function App:show_home()
         self.home_slot=slot
         self:show_home()
     end
-    ui:text(1230,1011,"МИКРОГЕН",2.08,ui.colors.pale,nil,true)
+    ui:text(1230,1011,"МИКРОГЕН",1.94,ui.colors.pale,nil,true)
+    ui:box(1230,957,360,2,Interface.color("719eae",.72))
     local first_slot=math.max(1,page-HOME_SLOTS+1)
     for i=1,HOME_SLOTS do
         local slot=first_slot+i-1
@@ -275,7 +277,10 @@ function App:show_home()
             function() select_slot(slot) end,slot==page,1.15)
     end
     local frame=ui:surface(1230,524,1818,610,"panel")
-    gui.set_color(frame,vmath.vector4(.71,1,1,.90))
+    gui.set_color(frame,Interface.color("9bb9cd",.94))
+    ui:cell(708,528,488,Interface.color("608a9d",.52),.986)
+    ui:cell(708,528,448,Interface.color("426a7f",.66),.986)
+    ui:cell(708,528,420,Interface.color("193440",.36),0)
     local function slot_arrow(x,direction)
         local slot=page+direction
         local enabled=slot>=1 and slot<=total
@@ -1038,6 +1043,7 @@ function App:show_run()
     gui.set_enabled(self.cover,false)
     local ui=self.hud
     ui:clear()
+    ui.microscopy=true
     local left,right,top,bottom,safe_left=safe_edges()
     self.hud_biome_signature=nil
     self.biome_notice_bg,self.biome_notice_text,self.biome_notice_until=nil,nil,nil
@@ -1047,12 +1053,12 @@ function App:show_run()
     self.hud_left,self.hud_top=left,top
     self.scene.hud_right,self.scene.hud_top=right,top
     self.vitals=ui:surface(left+VITALS_WIDTH/2,top-VITALS_HEIGHT/2,VITALS_WIDTH,VITALS_HEIGHT,"panel")
-    gui.set_color(self.vitals,vmath.vector4(1,1,1,.84))
+    gui.set_color(self.vitals,color("a8c1d5",.90))
     self.stage=ui:text(left+23,top-32,"",.80,ui.colors.pale,width)
     self.level=ui:text(left+23,top-76,"",.82,ui.colors.pale,width)
-    self.health=ui:meter(left+23,top-105,width,12,color("78d9bd"))
+    self.health=ui:meter(left+23,top-105,width,14,color("8ce1c4"))
     self.shield_metric=ui:text(left+23,top-136,"",.80,color("b5d5ff"),width)
-    self.shield,self.shield_base=ui:meter(left+23,top-163,width,10,color("8ebcf4"))
+    self.shield,self.shield_base=ui:meter(left+23,top-163,width,10,color("9bcaff"))
     self.area=ui:text(left+23,top-192,"",.81,ui.colors.pale,width)
     self.xp,self.xp_base=ui:meter(left+23,top-220,width,10,color("ba99e4"))
     self.biomass=ui:text(left+23,top-250,"",.77,ui.colors.dim,width)
@@ -1923,7 +1929,7 @@ function App:reward(skip_animation)
         self.last_reveal=sim.reward_queue[1].token
         self:overlay("reveal")
         self.close_current=function() self:defer_choices() end
-        ui:panel("Циста","Раскрытие мембраны",self.close_current)
+        ui:panel("Циста","Раскрытие мембраны",self.close_current,1545,"microscopy")
         self.reveal=Reveal.begin(ui,tier,encounter)
         ui:button(1230,208,440,70,"Раскрыть сразу",function() self:reward(true) end,true)
         return
@@ -1943,7 +1949,7 @@ function App:reward(skip_animation)
         and ("Циста добавит %d очк. навыка"):format(sim.reward_options[1].amount or 1)
         or encounter and (sim.class_tree_enabled and "Симбиоз · очки дерева навыков" or "Симбиоз · выбери одну награду")
         or (sim.class_tree_enabled and "Очки для дерева навыков" or "Выбери одну награду")
-    ui:panel(caption,reward_caption,self.close_current,2070)
+    ui:panel(caption,reward_caption,self.close_current,2070,"microscopy")
     local shaped={}
     for index,raw in ipairs(reward) do
         local item=Copy(raw)
@@ -1988,10 +1994,11 @@ function App:stage_transition()
     self.close_current=close_to_pause
     local boss = sim.boss_reward or {}
     if boss.organ and not boss.claimed then
-        ui:panel("Главная угроза разрушена",boss.name or sim:boss_title(),close_to_pause,1880)
+        ui:panel("Главная угроза разрушена",boss.name or sim:boss_title(),close_to_pause,1880,"microscopy")
         local parts=sim:boss_reward_materials()
-        ui:surface(1230,641,1500,408,"panel")
-        ui:surface(1230,641,1484,392,"card")
+        ui:surface(1230,641,1500,408,"card")
+        ui:cell(770,628,350,Interface.color("b29258",.54),.985)
+        ui:cell(770,628,312,Interface.color("d8b96d",.40),.985)
         local glow=ui:image("collectibles","cyst_bloom",770,620,510,340)
         gui.set_color(glow,vmath.vector4(1,.74,.24,.84))
         local rarity=ui:surface(1230,788,276,48,"button")
@@ -2637,8 +2644,8 @@ local function prepare_visual_capture(app,scene_name)
         elseif scene_name=="skills_chain" then
             local branch=tree.branches[2]
             assert(sim:buy_skill(branch.nodes[1]))
-            assert(sim:buy_skill(branch.nodes[11]))
-            app:skill_tree("chain",branch.nodes[12],2)
+            assert(sim:buy_skill(form.."_chain_passive_1"))
+            app:skill_tree("chain",form.."_chain_passive_2",2)
         else
             local branch=tree.branches[1]
             assert(sim:buy_skill(branch.nodes[1]))
@@ -3057,6 +3064,7 @@ function init(self)
     if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
         app.smoke_runner=coroutine.create(function()
         check_skill_tree_ui(app,check_window,has_modal_text)
+        do
         local organ_art=require("main.run.organ_art")
         organ_art.test(app.modal)
         print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.total_count.." deterministic=1")
@@ -3118,6 +3126,7 @@ function init(self)
         end
         print("MICROGEN MG12 SUPPORT HINT READY")
         print("MICROGEN RECOMMENDATIONS READY")
+        end
         local sim=app.sim
         CombatMath.test_pigment_cache()
         print("MICROGEN PIGMENT CACHE READY")
@@ -3134,6 +3143,7 @@ function init(self)
         assert(Tissue.phenotype("hunter")==1 and Tissue.phenotype("spitter")==2 and Tissue.phenotype("miniboss")==3 and Tissue.phenotype("boss")==4 and Tissue.phenotype("prey")==0,"Distinct tissue phenotypes")
         print("MICROGEN TISSUE PHENOTYPES READY")
         print("MICROGEN PROCEDURAL FLORA READY")
+        do
         local breath_peak=Scene.breathing_scale(math.pi/(2*2.1),1,.014)
         local breath_trough=Scene.breathing_scale(3*math.pi/(2*2.1),1,.014)
         local npc_breath=Scene.breathing_scale(math.pi/(2*2.1),1,.009)
@@ -3210,6 +3220,7 @@ function init(self)
         print("MICROGEN MG24 MAP READY bounds=1 state=1 exploration=1")
         print("MICROGEN MG23 DECALS READY variants=3 size=64")
         print("MICROGEN MG23 LIFECYCLE READY digest=1 breakup=1 heal=1")
+        end
         local function press_modal_button(label)
             for _,button in ipairs(app.modal.buttons) do
                 if gui.get_text(button.text)==label and button.callback then
@@ -3537,6 +3548,7 @@ function init(self)
         assert(math.abs(hx-500)<.01,"Isolated visual scenes must retain their natural label anchors")
         print("MICROGEN HUD LABEL LAYOUT READY")
         print("MICROGEN SPITTER TELEGRAPH READY")
+        do
         local function update_fixture(version, prerelease)
             local tag="defold-"..version
             local asset="Microgen-Defold-"..version..".apk"
@@ -3683,6 +3695,7 @@ function init(self)
         end
         app.updater=original_updater
         print("MICROGEN UPDATE PATH READY")
+        end
         sim.build.organs.enzymes=previous_organs.enzymes
         sim.build.organs.devour=previous_organs.devour
         sim.build.organs.acid=previous_organs.acid
@@ -3992,6 +4005,7 @@ function init(self)
         app:show_run()
         coroutine.yield()
         print("MICROGEN POOL SATURATION RECOVERY READY player=1 reset=1 fps_line=1")
+        do
         local crowd={}
         for i=1,30 do
             crowd[#crowd+1]={type="damage",pos={x=10,y=10},amount=2,player=false,life=.6,max=.75}
@@ -4018,6 +4032,7 @@ function init(self)
                 "Feedback labels must not overlap")
         end end
         print("MICROGEN MG21 READABILITY READY labels=6 merged=1 player_priority=1")
+        end
         local capacities=pool_capacities()
         for frame=1,900 do
             sim.elapsed=sim.elapsed+1/60

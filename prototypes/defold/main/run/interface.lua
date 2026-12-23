@@ -292,19 +292,24 @@ function Interface:cards(items,row_y,callback,set_color,preview)
         local height=690
         self:surface(x,row_y,width+8,height+8,"panel")
         local card=self:surface(x,row_y,width,height,"card")
-        gui.set_color(card,vmath.vector4(.72,.91,.91,.74))
-        self:box(x,row_y+height/2-12,width-54,4,item.recommended and MINT or shade)
+        gui.set_color(card,self.microscopy and color("afc6d6",.94) or vmath.vector4(.72,.91,.91,.74))
+        if not self.microscopy then self:box(x,row_y+height/2-12,width-54,4,item.recommended and MINT or shade) end
         if item.recommended then
             local marker=self:surface(x,row_y+height/2-46,width-80,44,"button")
             gui.set_color(marker,vmath.vector4(.15,.55,.43,.95))
             self:fit_text(x,row_y+height/2-46,"РЕКОМЕНДУЕМ",.85,PALE,width-98,40,true)
             self:fit_text(x,row_y+height/2-90,item.recommendation or "",.72,MINT,width-80,36,true)
         end
-        self:box(x-width/2+3,row_y,5,height-30,shade)
-        self:box(x+width/2-3,row_y,2,height-30,vmath.vector4(shade.x,shade.y,shade.z,.45))
+        if not self.microscopy then
+            self:box(x-width/2+3,row_y,5,height-30,shade)
+            self:box(x+width/2-3,row_y,2,height-30,vmath.vector4(shade.x,shade.y,shade.z,.45))
+        end
         local has_icon=item.icon or item.image_frame
         local art_y=row_y+(item.recommended and 126 or 184)
         if has_icon then
+            if self.microscopy then
+                self:cell(x,art_y,math.min(width-80,item.recommended and 230 or 300),shade,.985)
+            end
             local halo_size=item.recommended and 230 or 380
             local halo=self:image("cells","surge",x,art_y,halo_size,halo_size)
             gui.set_color(halo,vmath.vector4(shade.x,shade.y,shade.z,.20))

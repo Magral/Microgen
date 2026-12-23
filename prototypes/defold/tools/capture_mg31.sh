@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Экраны развития в стандартном и широком форматах.
 set -euo pipefail
+script="$(realpath "$0")"
 binary="$(realpath "$1")"
 out="$(realpath -m "$2")"
 mkdir -p "$out"
@@ -24,7 +25,15 @@ elif [[ "${3:-}" == mg34 ]]; then
 elif [[ "${3:-}" == mg33 ]]; then
     scenes=(burst_predator-standard burst_toxic-wide burst_colony-standard)
 elif [[ "${3:-}" == mg81 ]]; then
-    scenes=(skills_common-standard skills_branch-standard skills_branch-wide skills_chain-taller skills_chain-narrow field_pause-standard body_menu-standard body_menu-narrow)
+    scenes=(skills_common-standard skills_branch-standard skills_branch-wide skills_chain-taller skills_chain-narrow field_pause-standard body_menu-standard body_menu-narrow research-standard research-wide upgrades-standard run-standard cyst_legend-wide boss_trophy-standard)
+    # Каждый кадр независим: сохраняем успешные PNG и логи даже при сбое одного экрана.
+    failed=0
+    for name in "${scenes[@]}"; do
+        if ! bash "$script" "$binary" "$out" single "$name"; then failed=1; fi
+    done
+    exit "$failed"
+elif [[ "${3:-}" == single ]]; then
+    scenes=("$4")
 elif [[ "${3:-}" == mg32 ]]; then
     scenes=(research-standard research-wide stats-standard stats-wide upgrades-standard upgrades-wide)
 fi
@@ -73,4 +82,8 @@ for name in "${scenes[@]}"; do
         grep -E "$marker" "$log"
         cleanup
 done
-test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" -eq "${#scenes[@]}"
+if [[ "${3:-}" == single ]]; then
+    test -s "$out/${scenes[0]}.png"
+else
+    test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" -eq "${#scenes[@]}"
+fi
