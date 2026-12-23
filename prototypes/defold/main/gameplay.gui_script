@@ -952,6 +952,7 @@ function App:start(seed)
     if has_checkpoint(profile) then
         self.sim = Simulation.restore(profile.checkpoint)
         if not self.sim then return self:notice("Не удалось открыть сохранение") end
+        Progression.apply_health_rank(self.sim,profile.upgrades.health or 0)
     else
         if not Legacy.can_start(profile) then
             Panels.legacy(self,"imprint",1)
@@ -1507,7 +1508,7 @@ function App:build(page,tab,live)
         heading=live and "Текущая жизнь" or "На старте следующей жизни"
         rows={
             {title="Здоровье",meta=Progression.health_text(sim),
-                detail="Следующая жизнь · "..Progression.label("health",self.store.profile.upgrades.health)},
+                detail=("Постоянный ранг %d · улучшение действует сразу"):format(sim.upgrades.health or 0)},
             {title="Урон органов",meta=("%.0f%% от базового"):format(100*(1+sim.build:passive("catalysis"))),
                 detail="Общий множитель до бонусов формы и качества · перезарядка "..("%.0f%%"):format(sim:cooldown_factor()*100)},
             {title="Скорость",meta=("%.1f ед./с"):format(sim:movement()),
@@ -2673,6 +2674,7 @@ local function prepare_visual_capture(app,scene_name)
     elseif scene_name=="evolution" then Panels.catalog(app,"evolutions",1,function() end,mg26 and "cilia" or "tentacle")
     elseif scene_name=="stats" or scene_name=="upgrades" then
         app.store.profile.upgrades.health=7
+        Progression.apply_health_rank(app.sim,7)
         app.store.profile.cores=36
         if scene_name=="stats" then app:build(1,"stats",true)
         else Panels.legacy(app,"upgrades",1,function() end) end
@@ -4151,8 +4153,8 @@ function update(self,dt)
                 assert(app.screen=="field_journal" or app.screen=="pause")
                 print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." journal=ready")
             elseif app.capture_scene=="stats" or app.capture_scene=="upgrades" then
-                assert(app.sim.max_hp==100 and app.store.profile.upgrades.health==7)
-                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." current=100 next=135")
+                assert(math.abs(app.sim.max_hp-135)<.001 and app.store.profile.upgrades.health==7)
+                print("MICROGEN VISUAL CAPTURE READY scene="..app.capture_scene.." current=135")
             elseif app.capture_scene=="research" or app.capture_scene=="imprints" then
                 local inheritance=Legacy.normalize(app.store.profile)
                 local progress=Legacy.focus_progress(app.store.profile)

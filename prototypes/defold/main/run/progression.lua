@@ -1,4 +1,4 @@
--- Снимок постоянных бонусов создаётся только при рождении организма.
+-- Постоянные бонусы задаются при рождении; ранг здоровья синхронизируется сразу при покупке.
 -- При восстановлении используются upgrades из сохранённого забега.
 local M = {}
 
@@ -37,6 +37,24 @@ function M.label(id,rank)
     if id=="health" then return value.." HP" end
     if id=="collect" then return value.." ед." end
     return ("%.1f HP/с"):format(value)
+end
+
+-- Сохраняем долю текущего HP и множители навыков; повторная синхронизация
+-- того же ранга ничего не меняет. Работает и на снимке, и на живой симуляции.
+function M.apply_health_rank(state, rank)
+    if type(state)~="table" or type(state.hp)~="number" or type(state.max_hp)~="number"
+        or state.max_hp<=0 or state.max_hp==math.huge or state.hp~=state.hp or state.max_hp~=state.max_hp
+        or (state.outcome and state.outcome~="") then return false end
+    if type(rank)~="number" or rank~=rank or rank<0 or rank==math.huge then return false end
+    state.upgrades=type(state.upgrades)=="table" and state.upgrades or {}
+    local old=tonumber(state.upgrades.health) or 0
+    if old~=old or old<0 or old==math.huge then return false end
+    if rank<=old then return false end
+    local ratio=math.max(0,math.min(1,state.hp/state.max_hp))
+    state.max_hp=state.max_hp/M.value("health",old)*M.value("health",rank)
+    state.hp=state.max_hp*ratio
+    state.upgrades.health=rank
+    return true
 end
 
 function M.health_text(state)

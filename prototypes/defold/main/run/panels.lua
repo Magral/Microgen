@@ -270,9 +270,9 @@ local function research_tree(app,back)
 end
 
 local UPGRADE_CARDS={
-    {id="health",name="Жизнеспособность",atlas="collectibles",frame="heal",value="+5 HP",detail="Максимум в следующей жизни",color=Interface.color("f08f9c")},
-    {id="collect",name="Рецепторы",atlas="icons",frame="icon_magnet",value="+8",detail="Радиус обнаружения и притяжения",color=Interface.color("83dce3")},
-    {id="regen",name="Регенерация",atlas="icons",frame="icon_regen",value="+0,1 HP/с",detail="Восстановление здоровья",color=Interface.color("85e39c")},
+    {id="health",name="Жизнеспособность",atlas="collectibles",frame="heal",value="+5 HP",detail="Максимум увеличивается сразу",color=Interface.color("f08f9c")},
+    {id="collect",name="Рецепторы",atlas="icons",frame="icon_magnet",value="+8",detail="Радиус притяжения · со следующей жизни",color=Interface.color("83dce3")},
+    {id="regen",name="Регенерация",atlas="icons",frame="icon_regen",value="+0,1 HP/с",detail="Лечение · со следующей жизни",color=Interface.color("85e39c")},
 }
 
 local function permanent_upgrades(app,back)
@@ -281,7 +281,7 @@ local function permanent_upgrades(app,back)
     app.close_current=back
     local live=app.sim or profile.checkpoint
     local now=live and live.hp and live.max_hp and ("Сейчас "..Progression.health_text(live).." HP · ") or ""
-    ui:panel("Постоянная эволюция",now.."Ядра "..(profile.cores or 0).." · покупки действуют со следующей жизни",back,2180)
+    ui:panel("Постоянная эволюция",now.."Ядра "..(profile.cores or 0).." · здоровье растёт сразу",back,2180)
     local selected=app.upgrade_selected or "health"
     local chosen
     for i,item in ipairs(UPGRADE_CARDS) do
@@ -313,7 +313,11 @@ local function permanent_upgrades(app,back)
     if chosen then
         local enough=(profile.cores or 0)>=chosen.price
         ui:button(1230,207,680,76,"Усилить · "..chosen.price.." ядер",enough and function()
-            if app.store:buy_upgrade(chosen.item.id) then permanent_upgrades(app,back)
+            if app.store:buy_upgrade(chosen.item.id) then
+                if chosen.item.id=="health" and app.sim and app.sim.family_id==app.store:family_id() then
+                    Progression.apply_health_rank(app.sim,app.store.profile.upgrades.health)
+                end
+                permanent_upgrades(app,back)
             else app:notice(app.store.last_error or "Недостаточно ядер") end
         end or nil,true,1.0)
         ui:text(1230,151,enough and (chosen.current.." → "..chosen.next_value)

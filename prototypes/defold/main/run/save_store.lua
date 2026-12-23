@@ -98,6 +98,7 @@ local function normalize_state(state)
         local saved_unlocked = util.array(checkpoint.build.unlocked) and checkpoint.build.unlocked or {}
         for _, id in ipairs(clean.unlocked) do append_unique(saved_unlocked, id) end
         checkpoint.build.unlocked = saved_unlocked
+        Progression.apply_health_rank(checkpoint,clean.upgrades.health)
         clean.checkpoint = checkpoint
     end
     return clean
@@ -260,6 +261,7 @@ function Store:buy_upgrade(id)
     local profile = util.copy(self.profile)
     profile.cores = profile.cores - price
     profile.upgrades[id] = rank + 1
+    if id=="health" then Progression.apply_health_rank(profile.checkpoint,rank+1) end
     return self:write_profile(profile)
 end
 

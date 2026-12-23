@@ -1,7 +1,21 @@
 local Simulation=require "main.run.simulation"
 local Tree=require "main.run.class_tree"
+local Progression=require "main.run.progression"
 
 return function()
+    -- Покупка здоровья действует на текущий организм, а не на следующее поколение.
+    local health=Simulation.new(698,nil,{health=0},"predator",{form="predator",branch="predator",seed=698},nil,true)
+    health.hp=50
+    assert(Progression.apply_health_rank(health,7))
+    assert(math.abs(health.max_hp-135)<.001 and math.abs(health.hp-67.5)<.001)
+    assert(not Progression.apply_health_rank(health,7),"Health must not be credited twice")
+    local checkpoint=health:snapshot()
+    assert(Progression.apply_health_rank(checkpoint,8))
+    local resumed=assert(Simulation.restore(checkpoint))
+    assert(math.abs(resumed.max_hp-140)<.001 and math.abs(resumed.hp-70)<.001)
+    assert(Progression.apply_health_rank(health,8))
+    health.hp=health.max_hp
+    assert(Progression.apply_health_rank(health,9) and health.hp==health.max_hp)
     for _,class_id in ipairs({"predator","toxic","colony","crusher"}) do
         local tree=Tree.tree(class_id)
         assert(#tree.nodes==122 and #tree.branches==3,"Each class needs three connected lanes with 122 nodes")
