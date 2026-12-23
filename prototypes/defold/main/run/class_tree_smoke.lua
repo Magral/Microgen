@@ -9,35 +9,56 @@ return function()
             assert(type(node.icon)=="string" and node.icon~="" and node.max_rank>=1,
                 "Every connected node needs an icon and a visible rank cap")
         end
-        local sim=Simulation.new(700+#class_id,nil,nil,class_id,
-            {form=class_id,branch=class_id,seed=700+#class_id},nil,true)
-        assert(sim.class_tree_enabled and sim:skill_rank(class_id.."_common_core")==1)
-        sim.skill_points=5
-        local branch=tree.branches[1]
-        assert(sim:buy_skill(branch.nodes[1]),"The first class skill should open from the root")
-        assert(sim.skill_branch==branch.id and sim.skill_points==4)
-        assert(sim:form_ability().id and sim:form_evolution(),"The primary active skill must unlock its class combat cycle")
-        assert(sim:buy_skill(branch.nodes[2]),"The core skill upgrade must open after the signature skill")
-        assert(sim:buy_skill(branch.nodes[5]),"A second active skill must open from the primary upgrade")
-        assert(sim:form_defense().id==class_id.."_secondary" and sim:form_defense_ready(),
-            "The secondary skill must become a usable action after its node is bought")
-        assert(sim:activate_form_ability(1,0) and sim:activate_form_defense(),
-            "Both active class actions must execute through the existing touch controls")
-        assert((sim.cooldowns.special_attack or 0)>0 and (sim.cooldowns.special_defense or 0)>0)
-        local choice_a,choice_b
-        for _,node in ipairs(tree.nodes) do
-            if node.branch==branch.id and node.kind=="choice" then
-                if not choice_a then choice_a=node.id else choice_b=node.id end
+        for _,branch in ipairs(tree.branches) do
+            local sim=Simulation.new(700+#class_id,nil,nil,class_id,
+                {form=class_id,branch=class_id,seed=700+#class_id},nil,true)
+            assert(sim.class_tree_enabled and sim:skill_rank(class_id.."_common_core")==1)
+            sim.skill_points=7
+            assert(sim:buy_skill(branch.nodes[1]),"The first class skill should open from the root")
+            assert(sim.skill_branch==branch.id and sim.skill_points==6)
+            for _,other in ipairs(tree.branches) do
+                if other.id~=branch.id then
+                    assert(not Tree.is_available(sim,other.nodes[1]),"Only one specialization may be selected")
+                end
             end
+            assert(sim:form_ability().id and sim:form_evolution(),"The primary active skill must unlock its class combat cycle")
+            assert(sim:buy_skill(branch.nodes[2]),"The core skill upgrade must open after the signature skill")
+            assert(sim:buy_skill(branch.nodes[5]),"A second active skill must open from the primary upgrade")
+            assert(sim:form_defense().id==class_id.."_secondary" and sim:form_defense_ready(),
+                "The secondary skill must become a usable action after its node is bought")
+            sim.enemies={}
+            assert(sim:spawn_enemy({x=sim.player.x+90,y=sim.player.y},"boss"))
+            assert(sim:activate_form_ability(1,0),"Every specialization must activate its primary action")
+            sim.hp=sim.max_hp*.20
+            assert(sim:activate_form_defense(),"Every specialization must activate its defensive action")
+            assert((sim.cooldowns.special_attack or 0)>0 and (sim.cooldowns.special_defense or 0)>0)
+            local active_key=({predator="predator_escape_active",toxic="toxic_cocoon_active",
+                colony="colony_bastion_active",crusher="crusher_guard_active"})[class_id]
+            assert((sim.cooldowns[active_key] or 0)>0,"Class secondary must preserve its original defense")
+            assert((sim.cooldowns.rescue or 0)>=1.5,"Critical health must trigger the rescue window")
+            assert(sim.cooldowns.special_defense>=45 and sim.cooldowns.special_defense<=60,
+                "Combined defensive ultimate must retain a long cooldown")
+            local protected_hp=sim.hp
+            sim:hurt_player(sim.max_hp*2,{kind="collision",name="Test"})
+            assert(sim.hp==protected_hp,"Critical rescue must prevent lethal damage")
+            assert(not sim:activate_form_defense(),"Cooldown must prevent a repeated rescue")
+            if class_id=="predator" then assert(sim.hp>sim.max_hp*.20) end
+            if class_id=="colony" then assert(sim.colony_bastion_hp>0) end
+            local choice_a,choice_b=branch.nodes[3],branch.nodes[4]
+            assert(Tree.is_available(sim,choice_a) and Tree.is_available(sim,choice_b))
+            assert(sim:buy_skill(choice_a))
+            assert(not Tree.is_available(sim,choice_b),"Primary mutually exclusive options cannot both be bought")
+            assert(sim:buy_skill(branch.nodes[6]))
+            local secondary_a,secondary_b=branch.nodes[7],branch.nodes[8]
+            assert(Tree.is_available(sim,secondary_a) and Tree.is_available(sim,secondary_b))
+            assert(sim:buy_skill(secondary_b))
+            assert(not Tree.is_available(sim,secondary_a),"Secondary mutually exclusive options cannot both be bought")
+            local restored=assert(Simulation.restore(sim:snapshot()))
+            assert(restored.skill_branch==branch.id and restored:skill_rank(branch.nodes[1])==1
+                and restored:skill_rank(branch.nodes[5])==1 and restored:skill_rank(choice_a)==1
+                and restored:skill_rank(secondary_b)==1 and restored.skill_points==1,
+                "Tree ranks, actions and spent points must survive a checkpoint")
         end
-        assert(choice_a and choice_b)
-        local node_a,node_b=tree.by_id[choice_a],tree.by_id[choice_b]
-        assert(sim:buy_skill(choice_a))
-        assert(not Tree.is_available(sim,choice_b),"Mutually exclusive options cannot both be bought")
-        local restored=assert(Simulation.restore(sim:snapshot()))
-        assert(restored.skill_branch==branch.id and restored:skill_rank(branch.nodes[1])==1
-            and restored:skill_rank(branch.nodes[5])==1 and restored:skill_rank(choice_a)==1
-            and restored.skill_points==1,"Tree ranks, actions and spent points must survive a checkpoint")
     end
 
     local infection=Simulation.new(739,nil,nil,"toxic",{form="toxic",branch="toxic",seed=739},nil,true)
@@ -106,5 +127,5 @@ return function()
     local migrated=assert(Simulation.restore(old))
     assert(migrated.class_tree_enabled and migrated.skill_points==2 and migrated.pending_levels==0,
         "Old unclaimed levels must migrate to the class tree exactly once")
-    print("MICROGEN MG71-76 CLASS TREE READY classes=4 nodes=122 dual_actions=1 infection_chain=1 chain_choice=1 fracture_expiry=1 levels=1 cysts=1,2,3 legacy=1")
+    print("MICROGEN MG71-76 CLASS TREE READY classes=4 nodes=122 dual_actions=1 infection_chain=1 chain_choice=1 fracture_expiry=1 levels=1 cysts=1,2,3 legacy=1 branches=12 rescue=1 choices=2")
 end

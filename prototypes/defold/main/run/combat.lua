@@ -548,10 +548,10 @@ function Combat:form_defense()
             crusher={flurry="Бьёт ближайшую цель короткой серией щупалец.",colossus="Тяжёлый замах проламывает панцирь и прерывает цель.",pulse="Разбивает ближнюю зону импульсом и замедляет врагов."}}
         defense.id=form.."_secondary"
         defense.name=names[form] and names[form][branch] or "Классовый приём"
-        defense.desc=descriptions[form] and descriptions[form][branch] or "Второй активный приём специализации."
-        defense.cooldown=30*Progression.architect_factor(self.upgrades)*(1-math.min(.20,self:skill_effect("cooldown")))
-        defense.icon=specialization.ability.icon
-        defense.color=specialization.ability.color
+        local secondary_desc=descriptions[form] and descriptions[form][branch] or "Второй активный приём специализации."
+        defense.desc=secondary_desc.." "..(defense.desc or "")..
+            " При здоровье до 25% включается неуязвимость на 1,5 секунды."
+        defense.cooldown=60*Progression.architect_factor(self.upgrades)*(1-math.min(.20,self:skill_effect("cooldown")))
         return defense
     end
     if not self:form_evolution() then return {} end
@@ -656,11 +656,9 @@ function Combat:activate_form_defense()
     local critical=self.hp<=self.max_hp*.25
     local defense=self:form_defense()
     local form=self.run_loadout.form
+    -- Классовый приём дополняет защиту, а не заменяет её.
     if self.class_tree_enabled then
         self:_activate_class_secondary(form,self.skill_branch)
-        self.cooldowns.special_defense=defense.cooldown
-        self:_feedback("synergy",self.player)
-        return true
     end
     if form=="predator" then
         self:heal_player(self.max_hp*defense.heal_fraction)
