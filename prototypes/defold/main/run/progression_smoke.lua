@@ -35,7 +35,10 @@ return function()
     local saved=profile.checkpoint
     for i=1,2 do
         local restored=assert(Simulation.restore(saved))
-        assert(Progression.health_text(restored)=="63 / 100" and restored:regeneration()==0)
+        assert(Progression.health_text(restored)=="66 / 105" and restored:regeneration()==0)
+        assert(math.abs(restored.hp-66.15)<.00001 and restored.upgrades.health==1)
+        assert(not Progression.apply_health_rank(restored,1),"Повторное начисление здоровья")
+        assert(math.abs(restored.hp-66.15)<.00001 and restored.max_hp==105)
         assert(not restored.build.fibers and not restored.build.enzymes)
         saved=restored:snapshot()
     end
