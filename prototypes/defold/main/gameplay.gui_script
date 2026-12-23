@@ -1376,7 +1376,7 @@ function App:skill_tree(tab,selected_id,page)
         local row=math.floor((i-1)/4)
         local col=(i-1)%4
         if row%2==1 then col=3-col end
-        positions[node.id]={x=320+col*390,y=650-row*184}
+        positions[node.id]={x=315+col*370,y=650-row*184}
     end
     for _,node in ipairs(visible) do
         local at,from=positions[node.id],positions[node.parent]
@@ -1401,7 +1401,7 @@ function App:skill_tree(tab,selected_id,page)
         ui:fit_text(at.x,at.y+70,("%d/%d"):format(rank,node.max_rank),.74,
             rank>0 and ui.colors.mint or ui.colors.dim,150,30,true)
         ui:fit_text(at.x,at.y-80,node.name,.79,ui.colors.pale,352,58,true)
-        local hit=ui:box(at.x,at.y,210,134,vmath.vector4(1,1,1,0))
+        local hit=ui:box(at.x,at.y-15,320,174,vmath.vector4(1,1,1,0))
         local node_id=node.id
         ui.buttons[#ui.buttons+1]={node=hit,skill_node_id=node_id,callback=function()
             self:skill_tree(tab,node_id,page)
@@ -1410,7 +1410,7 @@ function App:skill_tree(tab,selected_id,page)
     if page_count>1 then
         for n=1,page_count do
             local target=n
-            local button=ui:button(350+(n-1)*390,132,360,76,("%d · %s"):format(n,n==1 and "Приёмы" or "Цепочка "..(n-1)),
+            local button=ui:button(320+(n-1)*365,132,340,76,("%d · %s"):format(n,n==1 and "Приёмы" or "Цепочка "..(n-1)),
                 function() self:skill_tree(tab,nil,target) end,n==page,.86)
             button.skill_page_id=n
         end
