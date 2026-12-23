@@ -149,9 +149,14 @@ function Interface:panel(title,subtitle,close,size,variant)
     self:widen(w)
     local shell=self:surface(1230,540,w,1038,"panel")
     assert_inside_safe_area(self,shell,"modal panel")
-    gui.set_color(shell,vmath.vector4(.54,.84,.85,variant=="mutation" and .12 or .76))
-    self:box(left+8,540,4,972,color("4edbb9"))
-    self:box(1230,870,w-74,2,color("39727b"))
+    if variant=="microscopy" then
+        gui.set_color(shell,color("789baf",.94))
+        self:box(1230,870,w-100,2,color("325767"))
+    else
+        gui.set_color(shell,vmath.vector4(.54,.84,.85,variant=="mutation" and .12 or .76))
+        self:box(left+8,540,4,972,color("4edbb9"))
+        self:box(1230,870,w-74,2,color("39727b"))
+    end
     if variant=="mutation" then
         self:box(left+75,980,440,3,color("b57ee3"))
         self:box(left+w-515,980,440,3,color("b57ee3"))
@@ -163,6 +168,20 @@ function Interface:panel(title,subtitle,close,size,variant)
     end
     self:button(left+w-77,980,84,84,"×",close)
     return left
+end
+
+-- Концентрические мембраны, без новой текстуры и без покадровой генерации.
+function Interface:cell(x,y,diameter,tint,inner)
+    local uniform=math.min(self.horizontal_scale or 1,self.vertical_scale or 1)
+    local radius=diameter*uniform*.5
+    local node=self:remember(gui.new_pie_node(
+        vmath.vector3(self:layout_x(x),self:layout_y(y),0),
+        vmath.vector3(radius*2,radius*2,0)))
+    gui.set_color(node,tint)
+    gui.set_fill_angle(node,360)
+    gui.set_perimeter_vertices(node,48)
+    gui.set_inner_radius(node,radius*(inner or 0))
+    return node
 end
 
 function Interface:meter(left,y,w,h,fill)

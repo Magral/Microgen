@@ -23,6 +23,8 @@ elif [[ "${3:-}" == mg34 ]]; then
     scenes=(boss_weak-standard boss_stun-wide)
 elif [[ "${3:-}" == mg33 ]]; then
     scenes=(burst_predator-standard burst_toxic-wide burst_colony-standard)
+elif [[ "${3:-}" == mg81 ]]; then
+    scenes=(skills_common-standard skills_branch-standard skills_branch-wide skills_chain-taller skills_chain-narrow field_pause-standard)
 elif [[ "${3:-}" == mg32 ]]; then
     scenes=(research-standard research-wide stats-standard stats-wide upgrades-standard upgrades-wide)
 fi

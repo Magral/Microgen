@@ -1107,6 +1107,19 @@ local function run(seed, scenario, horizon_seconds)
         if not Util.index(unlocked,id) then unlocked[#unlocked+1]=id end
     end
     local sim = Simulation.new(seed, unlocked, nil, branch, {form = branch, branch = branch, seed = seed, imprint = signature},scenario.legacy_world)
+    -- Историческая матрица проверяет прежнюю одноразовую защиту только
+    -- в контрольной симуляции. Все обычные забеги используют MG-80.
+    if scenario.historical_barrier then
+        local hurt=sim.hurt_player
+        sim.hurt_player=function(self,...)
+            local before=self.barrier_fraction or 1
+            hurt(self,...)
+            if (self.barrier_fraction or 1)<before then
+                self.barrier_fraction=0
+                self.cooldowns.barrier=8
+            end
+        end
+    end
     local initial_world_seed=sim.world.seed_value
     -- Считаем те же уникальные события, которые GUI зачисляет в профиль.
     -- Не добавляем наград и не меняем порядок событий симуляции.
@@ -3518,9 +3531,16 @@ function M.run()
         legacy.legacy_world=true
         legacy.name="карта до MG-33"
         legacy.run_marker="MICROGEN MG33 LEGACY RUN"
+        local historical=Util.copy(legacy)
+        historical.historical_barrier=true
+        historical.run_marker="MICROGEN MG80 HISTORICAL RUN"
+        local historical_results={}
         for _,seed in ipairs(SEEDS) do
+            local before=run(seed,historical)
+            survival_baseline.check(scenario.form,seed,before)
+            historical_results[seed]=before
             local previous=run(seed,legacy)
-            survival_baseline.check(scenario.form,seed,previous)
+            assert(previous.world_seed==before.world_seed and previous.start_cells==before.start_cells)
             legacy_results[seed]=previous
             local result=run(seed,scenario)
             assert(result.world_seed==previous.world_seed and result.start_cells==previous.start_cells)
@@ -3538,6 +3558,7 @@ function M.run()
             if result.alive then survivors=survivors+1 end
             collectgarbage("collect")
         end
+        print_pair_comparison("MG80_"..scenario.form,legacy_results,historical_results,SEEDS)
         print_pair_comparison("MG33_"..scenario.form,paired,legacy_results,SEEDS)
         active_form_results[scenario.form]=paired
         print(string.format("MICROGEN BALANCE SUMMARY branch=%s maps=%d mean_seconds=%.1f mean_stage=%.2f mean_level=%.2f mean_kills=%.2f mean_absorbed=%.2f mean_damage_dealt=%.1f mean_damage_taken=%.1f survivors=%d",
