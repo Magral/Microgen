@@ -34,7 +34,7 @@ function Simulation.new(seed, unlocked, upgrades, branch, loadout, legacy_world,
     local self = setmetatable({
         family_id = "", stock_capacity = 3, run_loadout = Heredity.normalize(loadout),
         world = World.generate(seed,legacy_world), rng = Rng.new(seed), build = Build.new(), upgrades = copy(upgrades or {}),
-        hp = 100, max_hp = 100, elapsed = 0, xp = 0, level = 1, pending_levels = 0,
+        hp = 100, max_hp = 100, barrier_fraction = 1, elapsed = 0, xp = 0, level = 1, pending_levels = 0,
         skill_points = 0, skill_ranks = {}, skill_branch = "", class_tree_enabled=class_tree_enabled==true,
         enemies = {}, pickups = {}, remains = {}, fields = {}, shots = {}, effects = {}, residents = {},
         cysts = {}, events = {}, feedback = {}, explored = {}, cooldowns = {}, form_action = {}, vacuole_charges = {}, damage_markers = {}, last_damage = {},
@@ -394,7 +394,7 @@ function Simulation:enter_next_stage(prepared_world)
     self.last_damage, self._danger_at = {}, -10
     self.enemies, self.remains, self.fields, self.shots, self.effects, self.damage_markers = {}, {}, {}, {}, {}, {}
     local preserved_cooldowns={}
-    for _,id in ipairs({"form_feast","special_attack","special_defense","chemoreceptor_mark","acid_bite",
+    for _,id in ipairs({"form_feast","special_attack","special_defense","chemoreceptor_mark","acid_bite","barrier",
         "predator_frenzy_active","predator_escape_active","toxic_cocoon_active",
         "colony_swarm_active","colony_bastion_active"}) do
         preserved_cooldowns[id]=self.cooldowns[id]
@@ -1106,7 +1106,10 @@ function Simulation:step(dt, x, y, manual)
         self._danger_at = self.elapsed
     end
     self:_reveal()
-    for id, seconds in pairs(self.cooldowns) do self.cooldowns[id] = max(0, seconds - dt) end
+    for id, seconds in pairs(self.cooldowns) do
+        if id~="barrier" then self.cooldowns[id] = max(0, seconds - dt) end
+    end
+    self:advance_barrier(dt)
     if (self.cooldowns.colony_bastion_active or 0)<=0 then self.colony_bastion_hp=0 end
     self.spawn_timer = self.spawn_timer - dt
     if self.spawn_timer <= 0 then
@@ -1391,7 +1394,7 @@ local SAVED_KEYS = {
     "next_id", "upgrades", "cooldowns", "current_offers", "rerolls", "fields", "shots", "spawn_timer", "invuln",
     "bite_flash", "hound_charge", "hound_target_id", "_danger_at", "form_action", "vacuole_charges", "signature_mark_id", "signature_mark_until", "rally_echo",
     "colony_focus_target_id", "colony_focus_until", "crusher_combo_count",
-    "colony_bastion_hp",
+    "colony_bastion_hp", "barrier_fraction",
 }
 
 function Simulation:snapshot()
@@ -1453,6 +1456,16 @@ function Simulation.restore(saved)
     if type(self.cooldowns)~="table" then self.cooldowns={} end
     for id,value in pairs(self.cooldowns) do
         if not finite(value) or value<0 then self.cooldowns[id]=nil end
+    end
+    -- Старый щит либо готов, либо исчерпан до конца прежнего таймера.
+    -- Новый снимок хранит долю ёмкости даже при снятом органе.
+    self.cooldowns.barrier=min(8,self.cooldowns.barrier or 0)
+    if self.cooldowns.barrier>0 then
+        self.barrier_fraction=0
+    elseif not finite(self.barrier_fraction) or self.barrier_fraction<=0 then
+        self.barrier_fraction=1
+    else
+        self.barrier_fraction=min(1,self.barrier_fraction)
     end
     -- Миграция старого checkpoint: переносим остаток старого атакующего кулдауна,
     -- но удаляем универсальные защитные таймеры, которых больше нет в игре.

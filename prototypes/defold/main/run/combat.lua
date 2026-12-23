@@ -293,6 +293,23 @@ function Combat:barrier_capacity()
     return capacity
 end
 
+-- Остаток хранится долей ёмкости: смена ранга, копий или экипировки
+-- меняет максимум, но не восстанавливает уже израсходованную долю.
+function Combat:barrier_status()
+    local capacity=self:barrier_capacity()
+    local cooldown=max(0,self.cooldowns.barrier or 0)
+    local fraction=self.barrier_fraction or 1
+    return cooldown>0 and 0 or capacity*fraction,capacity,cooldown
+end
+
+-- Применяется только к исчерпанному щиту, в том числе синергией импульса.
+function Combat:advance_barrier(seconds)
+    local cooldown=self.cooldowns.barrier or 0
+    if cooldown<=0 then return end
+    self.cooldowns.barrier=max(0,cooldown-seconds)
+    if self.cooldowns.barrier<=0 then self.barrier_fraction=1 end
+end
+
 -- Форма определяется стартовым комплектом, а не веткой предложений или органами.
 function Combat:form_passive()
     return Catalog.form_specialization(self.run_loadout.form).passive or {}
@@ -706,11 +723,19 @@ function Combat:hurt_player(amount, source)
         self:_effect("barrier_block",self.player,self:body_radius()*2.6,.35)
         if self.colony_bastion_hp<=0 then self.cooldowns.colony_bastion_active=0 end
     end
-    if damage > 0 and self.build:rank("barrier") > 0 and self:_ready("barrier") then
-        damage = max(0, damage - self:barrier_capacity())
-        self.cooldowns.barrier = 8
-        self:_effect("barrier_block", self.player, self:body_radius() * 1.2, 0.45)
-        self:_feedback("synergy", self.player)
+    if damage > 0 and self.build:rank("barrier") > 0 then
+        local remaining,capacity=self:barrier_status()
+        if remaining>0 and capacity>0 then
+            local absorbed=min(damage,remaining)
+            damage=damage-absorbed
+            self.barrier_fraction=max(0,(remaining-absorbed)/capacity)
+            if self.barrier_fraction<=1e-9 then
+                self.barrier_fraction=0
+                self.cooldowns.barrier=8
+            end
+            self:_effect("barrier_block", self.player, self:body_radius() * 1.2, 0.45)
+            self:_feedback("synergy", self.player)
+        end
     end
     if incoming > 0 and kind == "collision" and self.build:evolved("acid") and self:_ready("mantle") then
         self.cooldowns.mantle = 2
@@ -1621,7 +1646,7 @@ end
 function Combat:_pulse(rank, scale, metabolic, combos)
     self.cooldowns.pulse = 3.2 * metabolic
     if contains(combos, "shield_pulse") then
-        self.cooldowns.barrier = max(0, (self.cooldowns.barrier or 0) - 2)
+        self:advance_barrier(2)
         self:_effect("shield_pulse", self.player, self:body_radius() * 2.4, 1)
     end
     local radius = (130 + rank * 18) * self.build:specialization_value("pulse", "radius_mult") * scale

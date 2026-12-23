@@ -3001,13 +3001,72 @@ local function validate_form_evolutions_and_synergies()
         near(probe:damage_reduction(source),0,"Isolated barrier probe has no passive armor")
         probe:hurt_player(80,source)
         local damage=probe.max_hp-probe.hp
-        near(damage,math.max(0,80-capacity),"Barrier rank absorbs only its actual per-hit capacity")
+        near(damage,math.max(0,80-capacity),"Barrier absorbs only its remaining capacity")
         return capacity,damage
     end
     local capacity_two,damage_two=barrier_damage(2)
     local capacity_four,damage_four=barrier_damage(4)
     assert(capacity_four>capacity_two and damage_four<damage_two,
         "Higher barrier rank must block more when one hit exceeds the lower capacity")
+    -- MG-80: серия ударов, переполнение, таймер, импульс, сохранение и стадии.
+    local shield=fresh("colony")
+    shield.build.organs.division=nil
+    shield.build.organs.synaptic_node=nil
+    shield.build.organs.barrier=2
+    shield.build.adaptations.armor=nil
+    local source={kind="projectile",name="Проверка щита",pos=shield.player}
+    local cap=shield:barrier_capacity()
+    local health=shield.hp
+    near(shield:damage_reduction(source),0,"MG80 isolated damage")
+    shield:hurt_player(cap*.25,source)
+    near(shield:barrier_status(),cap*.75,"MG80 first weak hit")
+    near(shield.hp,health,"MG80 health protected")
+    near(shield.cooldowns.barrier or 0,0,"MG80 no early cooldown")
+    shield:hurt_player(cap*.25,source)
+    near(shield:barrier_status(),cap*.5,"MG80 second weak hit")
+    near(shield.hp,health,"MG80 consecutive protection")
+    local saved=shield:snapshot()
+    shield=assert(Simulation.restore(saved))
+    near(shield:barrier_status(),cap*.5,"MG80 restore partial shield")
+    shield.build.organs.barrier=4
+    near(shield:barrier_status(),shield:barrier_capacity()*.5,"MG80 preserve fraction on upgrade")
+    shield.build.organs.barrier=2
+    shield.stage_transition=true
+    shield.pending_stage_seed=148
+    assert(shield:enter_next_stage())
+    near(shield:barrier_status(),cap*.5,"MG80 preserve partial shield across stage")
+    source.pos=shield.player
+    shield:hurt_player(cap*.5+3,source)
+    near(shield.hp,health-3,"MG80 overflow")
+    near(shield:barrier_status(),0,"MG80 depleted")
+    near(shield.cooldowns.barrier,8,"MG80 cooldown begins after depletion")
+    shield:hurt_player(2,source)
+    near(shield.hp,health-5,"MG80 depleted shield does not block")
+    near(shield.cooldowns.barrier,8,"MG80 damage does not restart cooldown")
+    shield:advance_barrier(2)
+    shield=assert(Simulation.restore(shield:snapshot()))
+    near(shield.cooldowns.barrier,6,"MG80 preserve cooldown in checkpoint")
+    shield.stage_transition=true
+    shield.pending_stage_seed=149
+    assert(shield:enter_next_stage())
+    near(shield.cooldowns.barrier,6,"MG80 preserve cooldown across stage")
+    shield.enemies={}
+    shield:_pulse(1,1,1,{"shield_pulse"})
+    near(shield.cooldowns.barrier,4,"MG80 pulse shortens cooldown")
+    shield:advance_barrier(3.9)
+    near(shield:barrier_status(),0,"MG80 no protection before ready")
+    shield:advance_barrier(.2)
+    near(shield:barrier_status(),cap,"MG80 full recovery")
+    local legacy=shield:snapshot()
+    legacy.barrier_fraction=nil
+    legacy.cooldowns.barrier=4
+    local migrated=assert(Simulation.restore(legacy))
+    near(migrated:barrier_status(),0,"MG80 old cooldown migration")
+    migrated:advance_barrier(4)
+    near(migrated:barrier_status(),cap,"MG80 old save recovery")
+    legacy.cooldowns.barrier=0
+    near(assert(Simulation.restore(legacy)):barrier_status(),cap,"MG80 old ready shield")
+    print("MICROGEN MG80 SHIELD READY partial=1 overflow=1 cooldown=1 pulse=1 stage=1 save=1 migration=1")
     print("MICROGEN FORM EVOLUTIONS SYNERGIES READY")
 end
 -- Изолированная проверка цепочки стадий; не измеряет боевую сложность.

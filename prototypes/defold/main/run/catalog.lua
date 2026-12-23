@@ -14,7 +14,7 @@ M.ORGANS = {
     cilia = { name = "Ресничный веер", branch = "predator", desc = "Хитиновые лезвия рассекают ткань веером перед собой. После эволюции отталкивают цель.", color = "bce9d2" },
     enzymes = { name = "Ферментативные железы", branch = "toxic", desc = "Помечают цель растворяющими ферментами.", color = "f0c575" },
     electric = { name = "Биоразряд", branch = "colony", desc = "Разряд перескакивает между соседними противниками.", color = "9cddf2" },
-    barrier = { name = "Сократительный щит", branch = "colony", desc = "Периодически поглощает часть входящего удара.", color = "b6bdec" },
+    barrier = { name = "Сократительный щит", branch = "colony", desc = "Поглощает урон запасом прочности; через 8 с после разрушения восстанавливается.", color = "b6bdec" },
     devour = { name = "Хищная пасть", branch = "predator", desc = "Разрывает ткань спереди: укус, более ранний захват и быстрое переваривание через пасть. Боковое поглощение слабее.", color = "ffbd88" },
     chemoreceptor_ridge = { name = "Хеморецепторный гребень", branch = "predator", desc = "Отмечает одну уязвимую цель каждые 4 с, усиливает пасть. Доступен гибридам после открытия; нужна пасть для бонуса урона.", color = "b58cff", signature = true, form = "predator", icon = "magnet" },
     osmotic_vacuole = { name = "Осмотическая вакуоль", branch = "toxic", desc = "Накапливает заряды от урона ядом. Усиливает Токсический катаклизм после высшей эволюции.", color = "a8e86f", signature = true, form = "toxic", icon = "acid", research_unlock = "toxic" },
@@ -175,7 +175,7 @@ M.SYNERGIES = {
     enzyme_bite = { name = "Ферментативная пасть", needs = { "enzymes", "devour" }, desc = "Урон укуса +25%; укус оставляет на цели ферментную метку на 3 с." },
     conductive_bath = { name = "Проводящая купель", needs = { "electric", "acid" }, desc = "Каждая цель биоразряда замедляется на 1,2 с; в точке удара возникает кислотное поле радиусом 30 на 1 с." },
     barbed_cilia = { name = "Колючий веер", needs = { "cilia", "spikes" }, desc = "Попадание веера выпускает три шипа." },
-    shield_pulse = { name = "Защитное сокращение", needs = { "barrier", "pulse" }, desc = "Импульс сокращает ожидание следующего щита на 2 с." },
+    shield_pulse = { name = "Защитное сокращение", needs = { "barrier", "pulse" }, desc = "Импульс сокращает восстановление разрушенного щита на 2 с." },
     metabolic_colony = { name = "Метаболическая колония", needs = { "division", "metabolism" }, desc = "При неполном здоровье колония пульсирует вокруг тела раз в 2 с. Это визуальный сигнал, не лечение." },
     ferment_cloud = { name = "Ферментный след", needs = { "enzymes", "trail" }, desc = "Урон ядовитых полей +25%; попавшие в них цели получают ферментную метку на 2 с." },
     acid_grasp = { name = "Растворяющий захват", needs = { "tentacle", "acid" }, desc = "После удара щупальца замедляют цель на 1,3 с и притягивают её к организму в радиусе атаки." },
@@ -450,7 +450,7 @@ function M.effect_text(id, rank)
     elseif id == "electric" then
         return format("%.1f урона по %d целям; каждые 2,6 с.", damage(12 + r * 6, r), M.electric_targets(r))
     elseif id == "barrier" then
-        return format("Щит поглощает до %.1f HP; восстанавливается каждые 8 с.", damage(8 + r * 6, r))
+        return format("Прочность %.1f HP; полное восстановление через 8 с после разрушения.", damage(8 + r * 6, r))
     elseif id == "chemoreceptor_ridge" then
         return format("1 ячейка · гибрид. Метка %.1f с / 4 с; укус +%d%%.", r >= 3 and 3.2 or 2.5, r >= 6 and 12 or 8)
     elseif id == "osmotic_vacuole" then

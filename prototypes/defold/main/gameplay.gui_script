@@ -1149,10 +1149,11 @@ function App:draw_hud()
         gui.set_size(self.vitals,vmath.vector3(VITALS_WIDTH,VITALS_HEIGHT-lift,0))
     end
     if barrier then
-        local cooldown=sim.cooldowns.barrier or 0
-        gui.set_text(self.shield_metric,cooldown<=0 and ("Щит готов · до %.0f урона"):format(sim:barrier_capacity())
-            or ("Щит · восстановление %.1f с"):format(cooldown))
-        gui.set_size(self.shield,vmath.vector3(math.max(.01,VITALS_METER*(1-math.min(1,cooldown/8))),10,0))
+        local remaining,capacity,cooldown=sim:barrier_status()
+        local label=("Щит %.0f / %.0f"):format(remaining,capacity)
+        if cooldown>0 then label=label..(" · восст. %.1f с"):format(cooldown) end
+        gui.set_text(self.shield_metric,label)
+        gui.set_size(self.shield,vmath.vector3(math.max(.01,VITALS_METER*remaining/math.max(1,capacity)),10,0))
     end
     if self.defense_button then
         local defense=sim:form_defense()
@@ -1264,14 +1265,13 @@ function App:pause(from_journal)
     ui:box(475+math.max(3,718*sim.hp/math.max(1,sim.max_hp))/2,637,
         math.max(3,718*sim.hp/math.max(1,sim.max_hp)),10,Interface.color("62d9b1"))
     if sim.build:rank("barrier")>0 then
-        local ready=(sim.cooldowns.barrier or 0)<=0
-        ui:text(475,593,ready and ("ЩИТ ГОТОВ · ДО %.0f УРОНА"):format(sim:barrier_capacity())
-            or ("ЩИТ ВОССТАНАВЛИВАЕТСЯ · %.1f С"):format(sim.cooldowns.barrier),
-            .74,Interface.color("a8d5ff"),700)
+        local remaining,capacity,cooldown=sim:barrier_status()
+        local label=("ЩИТ %.0f / %.0f"):format(remaining,capacity)
+        if cooldown>0 then label=label..(" · ВОССТ. %.1f С"):format(cooldown) end
+        ui:text(475,593,label,.74,Interface.color("a8d5ff"),700)
         ui:box(834,562,718,10,Interface.color("223c5a"))
-        ui:box(475+math.max(3,718*(ready and 1 or 1-math.min(1,sim.cooldowns.barrier/8)))/2,562,
-            math.max(3,718*(ready and 1 or 1-math.min(1,sim.cooldowns.barrier/8))),7,
-            Interface.color("83b9ff"))
+        local width=718*remaining/math.max(1,capacity)
+        if width>0 then ui:box(475+width/2,562,width,7,Interface.color("83b9ff")) end
     else
         ui:text(475,593,"ЩИТ НЕ УСТАНОВЛЕН",.74,ui.colors.dim,700)
     end
@@ -3665,25 +3665,31 @@ function init(self)
         assert(app.screen=="preparation")
         app:show_run();coroutine.yield()
         print("MICROGEN ORGANISM PANEL READY")
-        local prior_barrier,prior_cooldown=sim.build.organs.barrier,sim.cooldowns.barrier
+        local prior_barrier,prior_cooldown,prior_fraction=sim.build.organs.barrier,sim.cooldowns.barrier,sim.barrier_fraction
         sim.build.organs.barrier=1
         sim.cooldowns.barrier=0
+        sim.barrier_fraction=1
         app:draw_hud()
         coroutine.yield()
-        assert(app.hud_has_barrier and gui.get_text(app.shield_metric):find("Щит готов",1,true))
+        assert(app.hud_has_barrier and gui.get_text(app.shield_metric)==("Щит %.0f / %.0f"):format(sim:barrier_capacity(),sim:barrier_capacity()))
+        assert(math.abs(gui.get_size(app.shield).x-VITALS_METER)<.01)
         local vitals_position,vitals_size=gui.get_position(app.vitals),gui.get_size(app.vitals)
         assert(vitals_size.x==VITALS_WIDTH and vitals_size.y==VITALS_HEIGHT,"Размер панели HUD должен соответствовать компактному макету")
         assert(math.abs(vitals_position.x-vitals_size.x/2)<0.01,
             "Gameplay vitals panel must touch the left scene edge")
-        sim.cooldowns.barrier=4
+        sim.barrier_fraction=.5
         app:draw_hud()
         coroutine.yield()
-        assert(math.abs(gui.get_size(app.shield).x-VITALS_METER/2)<.01 and gui.get_text(app.shield_metric):find("4.0",1,true))
+        assert(math.abs(gui.get_size(app.shield).x-VITALS_METER/2)<.01 and not gui.get_text(app.shield_metric):find("восст.",1,true))
+        sim.barrier_fraction,sim.cooldowns.barrier=0,4
+        app:draw_hud()
+        coroutine.yield()
+        assert(gui.get_size(app.shield).x<=.011 and gui.get_text(app.shield_metric):find("восст. 4.0 с",1,true))
         sim.build.organs.barrier=nil
         app:draw_hud()
         coroutine.yield()
         assert(not app.hud_has_barrier and gui.get_size(app.vitals).y==VITALS_HEIGHT-60)
-        sim.build.organs.barrier,sim.cooldowns.barrier=prior_barrier,prior_cooldown
+        sim.build.organs.barrier,sim.cooldowns.barrier,sim.barrier_fraction=prior_barrier,prior_cooldown,prior_fraction
         app:draw_hud()
         coroutine.yield()
         local previous_sound_biome,previous_elapsed=sim.sound_biome,sim.elapsed
