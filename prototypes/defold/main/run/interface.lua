@@ -112,6 +112,10 @@ function Interface:surface(x,y,w,h,frame)
     gui.set_texture(node,"skin")
     gui.play_flipbook(node,frame or "card")
     gui.set_slice9(node,vmath.vector4(24,24,24,24))
+    if self.microscopy then
+        local tint=({card="aec4d5",button="b5cbd7",disabled="a7b3bf"})[frame or "card"]
+        if tint then gui.set_color(node,color(tint,.94)) end
+    end
     return node
 end
 
@@ -141,6 +145,7 @@ function Interface:panel(title,subtitle,close,size,variant)
     local w = size or 1545
     local left = (Interface.width-w)/2
     self.panel_width=w
+    self.microscopy=variant=="microscopy"
     local backdrop=variant=="mutation" and vmath.vector4(.008,.023,.035,.30) or SHADE
     local shade=self:remember(gui.new_box_node(
         vmath.vector3(CENTER_X,Interface.height/2,0),
@@ -358,6 +363,7 @@ end
 function Interface:clear()
     for i=#self.nodes,1,-1 do gui.delete_node(self.nodes[i]) end
     self.nodes,self.buttons,self.panel_width = {},{},nil
+    self.microscopy=nil
     self.art_pending,self.art_animated,self.art_clock,self.art_phase={},{},0,0
     self.live_portrait=nil
     self.portrait_updates=0

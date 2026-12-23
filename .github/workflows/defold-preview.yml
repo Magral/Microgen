@@ -460,6 +460,7 @@ jobs:
                 grep -Fq "MICROGEN MG45 JOURNAL READY" "$log" || ready=0
                 grep -Fq "MICROGEN MG71-76 CLASS TREE READY classes=4 nodes=122 dual_actions=1 infection_chain=1 chain_choice=1 fracture_expiry=1 levels=1 cysts=1,2,3 legacy=1" "$log" || ready=0
                 grep -Fq "MICROGEN MG71 UI READY connected=1 classes=4 branches=12 inspect=1 tablet=1" "$log" || ready=0
+                grep -Fq "MICROGEN MG81 UI READY classes=4 nodes=122 pages=13 inspect=1" "$log" || ready=0
                 if [[ "$profile" == standard ]]; then
                   grep -Fq "MICROGEN BALANCE SMOKE READY" "$log" || ready=0
                   grep -Fq "MICROGEN MG16 NATIVE AUDIO READY clips=15 completion=15 movement=1" "$log" || ready=0
@@ -495,6 +496,7 @@ jobs:
               grep -Fq "MICROGEN MG45 JOURNAL READY forms=4 zones=2 restore=1" "$log"
               grep -Fq "MICROGEN MG71-76 CLASS TREE READY classes=4 nodes=122 dual_actions=1 infection_chain=1 chain_choice=1 fracture_expiry=1 levels=1 cysts=1,2,3 legacy=1" "$log"
               grep -Fq "MICROGEN MG71 UI READY connected=1 classes=4 branches=12 inspect=1 tablet=1" "$log"
+              grep -Fq "MICROGEN MG81 UI READY classes=4 nodes=122 pages=13 inspect=1" "$log"
               grep -Fq "MICROGEN UPDATE PATH READY" "$log"
               grep -Fq "MICROGEN MG30 RELEASE NOTES READY latest=1 fallback=1 prerelease=0" "$log"
               grep -Fq "MICROGEN MG30 COLONY UI READY auto=1 rearm=1 pending_priority=1" "$log"

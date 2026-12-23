@@ -634,18 +634,19 @@ function App:body(live)
     local close=function() self:leave_body(live) end
     self.close_current=close
     local form=Legacy.FORMS[state.form]
-    local left=ui:panel("Организм",("%s · %s"):format(family_name,form.name),close,2220)
+    local left=ui:panel("Организм",("%s · %s"):format(family_name,form.name),close,2220,"microscopy")
     local used=Slots.used_cells(state)
     local materials=profile.organ_materials or {}
-    ui:text(left+33,859,("Тело %d/%d · Органиум %d · Органеллы %d · Мембраны %d · Плазма %d"):format(
-        used,state.body_capacity,profile.organium or 0,materials.organelle or 0,materials.membrane or 0,materials.plasma or 0),.80,ui.colors.dim)
+    ui:fit_text(left+33,840,("Тело %d/%d  ·  Органиум %d  ·  Органеллы %d  ·  Мембраны %d  ·  Плазма %d"):format(
+        used,state.body_capacity,profile.organium or 0,materials.organelle or 0,materials.membrane or 0,materials.plasma or 0),.86,ui.colors.dim,2110,38)
 
     local organs_x, synergies_x=left+365,left+1855
-    for _,x in ipairs({organs_x,1230,synergies_x}) do ui:surface(x,570,660,505,"card") end
+    for _,x in ipairs({organs_x,synergies_x}) do ui:surface(x,570,660,505,"card") end
     ui:text(organs_x,779,"Органы",1.08,ui.colors.pale,nil,true)
     ui:text(synergies_x,779,"Синергии",1.08,ui.colors.pale,nil,true)
-    ui:box(organs_x,750,580,3,ui.colors.mint)
-    ui:box(synergies_x,750,580,3,ui.colors.mint)
+    ui:cell(1230,612,422,Interface.color("3b7281",.62),.994)
+    ui:cell(1230,612,390,Interface.color("436e7b",.45),.992)
+    ui:cell(1230,612,356,Interface.color("17313e",.42),0)
 
     local function open(part,location)
         return function() self:equipment(part,location,1,live,nil,function() self:body(live) end) end
@@ -1246,7 +1247,7 @@ function App:pause(from_journal)
     local back=function() self:show_run() end
     self.close_current=back
     if not from_journal then self:save_run() end
-    ui:panel("Пауза","Мир замер · прогресс сохранён",back,1960)
+    ui:panel("Пауза","Мир замер · прогресс сохранён",back,1960,"microscopy")
     local function toggle(key)
         local profile=Copy(self.store.profile)
         profile[key]=not self[key]
@@ -1255,8 +1256,7 @@ function App:pause(from_journal)
         self:pause()
     end
 
-    ui:surface(834,499,884,768,"card")
-    ui:box(834,872,820,4,Interface.color("4edbb9"))
+    ui:surface(834,490,884,728,"card")
     ui:text(475,804,("СТУПЕНЬ %d · %s"):format(sim.stage_index,sim:stage_name()),.78,ui.colors.mint,700)
     ui:text(475,738,("УРОВЕНЬ %d · %d:%02d · БИОМАССА %d"):format(
         sim.level,math.floor(sim.elapsed/60),math.floor(sim.elapsed)%60,sim.build.biomass),.76,ui.colors.dim,700)
@@ -1277,15 +1277,15 @@ function App:pause(from_journal)
     end
 
     ui:button(834,475,718,82,"Продолжить забег",back,true,1.08)
-    ui:button(637,368,330,70,"Организм",function()
+    ui:button(590,368,224,78,"Организм",function()
         self.development_origin="pause"
         self:body(true)
-    end,false,.93)
-    ui:button(1031,368,330,70,"Карта",function() self:map(true) end,false,.93)
-    ui:button(834,368,330,70,"Дерево · "..tostring(sim.skill_points or 0),function()
+    end,false,.88)
+    ui:button(834,368,224,78,"Навыки · "..tostring(sim.skill_points or 0),function()
         self.skill_tree_return="pause"
         self:skill_tree()
-    end,true,.82)
+    end,true,.88)
+    ui:button(1078,368,224,78,"Карта",function() self:map(true) end,false,.88)
     ui:button(637,275,330,70,self.audio_enabled and "Звук · включён" or "Звук · выключен",
         function() toggle("audio_enabled") end,false,.82)
     ui:button(1031,275,330,70,self.show_metrics and "FPS · включён" or "FPS · выключен",
@@ -1296,7 +1296,10 @@ function App:pause(from_journal)
         if self:save_run() then self.sim=nil;self:show_home() end
     end,false,.76)
 
-    ui:surface(1705,499,786,768,"card")
+    -- Открытое поле микроскопа вместо второй тяжёлой карточки.
+    ui:cell(1705,552,536,Interface.color("355c70",.55),.994)
+    ui:cell(1705,552,482,Interface.color("3d7c83",.35),.992)
+    ui:cell(1705,552,420,Interface.color("16303d",.45),0)
     local glow=ui:image("cells","surge",1705,552,520,520)
     gui.set_color(glow,vmath.vector4(.30,.90,.73,.15))
     local recipe=GelShape.visual_genome(sim.player_genome,sim.run_loadout.form)
@@ -2211,7 +2214,7 @@ local function prepare_visual_capture(app,scene_name)
         form=sys.get_config_string("microgen.capture_form","predator")
         assert(form=="predator" or form=="toxic" or form=="colony")
     end
-    local sim=Simulation.new(147,nil,nil,form,{form=form,branch=form,seed=147})
+    local sim=Simulation.new(147,nil,nil,form,{form=form,branch=form,seed=147},nil,skill_capture~=nil)
     sim.stage_index,sim.best_stage,sim.level,sim.elapsed=4,4,41,600
     local y=sim.world.start.y
     local center=sim.world.w*sim.world.tile_size*.5
@@ -2270,7 +2273,10 @@ local function prepare_visual_capture(app,scene_name)
     sim.build.adaptations.magnet=2
     sim.hp,sim.max_hp,sim.facing=74,100,.18
     local camera
-    if journal_scene or scene_name=="run" or scene_name=="map" then
+    if skill_capture then
+        park_landmarks()
+        camera={x=center,y=y,scale=1.5}
+    elseif journal_scene or scene_name=="run" or scene_name=="map" then
         set_nests({{-480,-140},{480,-140},{-480,140},{480,140}})
         set_colonies({{-320,-230},{320,-230},{-320,230},{320,230}})
         sim:_drop({x=center-180,y=y+270},"dna",5)
@@ -2608,11 +2614,24 @@ local function prepare_visual_capture(app,scene_name)
     local menu_start=socket.gettime()
     if skill_capture then
         menu_screens[scene_name]="skill_tree"
-        sim.skill_points=8
+        sim.skill_points=12
+        local tree=ClassTree.tree(form)
+        -- Фикстура показывает реальные купленные ранги, доступные и закрытые узлы.
+        assert(sim:buy_skill(tree.nodes[2].id))
+        assert(sim:buy_skill(tree.nodes[3].id))
         app.skill_tree_return="run"
-        if scene_name=="skills_common" then app:skill_tree("common")
-        elseif scene_name=="skills_chain" then app:skill_tree("chain",nil,2)
-        else app:skill_tree("venom",nil,1) end
+        if scene_name=="skills_common" then app:skill_tree("common",tree.nodes[4].id)
+        elseif scene_name=="skills_chain" then
+            local branch=tree.branches[2]
+            assert(sim:buy_skill(branch.nodes[1]))
+            assert(sim:buy_skill(branch.nodes[11]))
+            app:skill_tree("chain",branch.nodes[12],2)
+        else
+            local branch=tree.branches[1]
+            assert(sim:buy_skill(branch.nodes[1]))
+            assert(sim:buy_skill(branch.nodes[2]))
+            app:skill_tree("venom",branch.nodes[3],1)
+        end
     elseif journal_scene then
         menu_screens[scene_name]=journal_scene==0 and "pause" or "field_journal"
         sim.minibosses_defeated,sim.minibosses_spawned=1,1
@@ -2925,6 +2944,16 @@ function init(self)
         require("main.run.stagger_smoke")()
         require("main.run.organ_smoke").run()
         require("main.run.class_tree_smoke")()
+
+    end
+    if smoke and sys.get_config_string("microgen.smoke_food","0")=="1" then
+        require("main.run.food_contest_smoke").run()
+    end
+    if smoke and sys.get_config_string("microgen.smoke_balance","0")=="1" then
+        require("main.run.balance_smoke").run()
+    end
+    if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
+        app.smoke_runner=coroutine.create(function()
         local tree_original_sim=app.sim
         local tree_class_count,tree_branch_count=0,0
         for _,class_id in ipairs({"predator","toxic","colony","crusher"}) do
@@ -3011,15 +3040,6 @@ function init(self)
         check_window()
         print("MICROGEN MG71 UI READY connected=1 classes=4 branches=12 inspect=1 tablet=1")
         print("MICROGEN MG81 UI READY classes=4 nodes=122 pages=13 inspect=1")
-    end
-    if smoke and sys.get_config_string("microgen.smoke_food","0")=="1" then
-        require("main.run.food_contest_smoke").run()
-    end
-    if smoke and sys.get_config_string("microgen.smoke_balance","0")=="1" then
-        require("main.run.balance_smoke").run()
-    end
-    if smoke and sys.get_config_string("microgen.smoke_cards","0")=="1" then
-        app.smoke_runner=coroutine.create(function()
         local organ_art=require("main.run.organ_art")
         organ_art.test(app.modal)
         print("MICROGEN VOLUME ORGAN ART READY textures="..organ_art.total_count.." deterministic=1")
@@ -4005,6 +4025,15 @@ function init(self)
         local pause_nodes,map_nodes,hud_nodes
         for cycle=1,4 do
             app:pause();check_window()
+            for i,button in ipairs(app.modal.buttons) do
+                local pos,size=gui.get_position(button.node),gui.get_size(button.node)
+                for j=i+1,#app.modal.buttons do
+                    local other=app.modal.buttons[j]
+                    local p2,s2=gui.get_position(other.node),gui.get_size(other.node)
+                    assert(math.abs(pos.x-p2.x)>=(size.x+s2.x)/2-.5
+                        or math.abs(pos.y-p2.y)>=(size.y+s2.y)/2-.5,"Pause touch targets overlap")
+                end
+            end
             if cycle==1 then pause_nodes=#app.modal.nodes
             else assert(#app.modal.nodes==pause_nodes,"Pause screen node count must remain stable") end
             app:map(true);check_window()
