@@ -555,7 +555,8 @@ jobs:
                 test "$(grep -c "MICROGEN COLONY DEFENSE SUMMARY" "$log")" -eq 2
                 test "$(grep -c "MICROGEN COLONY DEFENSE PAIR" "$log")" -eq 2
                 grep -Fq "MICROGEN COLONY DEFENSE COMPARISON READY seeds=2 pairs=2 same_world=1 changed_only=barrier_rank synergy=shared_shell" "$log"
-                grep -Eq "MICROGEN COLONY NATURAL DIAGNOSTIC seed=347 condition=natural .*outcome=death .*death_source=.*damage_sources=.*blocked=.*clone_damage=" "$log"
+                grep -Eq "MICROGEN COLONY HISTORICAL DIAGNOSTIC seed=347 condition=historical .*outcome=death .*death_source=.*damage_sources=.*blocked=.*clone_damage=" "$log"
+                grep -Eq "MICROGEN COLONY NATURAL DIAGNOSTIC seed=347 condition=natural .*outcome=alive stop_reason=stage2_reached death_source=none .*damage_sources=.*blocked=.*clone_damage=" "$log"
                 grep -Eq "MICROGEN COLONY DEATH DIAGNOSTIC seed=147 condition=without_evolution evolution=0 .*damage_sources=.*synergies=" "$log"
                 grep -Eq "MICROGEN COLONY DEATH DIAGNOSTIC seed=147 condition=with_evolution evolution=1 .*damage_sources=.*synergies=" "$log"
                 grep -Eq "MICROGEN ENCOUNTER RESULT form=predator seed=147 .*minibosses_defeated=.*boss_spawned=.*stop_reason=.*no_goal_ticks=.*route_fallbacks=" "$log"

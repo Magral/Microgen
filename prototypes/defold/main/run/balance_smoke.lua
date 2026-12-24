@@ -674,6 +674,11 @@ local function progression_direction(sim,tick,cache,diagnostics)
             -- при старом радиусе r+111. В окно уязвимости сокращаем дистанцию,
             -- оставляя запас 24 над повреждающим контактом.
             combat_range=late_colony_exposed_range(sim,enemy)
+            if early_regen_engage then
+                -- В раннем открытом окне копии должны доставать до ткани.
+                -- Сохраняем 24 единицы запаса над повреждающим контактом.
+                combat_range=math.max(enemy.r+64,enemy.r+sim:body_radius()*.75+24)
+            end
         end
         local ux,uy=(p.x-goal.x)/math.max(d,.001),(p.y-goal.y)/math.max(d,.001)
         waypoint={x=goal.x+ux*combat_range,y=goal.y+uy*combat_range}
@@ -1298,7 +1303,8 @@ local function run(seed, scenario, horizon_seconds)
 
     local pilot_cache={late_predictive=scenario.late_predictive==true,late_recovery=scenario.late_recovery==true,
         late_engage=scenario.late_engage==true,
-        early_regen_engage=scenario.progression==true and not scenario.legacy_world}
+        early_regen_engage=scenario.progression==true and not scenario.legacy_world
+            and not scenario.historical_progression}
     local route_diagnostics={no_goal_ticks=0,route_fallbacks=0}
     local nests_seen,minibosses,boss_damage,exposed_damage,boss_hp_remaining=0,0,0,0,0
     local minibosses_spawned,boss_spawned=0,false
@@ -1602,6 +1608,7 @@ end
 
 local function print_colony_death_diagnostic(seed,condition,result)
     local marker=condition=="natural" and "MICROGEN COLONY NATURAL DIAGNOSTIC"
+        or condition=="historical" and "MICROGEN COLONY HISTORICAL DIAGNOSTIC"
         or "MICROGEN COLONY DEATH DIAGNOSTIC"
     print(string.format("%s seed=%d condition=%s evolution=%d outcome=%s stop_reason=%s death_source=%s death_damage=%.1f first_hit=%s damage_sources=%s toxin_sources=%s damage_taken=%.1f contact_damage=%.1f blocked=%.1f healed=%.1f hp=%.1f max_hp=%.1f seconds=%.1f stage=%d level=%d kills=%d absorbed=%d biomass=%.1f clones=%d clone_damage=%.1f clone_hits=%d swarm_damage=%.1f swarm_hits=%d attack_uses=%d defense_uses=%d synergies=%s start_division=%d start_synaptic=%d start_barrier=%d start_armor=%d start_regen=%d",
         marker,seed,condition,result.start_evolved and 1 or 0,result.outcome,result.stop_reason,
@@ -3690,9 +3697,23 @@ function M.run()
     for _,seed in ipairs(SPECIALIZATION_SEEDS) do
         print_colony_death_diagnostic(seed,"natural",assert(natural_colony.results[seed]))
     end
-    local reproducible_colony_death=assert(natural_colony.results[347],"Missing colony death seed 347")
-    assert(reproducible_colony_death.losses==1 and reproducible_colony_death.death_source~="none",
-        "Natural colony seed 347 must reproduce its death and identify the final damage source")
+    -- Историческая гибель и актуальная выживаемость — разные критерии.
+    -- Прежнюю одноразовую защиту и тактику включаем только в контрольной фикстуре.
+    do
+        local historical=Util.copy(natural_colony.scenario)
+        historical.historical_barrier=true
+        historical.historical_progression=true
+        historical.repeat_run=true
+        historical.name="контроль до MG-80"
+        historical.run_marker="MICROGEN MG80 LEGACY OBJECTIVE"
+        local death=run(347,historical)
+        print_colony_death_diagnostic(347,"historical",death)
+        assert(death.losses==1 and death.death_source~="none",
+            "Historical colony seed 347 must reproduce its death and identify the final damage source")
+        local current=assert(natural_colony.results[347],"Missing colony progression seed 347")
+        assert(current.losses==0 and current.stage>=2 and current.stop_reason=="stage2_reached",
+            "Current colony seed 347 must preserve its stage clear with MG80 shield")
+    end
     -- Фиксируем прежний тупик на старой карте и реальное прохождение на новой.
     local previous_colony=Util.copy(natural_colony.scenario)
     previous_colony.legacy_world=true
