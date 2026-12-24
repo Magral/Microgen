@@ -570,15 +570,25 @@ jobs:
                 grep -Eq "MICROGEN SPECIALIZATION SUMMARY form=colony .*mean_clone_hits=([1-9][0-9]*(\\.[0-9]+)?|0\\.[1-9][0-9]*)" "$log"
                 grep -Fq "MICROGEN OBJECTIVE COMBAT RANGE READY" "$log"
                 grep -Fq "MICROGEN OBJECTIVE MATRIX READY" "$log"
-                # 53 прежние пары и 18 сравнений со старыми картами.
+                # 53 прежние пары, 18 сравнений со старыми картами и 18 пар MG-80.
                 test "$(grep -c 'MICROGEN MG33 LEGACY RUN' "$log")" -eq 18
+                grep -Fq "MICROGEN MG80 SHIELD READY partial=1 overflow=1 cooldown=1 pulse=1 stage=1 save=1 migration=1" "$log"
+                for form in predator toxic colony; do
+                  test "$(grep -c "MICROGEN PAIRED RESULT comparison=MG80_$form " "$log")" -eq 6
+                  test "$(grep -c "MICROGEN PAIRED SUMMARY comparison=MG80_$form pairs=6 " "$log")" -eq 1
+                  for seed in 147 171 247 271 347 371; do
+                    test "$(grep -c "MICROGEN PAIRED RESULT comparison=MG80_$form seed=$seed " "$log")" -eq 1
+                  done
+                done
+                test "$(grep -c 'MICROGEN MG80 LEGACY OBJECTIVE seed=347 ' "$log")" -eq 1
+                test "$(grep -c 'MICROGEN COLONY HISTORICAL DIAGNOSTIC seed=347 ' "$log")" -eq 1
                 test "$(grep -c 'MICROGEN MG33 READY' "$log")" -eq 3
                 test "$(grep -c 'MICROGEN MG34 READY' "$log")" -eq 1
                 test "$(grep -c 'MICROGEN MG36 READY' "$log")" -eq 1
                 test "$(grep -c 'MICROGEN MG57 MELEE READY fist=1 blade=1 ram=1' "$log")" -eq 1
                 test "$(grep -c 'MICROGEN PAIRED RESULT comparison=MG33_' "$log")" -eq 18
-                test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 71
-                test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 22
+                test "$(grep -c "MICROGEN PAIRED RESULT" "$log")" -eq 89
+                test "$(grep -c "MICROGEN PAIRED SUMMARY" "$log")" -eq 25
                 test "$(grep -c "MICROGEN MG12 SIGNATURE RUN" "$log")" -eq 12
                 grep -Fq "MICROGEN MG12 CATALOG READY specializations=30 temporary=9 synergies=16 evolutions=11" "$log"
                 grep -Fq "MICROGEN MG26 HYBRIDS READY pairs=3 temporary=3 evolutions=2 restore=1" "$log"
