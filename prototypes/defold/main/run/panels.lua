@@ -170,8 +170,8 @@ function Panels.catalog(app,section,page,leave,selected)
 end
 
 local RESEARCH_NODES = {
-    {"toxic",300,590,"acid"}, {"colony",640,590,"division"},
-    {"crusher",300,380,"tentacle"}, {"fibers",640,380,"speed"},
+    {"toxic",470,668,"acid"}, {"colony",470,523,"division"},
+    {"crusher",470,378,"tentacle"}, {"fibers",470,233,"speed"},
     {"elastic",1230,610,"speed"}, {"sensory",1230,420,"magnet"}, {"folds",1230,230,"devour"},
     {"memory",1990,610,nil}, {"receptive",1990,420,"magnet"}, {"enzymes",1990,230,"catalysis"},
 }
@@ -226,17 +226,16 @@ local function research_tree(app,back)
         local focused=legacy.focus==id
         local accent=known and ui.colors.mint or (progress.ready or focused) and ui.colors.gold or branch.color
         local compact=item.branch=="structure"
-        local card_width=compact and 330 or 690
-        local left=compact and x-157 or x-330
-        local icon_x=compact and x-120 or x-279
-        local text_x=compact and x-84 or x-228
-        local text_width=compact and 190 or 398
-        ui:surface(x,y,card_width,160,"card")
-        ui:cell(icon_x,y+33,compact and 64 or 80,accent,.91)
-        if icon then ui:image("icons","icon_"..icon,icon_x,y+33,compact and 48 or 62,compact and 48 or 62)
-        else ui:image("collectibles","dna",icon_x,y+33,compact and 48 or 62,compact and 48 or 62) end
-        ui:fit_text(text_x,y+45,item.name,compact and .70 or .91,ui.colors.pale,text_width,50)
-        ui:fit_text(text_x,y+6,item.effect,compact and .55 or .67,ui.colors.dim,text_width,compact and 50 or 42)
+        local card_width=690
+        local icon_x=x-279
+        local text_x=x-228
+        local text_width=398
+        ui:surface(x,y,card_width,compact and 132 or 160,"card")
+        ui:cell(icon_x,y+(compact and 24 or 33),compact and 68 or 80,accent,.91)
+        if icon then ui:image("icons","icon_"..icon,icon_x,y+(compact and 24 or 33),compact and 52 or 62,compact and 52 or 62)
+        else ui:image("collectibles","dna",icon_x,y+(compact and 24 or 33),compact and 52 or 62,compact and 52 or 62) end
+        ui:fit_text(text_x,y+(compact and 37 or 45),item.name,.91,ui.colors.pale,text_width,40)
+        ui:fit_text(text_x,y+(compact and 3 or 6),item.effect,.67,ui.colors.dim,text_width,compact and 32 or 42)
         local status
         if known then status="ОТКРЫТО"..(legacy.knowledge[item.branch]>0 and (" · ЗНАНИЕ "..legacy.knowledge[item.branch]) or "")
         elseif #progress.requires>0 then
@@ -245,7 +244,7 @@ local function research_tree(app,back)
             status="НУЖНО · "..table.concat(names,", ")
         elseif not progress.ready then status="НЕ ХВАТАЕТ · "..progress.remaining.." ЯДЕР"
         else status="ГОТОВО К ИССЛЕДОВАНИЮ" end
-        ui:fit_text(compact and x-157 or x-330,y-47,status,compact and .52 or .67,accent,compact and 160 or 340,34)
+        ui:fit_text(x-330,y-(compact and 40 or 47),status,.67,accent,340,30)
         local action=known and nil or progress.ready and function()
             if app.store:research(id) then research_tree(app,back) else app:notice(app.store.last_error or "Исследование недоступно") end
         end or nil
@@ -257,7 +256,7 @@ local function research_tree(app,back)
                 else app:notice(app.store.last_error) end
             end
         end
-        ui:button(compact and x+82 or x+177,y-49,compact and 150 or 300,48,label,action,not known,compact and .56 or .70)
+        ui:button(x+177,y-(compact and 40 or 49),300,44,label,action,not known,.70)
     end
     local links={{"Форма","form"},{"Признаки","trait"},{"Отпечатки","imprint"},
         {"Линии наследия","lineage"},{"Улучшения за ядра","upgrades"},{"Цели семьи","goals"}}

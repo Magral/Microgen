@@ -661,11 +661,14 @@ local function progression_direction(sim,tick,cache,diagnostics)
     local waypoint=goal
     local combat_range
     local forced_orbit=false
-    local engage=enemy and enemy.kind=="boss" and cache and cache.late_engage
-        and sim.stage_index>=4 and sim.run_loadout.form=="colony"
+    local early_regen_engage=enemy and enemy.kind=="boss" and cache and cache.early_regen_engage
+        and sim.stage_index<4 and sim.run_loadout.form=="colony"
+        and sim.hp>=sim.max_hp*.85 and Util.index(enemy.traits or {},"regen")
+    local engage=early_regen_engage or (enemy and enemy.kind=="boss" and cache and cache.late_engage
+        and sim.stage_index>=4 and sim.run_loadout.form=="colony")
     if enemy then
         combat_range=objective_attack_range(sim,enemy)
-        if cache and cache.late_recovery and sim.stage_index>=4 and sim.run_loadout.form=="colony"
+        if (early_regen_engage or (cache and cache.late_recovery and sim.stage_index>=4 and sim.run_loadout.form=="colony"))
             and enemy.kind=="boss" and (enemy.boss_exposed or 0)>0 and sim.hp>=sim.max_hp*.42 then
             -- Копии проводят большую часть орбиты за пределом ткани босса
             -- при старом радиусе r+111. В окно уязвимости сокращаем дистанцию,
@@ -1294,7 +1297,8 @@ local function run(seed, scenario, horizon_seconds)
     end
 
     local pilot_cache={late_predictive=scenario.late_predictive==true,late_recovery=scenario.late_recovery==true,
-        late_engage=scenario.late_engage==true}
+        late_engage=scenario.late_engage==true,
+        early_regen_engage=scenario.progression==true and not scenario.legacy_world}
     local route_diagnostics={no_goal_ticks=0,route_fallbacks=0}
     local nests_seen,minibosses,boss_damage,exposed_damage,boss_hp_remaining=0,0,0,0,0
     local minibosses_spawned,boss_spawned=0,false
